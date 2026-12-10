@@ -47,9 +47,11 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - `src/lib/print/` — print settings and the sheet layout shared by the preview and the PDF.
 - `src/lib/render/` — the draw list (`scene.ts`) and its canvas, PDF and SVG back ends; font
   parsing, user-supplied font registry and default metrics (`fonts.ts`); text layout shared by every back end (`text.ts`); the
-  tiled page view (`view.ts`), operation bounds (`bounds.ts`;
-  a fill's bounds come with its rings, computed where the rings are made) and what a change redraws
-  (`sceneChange.ts`); hit testing; replay; `liveInk.ts` draws the stroke being written on two
+  tiled page renderer (`view.ts`, one per page, several painting into one canvas; a new tile is
+  drawn in parts sized to the frame budget and kept as a bitmap), where the page
+  view places its pages for continuous scrolling (`pageLayout.ts`), operation bounds (`bounds.ts`;
+  a fill's bounds come with its rings, computed where the rings are made)
+  and what a change redraws (`sceneChange.ts`); hit testing; replay; `liveInk.ts` draws the stroke being written on two
   canvases over the page; `pdfPages.ts` renders the PDF pages of notes imported from a PDF with
   pdf.js (loaded on first use; bitmaps sized to the view, dropped least recently used past a
   pixel budget). PDF export and printing embed those pages as vectors (`pdf.ts`), SVG export as
@@ -72,7 +74,7 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape
   (`items.test.ts`), themes, print layout, panel layout and page ranges, `.note`
   writing, writing strokes (`drawing.test.ts`), what the page view redraws
-  (`sceneChange.test.ts`), format markers (`formatVersion.test.ts`), PDF import and its vector
+  (`sceneChange.test.ts`), the continuous page column (`pageLayout.test.ts`), format markers (`formatVersion.test.ts`), PDF import and its vector
   export (`pdfImport.test.ts`), settings migration, and
   parity with the Python reference. `noteFixture.ts` builds
   small synthetic notes.

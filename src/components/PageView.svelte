@@ -6,6 +6,7 @@
     Copy,
     Download,
     Eraser,
+    GalleryVertical,
     Hand,
     EyeOff,
     Lasso,
@@ -24,14 +25,22 @@
     ZoomIn,
     ZoomOut,
   } from '@lucide/svelte';
-  import { pageKey, studio, type SelectMode, type Tool } from '../lib/studio.svelte';
+  import { untrack } from 'svelte';
+  import { pageKey, studio, type PageRef, type SelectMode, type Tool } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { argbToRgba, rgbHex } from '../lib/edit/color';
   import { WRITING_PENS } from '../lib/edit/drawing';
   import { groupKey, widthMm, type ViewSettings } from '../lib/edit/settings';
   import { copyPageImage, copyText, exportOnly } from './pageActions.svelte';
-  import { ObjectKind, type Brush, type InkPoint, type Point } from '../lib/format/note';
+  import {
+    ObjectKind,
+    type Brush,
+    type InkPoint,
+    type Page,
+    type Point,
+    type Rect,
+  } from '../lib/format/note';
   import type { GeometryFailure } from '../lib/geometry/objects';
   import { liveOutline, type LivePoint } from '../lib/geometry/pens';
   import {
@@ -50,12 +59,33 @@
     prefetchPdfPage,
     preparePdfPages,
     prepareScene,
+    type SceneResult,
   } from '../lib/render/pipeline';
   import { pdfPagesOf } from '../lib/render/pdfPages';
   import { pdfPictureKey } from '../lib/render/canvas';
-  import { pagePainter, type FillOp, type PageScene, type PdfPageOp } from '../lib/render/scene';
+  import {
+    pagePainter,
+    type FillOp,
+    type OpenNote,
+    type PageScene,
+    type PdfPageOp,
+  } from '../lib/render/scene';
   import { sceneChange, type SceneInputs } from '../lib/render/sceneChange';
-  import { CSS_PIXELS_PER_PAGE_UNIT, PageRenderer } from '../lib/render/view';
+  import {
+    mostVisiblePage,
+    pageNearest,
+    pagesWithin,
+    stackPages,
+    type PageSize,
+    type PageStack,
+  } from '../lib/render/pageLayout';
+  import {
+    CSS_PIXELS_PER_PAGE_UNIT,
+    drawPaper,
+    PageRenderer,
+    startFrameBudget,
+    type ViewFrame,
+  } from '../lib/render/view';
   import StarSpinner from './StarSpinner.svelte';
 
   const MIN_ZOOM = 0.05; // CSS pixels per page unit
@@ -77,6 +107,12 @@
   const SCROLL_EASING = 0.3;
   const CLICK_CYCLE_TOLERANCE_PX = 8;
   const FRAME_MS = 1000 / 60;
+  /** Space between pages scrolling continuously, in page units (6 mm). */
+  const PAGE_GAP = 60;
+  /** Pages prepared past the ones on screen, on each side, so scrolling finds them drawn. */
+  const PREPARED_MARGIN_PAGES = 1;
+  /** Pages kept past the prepared ones, on each side, so scrolling back does not redraw them. */
+  const KEPT_MARGIN_PAGES = 1;
 
   interface Offset {
     x: number;
@@ -85,8 +121,12 @@
 
   /** The stroke under the pen. Its outline is drawn by the live ink layer. */
   interface InkStroke {
+    /** `pageKey` of the page written on. */
+    key: string;
     noteKey: string;
     pageIndex: number;
+    /** The page's viewport when the stroke started, which points are measured from. */
+    viewport: Rect;
     uuid: string;
     pen: PenChoice;
     brush: Brush;
@@ -109,6 +149,41 @@
     op: FillOp;
   }
 
+  /** A page the view draws, or prepares a scene for. */
+  interface PageSlot {
+    ref: PageRef;
+    renderer: PageRenderer;
+    /** The scene on screen and what it was built from; null until the first one is ready. */
+    shown: { inputs: SceneInputs; scene: PageScene } | null;
+    /** What the latest scene asked for was built from, whether it is ready, pending or failed. */
+    latest: SceneInputs | null;
+    /** Counts the scenes asked for; one that finishes after a newer request is dropped. */
+    generation: number;
+    failures: GeometryFailure[];
+    /** The latest scene could not be prepared. */
+    hasFailed: boolean;
+    pdfRequestsInFlight: number;
+    /** The zoom its PDF pages were last rendered for, or null before. */
+    pdfZoom: number | null;
+  }
+
+  /** The pages placed in the view, by `pageKey`, and their boxes. */
+  interface ViewLayout {
+    keys: string[];
+    stack: PageStack;
+  }
+
+  /** A page under the pointer, with the scene it shows. */
+  interface PageTarget {
+    key: string;
+    ref: PageRef;
+    open: OpenNote;
+    page: Page;
+    scene: PageScene;
+  }
+
+  const EMPTY_LAYOUT: ViewLayout = { keys: [], stack: stackPages([], PAGE_GAP) };
+
   let container: HTMLDivElement;
   let canvas: HTMLCanvasElement;
   let inkGroup: HTMLDivElement;
@@ -117,25 +192,27 @@
   let liveInk: LiveInkLayer | null = null;
   let size = $state({ width: 0, height: 0 });
   let zoom = $state(0.3);
-  /** CSS pixel of the viewport's top-left corner within the canvas. */
+  /** CSS pixel of the top-left corner of the placed pages within the canvas. */
   let offset = $state<Offset>({ x: 0, y: 0 });
-  let scene = $state.raw<PageScene | null>(null);
-  let progress = $state<number | null>(null);
-  /**
-   * A page being prepared: the first one, with nothing on screen yet, or another one while the
-   * previous page stays up ('turn').
-   */
-  let pageLoading = $state<'first' | 'turn' | null>(null);
-  let failures = $state.raw<GeometryFailure[]>([]);
+  /** Preparation progress of the pages being prepared, by `pageKey`. */
+  let progress = $state<Record<string, number>>({});
   let hovered = $state<string | null>(null);
+  /** The page `hovered` is on. */
+  let hoveredKey: string | null = null;
   let lasso = $state.raw<Point[]>([]);
+  /** The page the lasso or rectangle is drawn on. */
+  let lassoKey: string | null = null;
+  /** The page the selection was made on. */
+  let selectionKey: string | null = null;
   let rectStart: Point | null = null;
   let lastSelectClick: { clientX: number; clientY: number } | null = null;
   let selectMenuOpen = $state(false);
   let selectMenuGroup: HTMLDivElement;
   let drag: { startX: number; startY: number; offsetX: number; offsetY: number } | null = null;
-  let generation = 0;
+  /** One page at a time: the page last fitted to the view's width, with the crop setting. */
   let fittedPage = '';
+  /** Continuous scrolling: the open notebooks the column was last fitted for. */
+  let fittedDocument = '';
   let writing: InkStroke | null = null;
   /** The kind of pointer last pressed on the page, to tell a stylus long press from a click. */
   let lastPointerType = 'mouse';
@@ -143,12 +220,26 @@
   /** A finished stroke moves from the live ink layer to the page canvas in the next paint. */
   let isInkHandoverPending = false;
   let isInkFrameQueued = false;
-  let pdfRequestsInFlight = 0;
   const NO_PICTURES = new Map();
 
-  const renderer = new PageRenderer(requestPaint);
-  /** The scene on screen and what it was built from. */
-  let shown: { inputs: SceneInputs; scene: PageScene } | null = null;
+  /** Pages with a scene or one on the way, by `pageKey`. */
+  const slots = new Map<string, PageSlot>();
+  /** Counts changes to `slots`, for what is worked out from them. */
+  let slotsRevision = $state(0);
+  let layout = $state.raw<ViewLayout>(EMPTY_LAYOUT);
+  /** One page at a time: the page on screen, which stays up while the next one is prepared. */
+  let singleKey = $state<string | null>(null);
+  /** Viewport sizes from pages' last scenes, to place pages that have none now (cropping). */
+  const knownSizes = new Map<string, PageSize>();
+  /** The crop settings `knownSizes` were measured with. */
+  let knownSizesCrop = '';
+  /**
+   * Continuous scrolling: the page the view last made current, or scrolled to. The view scrolls to
+   * the current page only when something else changes it.
+   */
+  let keyFromView: string | null = null;
+  /** Continuous scrolling: the page showing the most of itself when the view last looked. */
+  let lastMostVisibleKey: string | null = null;
   let isPaintQueued = false;
   let isZoomSettled = true;
   let zoomSettleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -169,11 +260,20 @@
     SELECT_MODES.find((mode) => mode.id === studio.selectMode) ?? SELECT_MODES[0],
   );
 
+  const currentPageKey = $derived.by(() => {
+    const ref = studio.pages[studio.currentPage];
+    return ref ? pageKey(ref) : null;
+  });
+  const documentKey = $derived(studio.notes.map((open) => open.key).join('|'));
+
   $effect(() => {
-    void [studio.currentPage, studio.tool, studio.selectMode];
+    void [studio.tool, studio.selectMode];
+    // Scrolling continuously changes the current page, which must not end a lasso being drawn.
+    if (!studio.continuousScroll) void studio.currentPage;
     lastSelectClick = null;
     rectStart = null;
     lasso = [];
+    lassoKey = null;
   });
 
   $effect(() => {
@@ -213,9 +313,13 @@
     };
   });
 
+  $effect(() => () => {
+    for (const slot of slots.values()) slot.renderer.release();
+  });
+
   /**
-   * Keep the page in view like a document viewer: a page narrower (or shorter) than the view is
-   * centred, a larger one can be scrolled up to `FIT_PADDING` past its edges.
+   * Keep the pages in view like a document viewer: pages narrower (or shorter) than the view are
+   * centred, larger ones can be scrolled up to `FIT_PADDING` past their edges.
    */
   function clampAxis(position: number, pageLength: number, viewLength: number): number {
     const fitsInView = pageLength + 2 * FIT_PADDING <= viewLength;
@@ -224,11 +328,11 @@
   }
 
   function clampOffset(candidate: Offset, atZoom = zoom): Offset {
-    if (!scene || !size.width) return candidate;
-    const { left, top, right, bottom } = scene.viewport;
+    const { stack } = layout;
+    if (!layout.keys.length || !size.width) return candidate;
     return {
-      x: clampAxis(candidate.x, (right - left) * atZoom, size.width),
-      y: clampAxis(candidate.y, (bottom - top) * atZoom, size.height),
+      x: clampAxis(candidate.x, stack.width * atZoom, size.width),
+      y: clampAxis(candidate.y, stack.height * atZoom, size.height),
     };
   }
 
@@ -237,38 +341,78 @@
     scrollTarget = null;
   }
 
-  function fit() {
-    if (!scene || !size.width) return;
-    stopScrollAnimation();
-    const { left, top, right, bottom } = scene.viewport;
-    const fitted = Math.min(
-      (size.width - 2 * FIT_PADDING) / (right - left),
-      (size.height - 2 * FIT_PADDING) / (bottom - top),
-    );
-    zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitted));
-    offset = clampOffset({ x: 0, y: 0 });
+  function boxSize(box: Rect): PageSize {
+    return { width: box.right - box.left, height: box.bottom - box.top };
   }
 
-  /** The shown page in CSS pixels within the view, and its visible part's centre. */
-  const shownPageBox = $derived.by(() => {
-    if (!scene) return null;
-    const { left, top, right, bottom } = scene.viewport;
-    const box = {
-      left: offset.x,
-      top: offset.y,
-      width: (right - left) * zoom,
-      height: (bottom - top) * zoom,
-    };
-    const visibleLeft = Math.max(0, box.left);
-    const visibleTop = Math.max(0, box.top);
-    const visibleRight = Math.min(size.width, box.left + box.width);
-    const visibleBottom = Math.min(size.height, box.top + box.height);
+  function boxOf(placed: ViewLayout, key: string | null): Rect | null {
+    if (key === null) return null;
+    const index = placed.keys.indexOf(key);
+    return index === -1 ? null : placed.stack.boxes[index];
+  }
+
+  /** The view in page units of the placed pages. */
+  function viewRect(): Rect {
     return {
-      ...box,
+      left: -offset.x / zoom,
+      top: -offset.y / zoom,
+      right: (size.width - offset.x) / zoom,
+      bottom: (size.height - offset.y) / zoom,
+    };
+  }
+
+  /** Indices in the layout of the pages on screen. */
+  function pagesOnScreen(): number[] {
+    const view = viewRect();
+    return pagesWithin(layout.stack, view.top, view.bottom);
+  }
+
+  /** The CSS pixel of a placed page's top-left corner within the canvas. */
+  function pageOrigin(key: string): Offset {
+    const box = boxOf(layout, key);
+    if (!box) return offset;
+    return { x: offset.x + box.left * zoom, y: offset.y + box.top * zoom };
+  }
+
+  /** A box of the layout in CSS pixels within the view, and its visible part's centre. */
+  function screenBox(box: Rect) {
+    const { width, height } = boxSize(box);
+    const screen = {
+      left: offset.x + box.left * zoom,
+      top: offset.y + box.top * zoom,
+      width: width * zoom,
+      height: height * zoom,
+    };
+    const visibleLeft = Math.max(0, screen.left);
+    const visibleTop = Math.max(0, screen.top);
+    const visibleRight = Math.min(size.width, screen.left + screen.width);
+    const visibleBottom = Math.min(size.height, screen.top + screen.height);
+    return {
+      ...screen,
       centreX: (visibleLeft + visibleRight) / 2,
       centreY: (visibleTop + visibleBottom) / 2,
     };
-  });
+  }
+
+  /** The page the view fits: the current page when scrolling continuously, else the one shown. */
+  function fittedKey(): string | null {
+    return studio.continuousScroll ? currentPageKey : singleKey;
+  }
+
+  function fit() {
+    const key = fittedKey();
+    const box = boxOf(layout, key);
+    if (!key || !box || !size.width) return;
+    stopScrollAnimation();
+    const { width, height } = boxSize(box);
+    const fitted = Math.min(
+      (size.width - 2 * FIT_PADDING) / width,
+      (size.height - 2 * FIT_PADDING) / height,
+    );
+    zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitted));
+    offset = clampOffset({ x: 0, y: (size.height - height * zoom) / 2 - box.top * zoom });
+    noteScrolledTo(key);
+  }
 
   /** The zoom at which `width` page units fill the view's width (the current zoom before layout). */
   function fitWidthZoom(width: number): number {
@@ -276,84 +420,341 @@
     return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, (size.width - 2 * FIT_PADDING) / width));
   }
 
+  /** Fit the widest page to the view's width, with the fitted page's top at the top. */
   function fitWidth() {
-    if (!scene || !size.width) return;
+    const key = fittedKey();
+    const box = boxOf(layout, key);
+    if (!key || !box || !size.width) return;
     stopScrollAnimation();
-    zoom = fitWidthZoom(scene.viewport.right - scene.viewport.left);
-    offset = clampOffset({ x: 0, y: FIT_PADDING });
+    zoom = fitWidthZoom(layout.stack.width);
+    offset = clampOffset({ x: 0, y: FIT_PADDING - box.top * zoom });
+    noteScrolledTo(key);
   }
 
-  // Recompute the scene whenever the page, settings or removals change.
-  $effect(() => {
-    const current = studio.current;
-    const settings = $state.snapshot(studio.settings);
-    if (!current) {
-      scene = null;
-      shown = null;
-      pageLoading = null;
-      return;
+  /** Continuous scrolling: show a page's top at the top of the view. */
+  function scrollToPage(key: string) {
+    const box = boxOf(layout, key);
+    if (!box) return;
+    stopScrollAnimation();
+    offset = clampOffset({ x: offset.x, y: FIT_PADDING - box.top * zoom });
+    noteScrolledTo(key);
+  }
+
+  /**
+   * Continuous scrolling: `key` is the current page now, even when another page shows more of
+   * itself (the last pages cannot all scroll to the top). Scrolling on hands the choice back.
+   */
+  function noteScrolledTo(key: string) {
+    keyFromView = key;
+    const index = mostVisiblePage(layout.stack, viewRect());
+    lastMostVisibleKey = index === null ? null : layout.keys[index];
+  }
+
+  /** The size a page takes in the view: its scene's viewport, or its last known size. */
+  function placedSize(key: string, page: Page | undefined): PageSize {
+    const scene = slots.get(key)?.shown?.scene;
+    if (scene) return boxSize(scene.viewport);
+    return knownSizes.get(key) ?? { width: page?.width ?? 0, height: page?.height ?? 0 };
+  }
+
+  /** Every page when scrolling continuously, else the page shown. */
+  function buildLayout(): ViewLayout {
+    if (!studio.continuousScroll) {
+      const scene = singleKey ? slots.get(singleKey)?.shown?.scene : null;
+      if (!singleKey || !scene) return EMPTY_LAYOUT;
+      return { keys: [singleKey], stack: stackPages([boxSize(scene.viewport)], PAGE_GAP) };
     }
-    const removed = studio.removedFor(current.ref.noteKey);
-    const inputs: SceneInputs = {
-      pageKey: `${current.ref.noteKey}/${current.ref.pageIndex}`,
-      settingsKey: `${JSON.stringify(settings)}|fonts:${userFonts.revision}`,
-      removed,
-      objects: current.page.objects,
-    };
-    const run = ++generation;
-    progress = 0;
-    const isAnotherPage = shown !== null && shown.inputs.pageKey !== inputs.pageKey;
-    pageLoading = shown === null ? 'first' : isAnotherPage ? 'turn' : null;
-    prepareScene(studio.geometry, current.open, current.page, settings, removed, 'pieces', {
+    const keys = studio.pages.map(pageKey);
+    const sizes = studio.pages.map((ref, index) =>
+      placedSize(keys[index], studio.pageOf(ref)?.page),
+    );
+    return { keys, stack: stackPages(sizes, PAGE_GAP) };
+  }
+
+  /**
+   * Place the pages again. A page that is in both layouts, the current one first, stays where it
+   * is on screen while pages above it change size or come and go.
+   */
+  function updateLayout() {
+    untrack(() => {
+      const next = buildLayout();
+      const anchorKey = [currentPageKey, singleKey].find(
+        (key) => boxOf(layout, key) && boxOf(next, key),
+      );
+      const before = boxOf(layout, anchorKey ?? null);
+      const after = boxOf(next, anchorKey ?? null);
+      layout = next;
+      const shift =
+        before && after
+          ? { x: (before.left - after.left) * zoom, y: (before.top - after.top) * zoom }
+          : { x: 0, y: 0 };
+      offset = clampOffset({ x: offset.x + shift.x, y: offset.y + shift.y });
+      // A drag and an eased scroll in progress move with the pages, or their next step undoes this.
+      if (drag)
+        drag = { ...drag, offsetX: drag.offsetX + shift.x, offsetY: drag.offsetY + shift.y };
+      if (scrollTarget) scrollTarget = { x: scrollTarget.x + shift.x, y: scrollTarget.y + shift.y };
+    });
+  }
+
+  $effect(() => {
+    void [studio.continuousScroll, singleKey, slotsRevision, studio.notes];
+    void studio.pages.map(pageKey);
+    updateLayout();
+  });
+
+  /** Continuous scrolling: fit the column to the view's width when other notebooks open. */
+  $effect(() => {
+    const key = documentKey;
+    if (!studio.continuousScroll || !size.width || !layout.keys.length) return;
+    untrack(() => {
+      if (key === fittedDocument) return;
+      fittedDocument = key;
+      fitWidth();
+    });
+  });
+
+  /** Continuous scrolling: a page chosen elsewhere (page list, keys, menu) is scrolled to. */
+  $effect(() => {
+    const key = currentPageKey;
+    void layout;
+    if (!studio.continuousScroll || !key) return;
+    untrack(() => {
+      if (key !== keyFromView) scrollToPage(key);
+    });
+  });
+
+  /** Continuous scrolling: the page showing the most of itself becomes the current page. */
+  $effect(() => {
+    if (!studio.continuousScroll) return;
+    const index = mostVisiblePage(layout.stack, viewRect());
+    if (index === null) return;
+    const key = layout.keys[index];
+    untrack(() => {
+      if (key === lastMostVisibleKey) return;
+      lastMostVisibleKey = key;
+      keyFromView = key;
+      studio.currentPage = index;
+    });
+  });
+
+  /** Switch between continuous scrolling and one page at a time, keeping the current page put. */
+  function setContinuousScroll(isContinuous: boolean) {
+    const key = currentPageKey;
+    // One page at a time, the page on screen can still be the last one while the current loads.
+    const shownKey = singleKey;
+    stopScrollAnimation();
+    if (isContinuous) {
+      fittedDocument = documentKey;
+    } else {
+      const hasScene = key !== null && slots.get(key)?.shown;
+      singleKey = hasScene ? key : null;
+      if (hasScene) fittedPage = `${key}/${studio.settings.crop.enabled}`;
+    }
+    studio.setContinuousScroll(isContinuous);
+    updateLayout();
+    if (!isContinuous || !key) return;
+    if (key === shownKey) noteScrolledTo(key);
+    else scrollToPage(key);
+  }
+
+  /** The pages to have scenes for, as "first:last" positions, which changes less than the view. */
+  const preparedRange = $derived.by(() => {
+    if (!studio.continuousScroll) return `${studio.currentPage}:${studio.currentPage}`;
+    const onScreen = pagesOnScreen();
+    if (!onScreen.length) {
+      const nearest = pageNearest(layout.stack, viewRect().top);
+      if (nearest === null) return '';
+      onScreen.push(nearest);
+    }
+    const first = Math.max(0, onScreen[0] - PREPARED_MARGIN_PAGES);
+    const last = Math.min(layout.keys.length - 1, onScreen.at(-1)! + PREPARED_MARGIN_PAGES);
+    return `${first}:${last}`;
+  });
+
+  function rangePositions(range: string, margin: number): number[] {
+    if (!range) return [];
+    const [first, last] = range.split(':').map(Number);
+    const positions: number[] = [];
+    const end = Math.min(studio.pages.length - 1, last + margin);
+    for (let position = Math.max(0, first - margin); position <= end; position++) {
+      positions.push(position);
+    }
+    return positions;
+  }
+
+  /**
+   * Whether a page's scene would come out the same. The erased objects are a set for the whole
+   * notebook, so only the page's own objects are compared: erasing on one page leaves the others.
+   */
+  function sameInputs(first: SceneInputs, second: SceneInputs): boolean {
+    const isSamePage =
+      first.pageKey === second.pageKey &&
+      first.settingsKey === second.settingsKey &&
+      first.objects === second.objects;
+    if (!isSamePage) return false;
+    if (first.removed === second.removed) return true;
+    return first.objects.every(
+      (object) => first.removed.has(object.uuid) === second.removed.has(object.uuid),
+    );
+  }
+
+  // Prepare the scenes of the pages on screen and next to them whenever a page, the settings or
+  // the removals change; drop the scenes of pages scrolled far away.
+  $effect(() => {
+    const settings = $state.snapshot(studio.settings);
+    const settingsKey = `${JSON.stringify(settings)}|fonts:${userFonts.revision}`;
+    const cropKey = JSON.stringify(settings.crop);
+    const range = preparedRange;
+    const wanted = new Set<string>();
+    for (const position of rangePositions(range, 0)) {
+      const ref = studio.pages[position];
+      const found = ref ? studio.pageOf(ref) : null;
+      if (!ref || !found) continue;
+      const key = pageKey(ref);
+      wanted.add(key);
+      const inputs: SceneInputs = {
+        pageKey: key,
+        settingsKey,
+        removed: studio.removedFor(ref.noteKey),
+        objects: found.page.objects,
+      };
+      untrack(() => prepare(key, ref, found.open, found.page, inputs, settings));
+    }
+    untrack(() => {
+      if (cropKey !== knownSizesCrop) {
+        knownSizes.clear();
+        knownSizesCrop = cropKey;
+      }
+      const kept = new Set(
+        rangePositions(range, KEPT_MARGIN_PAGES).map((position) => pageKey(studio.pages[position])),
+      );
+      dropSlots(kept);
+      if (studio.continuousScroll || currentPageKey === null) return;
+      const current = slots.get(currentPageKey);
+      const isReady = current?.shown && current.latest === current.shown.inputs;
+      if (isReady && singleKey !== currentPageKey) showSingle(currentPageKey, settings);
+    });
+  });
+
+  /** Forget the scenes of pages not in `kept`, the page on screen and the page written on. */
+  function dropSlots(kept: ReadonlySet<string>) {
+    let droppedAny = false;
+    for (const [key, slot] of slots) {
+      const isOnScreen = !studio.continuousScroll && key === singleKey;
+      if (kept.has(key) || isOnScreen || key === writing?.key) continue;
+      slot.generation++;
+      slot.renderer.release();
+      slots.delete(key);
+      delete progress[key];
+      droppedAny = true;
+    }
+    if (droppedAny) slotsRevision++;
+  }
+
+  /** The zoom a newly prepared page will show at, for rendering its PDF page sharp enough. */
+  function shownZoom(key: string, scene: PageScene): number {
+    if (studio.continuousScroll) return zoom;
+    const fitKey = `${key}/${studio.settings.crop.enabled}`;
+    return fitKey === fittedPage ? zoom : fitWidthZoom(boxSize(scene.viewport).width);
+  }
+
+  /** Ask for a page's scene unless the one shown or on the way was built from the same inputs. */
+  function prepare(
+    key: string,
+    ref: PageRef,
+    open: OpenNote,
+    page: Page,
+    inputs: SceneInputs,
+    settings: ViewSettings,
+  ) {
+    let slot = slots.get(key);
+    if (!slot) {
+      slot = {
+        ref,
+        renderer: new PageRenderer(requestPaint),
+        shown: null,
+        latest: null,
+        generation: 0,
+        failures: [],
+        hasFailed: false,
+        pdfRequestsInFlight: 0,
+        pdfZoom: null,
+      };
+      slots.set(key, slot);
+    }
+    slot.ref = ref;
+    if (slot.latest && sameInputs(slot.latest, inputs)) return;
+    const preparing = slot;
+    const run = ++preparing.generation;
+    preparing.latest = inputs;
+    const isLatest = () => slots.get(key) === preparing && run === preparing.generation;
+    progress[key] = 0;
+    prepareScene(studio.geometry, open, page, settings, inputs.removed, 'pieces', {
       onProgress: (fraction) => {
-        if (run === generation) progress = fraction;
+        if (isLatest()) progress[key] = fraction;
       },
     })
       .then(async (result) => {
-        if (run !== generation) return;
-        const pageKey = `${current.ref.noteKey}/${current.ref.pageIndex}/${settings.crop.enabled}`;
-        const willFitWidth = pageKey !== fittedPage;
-        const { left, right } = result.scene.viewport;
-        const shownZoom = willFitWidth ? fitWidthZoom(right - left) : zoom;
+        if (!isLatest()) return;
         const ratio = window.devicePixelRatio || 1;
-        // The previous page stays up until the PDF page is ready, so a page never shows its ink
-        // first and its PDF page a moment later. Pages next to it are rendered ahead of time.
-        const pdfProblems = await preparePdfPages(current.open, result.scene, shownZoom * ratio, {
+        // A page shows once its PDF page is ready, so it never shows its ink first and its PDF
+        // page a moment later. One page at a time, the previous page stays up meanwhile.
+        const pageZoom = shownZoom(key, result.scene);
+        const pdfProblems = await preparePdfPages(open, result.scene, pageZoom * ratio, {
           priority: 'view',
         });
-        if (run !== generation) return;
-        renderer.setScene(result.scene, sceneChange(shown, inputs, result.scene));
-        pageLoading = null;
-        shown = { inputs, scene: result.scene };
-        const shownUuids = new Set(inputs.objects.map((object) => object.uuid));
-        waitingStrokes = waitingStrokes.filter((stroke) => !shownUuids.has(stroke.op.uuid));
-        scene = result.scene;
-        failures = result.failures;
-        progress = null;
-        for (const path of result.missingPictures) {
-          studio.report(
-            'error',
-            `${current.open.fileName}: picture ${path} is missing from the note.`,
-          );
-        }
-        for (const problem of pdfProblems) {
-          studio.report('error', `${current.open.fileName}: ${problem}`);
-        }
-        prefetchNeighbourPdfPages(settings);
-        if (willFitWidth) {
-          fittedPage = pageKey;
-          fitWidth();
-        } else {
-          offset = clampOffset(offset);
-        }
+        if (!isLatest()) return;
+        preparing.pdfZoom = pageZoom;
+        showScene(key, preparing, inputs, result, pdfProblems, settings);
       })
       .catch((error: Error) => {
-        if (run !== generation) return;
-        progress = null;
-        pageLoading = null;
-        studio.report('error', `Could not draw this page: ${error.message}`);
+        if (!isLatest()) return;
+        delete progress[key];
+        preparing.hasFailed = true;
+        slotsRevision++;
+        studio.report('error', `Could not draw ${studio.pageLabel(ref)}: ${error.message}`);
       });
-  });
+  }
+
+  function showScene(
+    key: string,
+    slot: PageSlot,
+    inputs: SceneInputs,
+    result: SceneResult,
+    pdfProblems: string[],
+    settings: ViewSettings,
+  ) {
+    slot.renderer.setScene(result.scene, sceneChange(slot.shown, inputs, result.scene));
+    slot.shown = { inputs, scene: result.scene };
+    slot.failures = result.failures;
+    slot.hasFailed = false;
+    knownSizes.set(key, boxSize(result.scene.viewport));
+    delete progress[key];
+    const shownUuids = new Set(inputs.objects.map((object) => object.uuid));
+    waitingStrokes = waitingStrokes.filter((stroke) => !shownUuids.has(stroke.op.uuid));
+    const open = studio.note(slot.ref.noteKey);
+    const fileName = open?.fileName ?? '';
+    for (const path of result.missingPictures) {
+      studio.report('error', `${fileName}: picture ${path} is missing from the note.`);
+    }
+    for (const problem of pdfProblems) studio.report('error', `${fileName}: ${problem}`);
+    slotsRevision++;
+    if (!studio.continuousScroll && key === currentPageKey) showSingle(key, settings);
+    requestPaint();
+  }
+
+  /** One page at a time: show a prepared page, fitted to the width the first time it shows. */
+  function showSingle(key: string, settings: ViewSettings) {
+    const fitKey = `${key}/${settings.crop.enabled}`;
+    singleKey = key;
+    updateLayout();
+    if (fitKey !== fittedPage) {
+      fittedPage = fitKey;
+      fitWidth();
+    }
+    dropSlots(new Set([key]));
+    prefetchNeighbourPdfPages(settings);
+  }
 
   // Show a rescaled page while zooming and a sharp one once the zoom settles.
   $effect(() => {
@@ -363,20 +764,20 @@
     zoomSettleTimer = setTimeout(() => {
       isZoomSettled = true;
       requestPaint();
-      requestPdfPages();
+      for (const index of pagesOnScreen()) requestPdfPages(layout.keys[index]);
     }, ZOOM_SETTLE_MS);
   });
 
   // Any visual change asks for one paint in the next animation frame.
   $effect(() => {
-    void [scene, zoom, offset, size, hovered, lasso, studio.selection, studio.tool];
+    void [layout, slotsRevision, zoom, offset, size, hovered, lasso, studio.selection, studio.tool];
     requestPaint();
   });
 
   /**
-   * Render the PDF pages of the pages before and after the current one at the zoom they open at
-   * (fitted to the view's width), so turning the page does not wait for them. Cropped pages open
-   * a little larger and may still wait for a sharper rendering.
+   * One page at a time: render the PDF pages of the pages before and after the current one at the
+   * zoom they open at (fitted to the view's width), so turning the page does not wait for them.
+   * Cropped pages open a little larger and may still wait for a sharper rendering.
    */
   function prefetchNeighbourPdfPages(settings: ViewSettings) {
     const ratio = window.devicePixelRatio || 1;
@@ -390,27 +791,29 @@
   }
 
   /**
-   * Render the shown page's PDF page as sharp as the settled zoom needs, then redraw the page with
-   * it. The scene effect reports problems; this runs again on every zoom.
+   * Render a shown page's PDF page as sharp as the settled zoom needs, then redraw the page with
+   * it. The scene's preparation reports problems; this runs again on every zoom.
    */
-  function requestPdfPages() {
-    const current = studio.current;
-    const shownScene = scene;
-    if (!current || !shownScene) return;
+  function requestPdfPages(key: string) {
+    const slot = slots.get(key);
+    const shownScene = slot?.shown?.scene;
+    const open = slot ? studio.note(slot.ref.noteKey) : undefined;
+    if (!slot || !shownScene || !open) return;
     const ops = pdfPagesOf(shownScene);
     if (!ops.length) return;
-    const pictures = picturesFor(current.ref.noteKey);
+    const pictures = picturesFor(open.key);
     const bitmapWidth = (op: PdfPageOp) =>
       pictures.get(pdfPictureKey(op.path, op.pageIndex))?.width ?? 0;
     const widthsBefore = ops.map(bitmapWidth);
     const scale = zoom * (window.devicePixelRatio || 1);
-    pdfRequestsInFlight++;
-    void preparePdfPages(current.open, shownScene, scale, { priority: 'view' }).then(() => {
-      pdfRequestsInFlight--;
-      if (scene !== shownScene) return;
+    slot.pdfZoom = zoom;
+    slot.pdfRequestsInFlight++;
+    void preparePdfPages(open, shownScene, scale, { priority: 'view' }).then(() => {
+      slot.pdfRequestsInFlight--;
+      if (slot.shown?.scene !== shownScene) return;
       const sharper = ops.filter((op, index) => bitmapWidth(op) !== widthsBefore[index]);
       if (!sharper.length) return;
-      renderer.setScene(shownScene, { kind: 'objects', dirty: sharper.map((op) => op.rect) });
+      slot.renderer.setScene(shownScene, { kind: 'objects', dirty: sharper.map((op) => op.rect) });
       requestPaint();
     });
   }
@@ -427,66 +830,114 @@
       ratio,
       width: Math.round(size.width * ratio),
       height: Math.round(size.height * ratio),
-      origin: { x: Math.round(offset.x * ratio), y: Math.round(offset.y * ratio) },
     };
   }
 
-  /** Page units to the canvases' device pixels, as the page renderer draws them. */
-  function inkTransform(pageScene: PageScene): InkTransform {
-    const { ratio, origin } = devicePixels();
+  /** A placed page's top-left corner in device pixels. Whole numbers keep the copy sharp. */
+  function deviceOrigin(key: string, ratio: number): Offset {
+    const origin = pageOrigin(key);
+    return { x: Math.round(origin.x * ratio), y: Math.round(origin.y * ratio) };
+  }
+
+  /** Page units of a placed page to the canvases' device pixels, as the page renderer draws them. */
+  function inkTransform(key: string, viewport: Rect): InkTransform {
+    const { ratio } = devicePixels();
+    const origin = deviceOrigin(key, ratio);
     const scale = zoom * ratio;
     return {
       scale,
-      offsetX: origin.x - pageScene.viewport.left * scale,
-      offsetY: origin.y - pageScene.viewport.top * scale,
+      offsetX: origin.x - viewport.left * scale,
+      offsetY: origin.y - viewport.top * scale,
     };
+  }
+
+  /** Pages on screen, the one nearest the middle of the view first, as it renders first. */
+  function pagesByDistance(): number[] {
+    const view = viewRect();
+    const middle = (view.top + view.bottom) / 2;
+    const distance = (index: number) => {
+      const box = layout.stack.boxes[index];
+      return Math.abs((box.top + box.bottom) / 2 - middle);
+    };
+    return pagesOnScreen().sort((first, second) => distance(first) - distance(second));
   }
 
   function paint() {
     isPaintQueued = false;
-    const { ratio, width, height, origin } = devicePixels();
+    const { ratio, width, height } = devicePixels();
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
     const context = canvas.getContext('2d')!;
-    const current = studio.current;
     if (isInkHandoverPending) {
       // The page canvas shows the finished stroke from this frame on.
       isInkHandoverPending = false;
       if (!writing) liveInk?.clear();
     }
-    if (!scene || !current) {
-      context.clearRect(0, 0, width, height);
-      return;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const budget = startFrameBudget();
+    const nearestFirst = pagesByDistance();
+    // Every sheet first, top to bottom, so no sheet's shadow falls on a neighbour's ink.
+    for (const index of [...nearestFirst].sort((first, second) => first - second)) {
+      const key = layout.keys[index];
+      const scene = slots.get(key)?.shown?.scene;
+      const placed = scene ? boxSize(scene.viewport) : boxSize(layout.stack.boxes[index]);
+      const paper = { width: placed.width * zoom * ratio, height: placed.height * zoom * ratio };
+      drawPaper(context, deviceOrigin(key, ratio), paper, ratio);
     }
-    const pictures = picturesFor(current.ref.noteKey);
-    const isPdfBitmapDropped = pdfPagesOf(scene).some(
-      (op) => !pictures.has(pdfPictureKey(op.path, op.pageIndex)),
-    );
-    if (isPdfBitmapDropped && pdfRequestsInFlight === 0) requestPdfPages();
-    const highlighted = new Set(studio.selection);
-    if (hovered && studio.tool === 'erase') highlighted.add(hovered);
-    renderer.paint(
-      context,
-      {
+    const painted: { renderer: PageRenderer; frame: ViewFrame }[] = [];
+    for (const index of nearestFirst) {
+      const key = layout.keys[index];
+      const origin = deviceOrigin(key, ratio);
+      const slot = slots.get(key);
+      const scene = slot?.shown?.scene;
+      if (!slot || !scene) continue;
+      const pictures = picturesFor(slot.ref.noteKey);
+      const pdfOps = pdfPagesOf(scene);
+      const isPdfBitmapDropped = pdfOps.some(
+        (op) => !pictures.has(pdfPictureKey(op.path, op.pageIndex)),
+      );
+      // A page off screen when the zoom settled still has PDF pages rendered for the old zoom.
+      const isPdfForOtherZoom = pdfOps.length > 0 && isZoomSettled && slot.pdfZoom !== zoom;
+      const needsPdfPages = isPdfBitmapDropped || isPdfForOtherZoom;
+      if (needsPdfPages && slot.pdfRequestsInFlight === 0) requestPdfPages(key);
+      const { noteKey, pageIndex } = slot.ref;
+      const frame: ViewFrame = {
         scene,
         pictures,
         pixelRatio: ratio,
         scale: zoom * ratio,
         origin,
-        highlighted,
-        lasso,
-        drawOverlay: (overlay) => drawWaiting(overlay, current.ref.noteKey, current.ref.pageIndex),
-      },
-      isZoomSettled,
-    );
+        highlighted: highlightedOn(key),
+        lasso: key === lassoKey ? lasso : [],
+        drawOverlay: (overlay) => drawWaiting(overlay, noteKey, pageIndex, scene),
+        budget,
+      };
+      slot.renderer.paint(context, frame, isZoomSettled);
+      painted.push({ renderer: slot.renderer, frame });
+    }
+    // Tiles outside the view only get the time every page's visible tiles left.
+    for (const { renderer, frame } of painted) renderer.prepareMargin(frame);
     // The view moved while writing (a wheel, a resize): the live stroke follows it.
     if (writing) drawLiveInk();
   }
 
+  /** The objects outlined on a page: the selection made on it, and the stroke the eraser is over. */
+  function highlightedOn(key: string): ReadonlySet<string> {
+    const highlighted = new Set(key === selectionKey ? studio.selection : []);
+    if (hovered && hoveredKey === key && studio.tool === 'erase') highlighted.add(hovered);
+    return highlighted;
+  }
+
   /** Written strokes the page does not have yet. */
-  function drawWaiting(context: CanvasRenderingContext2D, noteKey: string, pageIndex: number) {
+  function drawWaiting(
+    context: CanvasRenderingContext2D,
+    noteKey: string,
+    pageIndex: number,
+    scene: PageScene,
+  ) {
     for (const stroke of waitingStrokes) {
-      if (stroke.noteKey !== noteKey || stroke.pageIndex !== pageIndex || !scene) continue;
+      if (stroke.noteKey !== noteKey || stroke.pageIndex !== pageIndex) continue;
       drawOp(context, stroke.op, { scale: zoom, pictures: NO_PICTURES }, scene);
     }
   }
@@ -501,16 +952,16 @@
   }
 
   function drawLiveInk() {
-    if (!writing || !scene || !liveInk) return;
+    if (!writing || !liveInk) return;
     const { width, height } = devicePixels();
-    liveInk.draw(inkTransform(scene), width, height, writing.predicted);
+    liveInk.draw(inkTransform(writing.key, writing.viewport), width, height, writing.predicted);
   }
 
   function samplePoint(event: PointerEvent, stroke: InkStroke): InkPoint {
-    const viewport = scene?.viewport ?? { left: 0, top: 0 };
+    const origin = pageOrigin(stroke.key);
     const sample = {
-      x: (event.clientX - stroke.bounds.left - offset.x) / zoom + viewport.left,
-      y: (event.clientY - stroke.bounds.top - offset.y) / zoom + viewport.top,
+      x: (event.clientX - stroke.bounds.left - origin.x) / zoom + stroke.viewport.left,
+      y: (event.clientY - stroke.bounds.top - origin.y) / zoom + stroke.viewport.top,
       pressure: event.pressure,
       pointerType: event.pointerType,
       timeMs: event.timeStamp,
@@ -525,19 +976,20 @@
     liveInk?.add(point);
   }
 
-  function startStroke(event: PointerEvent) {
-    const current = studio.current;
-    if (!current || !liveInk) return;
+  function startStroke(event: PointerEvent, target: PageTarget) {
+    if (!liveInk) return;
     // A stroke finished this frame moves to the page canvas first, so it never blinks out.
     if (isInkHandoverPending) paint();
     const settings = $state.snapshot(studio.settings);
     const pen = $state.snapshot(studio.pen);
-    const brush = noteBrush(current.open.source, current.open.note, pen.kind);
-    const colour = pagePainter(current.page, settings)(strokeArgb(pen), 'ink');
+    const brush = noteBrush(target.open.source, target.open.note, pen.kind);
+    const colour = pagePainter(target.page, settings)(strokeArgb(pen), 'ink');
     const isPencil = pen.kind === ObjectKind.Pencil;
     writing = {
-      noteKey: current.ref.noteKey,
-      pageIndex: current.ref.pageIndex,
+      key: target.key,
+      noteKey: target.ref.noteKey,
+      pageIndex: target.ref.pageIndex,
+      viewport: target.scene.viewport,
       uuid: crypto.randomUUID(),
       pen,
       brush,
@@ -604,12 +1056,29 @@
     studio.addStroke(stroke.noteKey, stroke.pageIndex, object);
   }
 
-  function toPage(event: PointerEvent | WheelEvent): Point {
+  /** A placed page with the scene it shows, or null while it has none. */
+  function pageTarget(key: string | null): PageTarget | null {
+    const slot = key === null ? undefined : slots.get(key);
+    const scene = slot?.shown?.scene;
+    const found = slot ? studio.pageOf(slot.ref) : null;
+    if (key === null || !slot || !scene || !found) return null;
+    return { key, ref: slot.ref, scene, ...found };
+  }
+
+  /** The page under the pointer, or the nearest one when the pointer is between pages. */
+  function pageUnder(event: MouseEvent): PageTarget | null {
     const bounds = canvas.getBoundingClientRect();
-    const viewport = scene?.viewport ?? { left: 0, top: 0 };
+    const index = pageNearest(layout.stack, (event.clientY - bounds.top - offset.y) / zoom);
+    return index === null ? null : pageTarget(layout.keys[index]);
+  }
+
+  function toPage(event: MouseEvent, target: PageTarget): Point {
+    const bounds = canvas.getBoundingClientRect();
+    const origin = pageOrigin(target.key);
+    const { viewport } = target.scene;
     return [
-      (event.clientX - bounds.left - offset.x) / zoom + viewport.left,
-      (event.clientY - bounds.top - offset.y) / zoom + viewport.top,
+      (event.clientX - bounds.left - origin.x) / zoom + viewport.left,
+      (event.clientY - bounds.top - origin.y) / zoom + viewport.top,
     ];
   }
 
@@ -684,10 +1153,11 @@
     animateScroll();
   }
 
-  function selectAtPoint(event: PointerEvent) {
-    if (!scene) return;
-    const [x, y] = toPage(event);
-    const hits = objectsAt(scene, x, y, ERASER_TOLERANCE / zoom);
+  function selectAtPoint(event: PointerEvent, target: PageTarget) {
+    const [x, y] = toPage(event, target);
+    const hits = objectsAt(target.scene, x, y, ERASER_TOLERANCE / zoom);
+    // A selection belongs to one page; picking on another page starts a new one.
+    const selected = target.key === selectionKey ? studio.selection : new Set<string>();
     const isSameSpot =
       lastSelectClick !== null &&
       Math.hypot(
@@ -695,23 +1165,26 @@
         event.clientY - lastSelectClick.clientY,
       ) <= CLICK_CYCLE_TOLERANCE_PX;
     if (event.shiftKey) {
+      // Shift+click on nothing keeps the selection, and the page it belongs to.
       if (hits.length === 0) return;
-      const next = new Set(studio.selection);
-      const target = hits[0];
-      if (next.has(target)) next.delete(target);
-      else next.add(target);
+      selectionKey = target.key;
+      const next = new Set(selected);
+      const picked = hits[0];
+      if (next.has(picked)) next.delete(picked);
+      else next.add(picked);
       studio.selection = next;
       lastSelectClick = { clientX: event.clientX, clientY: event.clientY };
       return;
     }
+    selectionKey = target.key;
     if (hits.length === 0) {
       studio.selection = new Set();
       lastSelectClick = null;
       return;
     }
     let picked = hits[0];
-    if (isSameSpot && studio.selection.size === 1) {
-      const [currentId] = studio.selection;
+    if (isSameSpot && selected.size === 1) {
+      const [currentId] = selected;
       const index = hits.indexOf(currentId);
       if (index !== -1) picked = hits[(index + 1) % hits.length];
     }
@@ -731,27 +1204,34 @@
     const isWriting = studio.tool === 'pen' && !fingerPans && event.button === 0;
     const panning =
       studio.tool === 'pan' || event.button === 1 || (studio.tool === 'pen' && fingerPans);
-    if (isWriting) {
-      startStroke(event);
-    } else if (panning) {
+    if (panning) {
       stopScrollAnimation();
       drag = { startX: event.clientX, startY: event.clientY, offsetX: offset.x, offsetY: offset.y };
+      return;
+    }
+    // Writing, erasing and selecting act on the page under the pointer once it is drawn.
+    const target = pageUnder(event);
+    if (!target) return;
+    if (isWriting) {
+      startStroke(event, target);
     } else if (studio.tool === 'select') {
       if (studio.selectMode === 'click') {
-        if (event.button === 0) selectAtPoint(event);
-      } else if (studio.selectMode === 'rectangle') {
-        rectStart = toPage(event);
-        lasso = [];
-        studio.selection = new Set();
-      } else {
-        lasso = [toPage(event)];
-        studio.selection = new Set();
+        if (event.button === 0) selectAtPoint(event, target);
+        return;
       }
-    } else if (studio.tool === 'erase' && scene && studio.current) {
-      const [x, y] = toPage(event);
-      const uuid = objectAt(scene, x, y, ERASER_TOLERANCE / zoom);
-      const object = uuid ? studio.current.page.objects.find((o) => o.uuid === uuid) : undefined;
-      if (object) studio.remove(studio.current.ref.noteKey, [object]);
+      lassoKey = target.key;
+      studio.selection = new Set();
+      if (studio.selectMode === 'rectangle') {
+        rectStart = toPage(event, target);
+        lasso = [];
+      } else {
+        lasso = [toPage(event, target)];
+      }
+    } else if (studio.tool === 'erase') {
+      const [x, y] = toPage(event, target);
+      const uuid = objectAt(target.scene, x, y, ERASER_TOLERANCE / zoom);
+      const object = uuid ? target.page.objects.find((o) => o.uuid === uuid) : undefined;
+      if (object) studio.remove(target.ref.noteKey, [object]);
       hovered = null;
     }
   }
@@ -774,9 +1254,11 @@
         y: drag.offsetY + event.clientY - drag.startY,
       });
     } else if (studio.tool === 'select' && event.buttons) {
+      const target = pageTarget(lassoKey);
+      if (!target) return;
       if (studio.selectMode === 'rectangle' && rectStart) {
         const [x0, y0] = rectStart;
-        const [x1, y1] = toPage(event);
+        const [x1, y1] = toPage(event, target);
         lasso = [
           [x0, y0],
           [x1, y0],
@@ -784,11 +1266,17 @@
           [x0, y1],
         ];
       } else if (studio.selectMode === 'lasso' && lasso.length) {
-        lasso = [...lasso, toPage(event)];
+        lasso = [...lasso, toPage(event, target)];
       }
-    } else if (studio.tool === 'erase' && scene) {
-      const [x, y] = toPage(event);
-      hovered = objectAt(scene, x, y, ERASER_TOLERANCE / zoom);
+    } else if (studio.tool === 'erase') {
+      const target = pageUnder(event);
+      if (!target) {
+        hovered = null;
+        return;
+      }
+      const [x, y] = toPage(event, target);
+      hoveredKey = target.key;
+      hovered = objectAt(target.scene, x, y, ERASER_TOLERANCE / zoom);
     }
   }
 
@@ -798,16 +1286,18 @@
       return;
     }
     drag = null;
-    if (studio.tool === 'select' && scene) {
-      if (studio.selectMode === 'rectangle' && rectStart) {
-        rectStart = null;
-        studio.selection = lasso.length >= 4 ? objectsInLasso(scene, lasso) : new Set();
-        lasso = [];
-      } else if (studio.selectMode === 'lasso' && lasso.length) {
-        studio.selection = objectsInLasso(scene, lasso);
-        lasso = [];
-      }
+    if (studio.tool !== 'select' || lassoKey === null) return;
+    const target = pageTarget(lassoKey);
+    if (target && studio.selectMode === 'rectangle' && rectStart) {
+      studio.selection = lasso.length >= 4 ? objectsInLasso(target.scene, lasso) : new Set();
+      selectionKey = lassoKey;
+    } else if (target && studio.selectMode === 'lasso' && lasso.length) {
+      studio.selection = objectsInLasso(target.scene, lasso);
+      selectionKey = lassoKey;
     }
+    rectStart = null;
+    lasso = [];
+    lassoKey = null;
   }
 
   const RGB_MASK = 0xffffff;
@@ -827,15 +1317,17 @@
 
   /**
    * The page's menu: for the stroke or object under the pointer, the lasso selection, then the
-   * page. A long press with a stylus or finger while writing, erasing or lassoing opens nothing.
+   * page under the pointer. A long press with a stylus or finger while writing, erasing or
+   * lassoing opens nothing.
    */
   function pageMenu(event: MouseEvent): MenuEntry[] | null {
-    const current = studio.current;
     const isTouchGesture = lastPointerType !== 'mouse' && studio.tool !== 'pan';
-    if (writing || isTouchGesture || !current) return null;
-    const [x, y] = toPage(event as PointerEvent);
-    const uuid = scene ? objectAt(scene, x, y, ERASER_TOLERANCE / zoom) : null;
-    const object = uuid ? current.page.objects.find((candidate) => candidate.uuid === uuid) : null;
+    const target = pageUnder(event);
+    const ref = target?.ref ?? studio.current?.ref;
+    if (writing || isTouchGesture || !ref) return null;
+    const [x, y] = target ? toPage(event, target) : [0, 0];
+    const uuid = target ? objectAt(target.scene, x, y, ERASER_TOLERANCE / zoom) : null;
+    const object = uuid ? target?.page.objects.find((candidate) => candidate.uuid === uuid) : null;
     const entries: MenuEntry[] = [];
     if (studio.selection.size) {
       entries.push(
@@ -856,7 +1348,7 @@
         {
           label: 'Erase this',
           icon: Eraser,
-          action: () => studio.remove(current.ref.noteKey, [object]),
+          action: () => studio.remove(ref.noteKey, [object]),
         },
         {
           label: 'Write with this pen',
@@ -912,29 +1404,74 @@
         action: () => studio.currentPage++,
       },
       'separator',
-      { label: 'Copy page as image', icon: Copy, action: () => void copyPageImage(current.ref) },
+      {
+        label: studio.continuousScroll ? 'Show one page at a time' : 'Scroll pages continuously',
+        icon: GalleryVertical,
+        action: () => setContinuousScroll(!studio.continuousScroll),
+      },
+      'separator',
+      { label: 'Copy page as image', icon: Copy, action: () => void copyPageImage(ref) },
       {
         label: 'Export this page…',
         icon: Download,
-        action: () => exportOnly(new Set([pageKey(current.ref)])),
+        action: () => exportOnly(new Set([pageKey(ref)])),
       },
       {
         label: 'Delete page',
         icon: Trash2,
         danger: true,
         disabled: studio.pages.length === 1,
-        action: () => studio.deletePages(new Set([pageKey(current.ref)])),
+        action: () => studio.deletePages(new Set([pageKey(ref)])),
       },
     );
     return entries;
   }
 
+  /** Remove the selected objects from the page they were selected on. */
   function removeSelection() {
-    const current = studio.current;
-    if (!current) return;
-    const objects = current.page.objects.filter((object) => studio.selection.has(object.uuid));
-    studio.remove(current.ref.noteKey, objects);
+    const ref = studio.pages.find((candidate) => pageKey(candidate) === selectionKey);
+    const found = ref ? studio.pageOf(ref) : null;
+    if (!ref || !found) return;
+    const objects = found.page.objects.filter((object) => studio.selection.has(object.uuid));
+    studio.remove(ref.noteKey, objects);
   }
+
+  /** One page at a time: the first page being prepared, or the next while the last stays up. */
+  const singleLoading = $derived.by((): 'first' | 'turn' | null => {
+    void slotsRevision;
+    if (studio.continuousScroll || !currentPageKey || currentPageKey === singleKey) return null;
+    if (slots.get(currentPageKey)?.hasFailed) return null;
+    return singleKey === null ? 'first' : 'turn';
+  });
+
+  /** One page at a time: the page on screen, in CSS pixels. */
+  const singleBox = $derived(
+    !studio.continuousScroll && layout.stack.boxes.length ? screenBox(layout.stack.boxes[0]) : null,
+  );
+
+  /** Continuous scrolling: pages on screen still waiting for their first scene. */
+  const loadingPages = $derived.by(() => {
+    void slotsRevision;
+    if (!studio.continuousScroll) return [];
+    return pagesOnScreen()
+      .filter((index) => {
+        const slot = slots.get(layout.keys[index]);
+        return !slot?.shown && !slot?.hasFailed;
+      })
+      .map((index) => ({
+        key: layout.keys[index],
+        position: index,
+        box: screenBox(layout.stack.boxes[index]),
+      }));
+  });
+
+  const currentProgress = $derived(currentPageKey ? (progress[currentPageKey] ?? null) : null);
+  /** Objects of the current page, or the page on screen, that could not be drawn. */
+  const failures = $derived.by(() => {
+    void slotsRevision;
+    const key = fittedKey();
+    return (key && slots.get(key)?.failures) || [];
+  });
 
   const cursor = $derived(
     studio.tool === 'pan'
@@ -1053,8 +1590,8 @@
       >
     {/if}
     <div class="flex-1"></div>
-    {#if progress !== null}
-      <progress class="progress progress-primary w-24" value={progress} max="1"></progress>
+    {#if currentProgress !== null}
+      <progress class="progress progress-primary w-24" value={currentProgress} max="1"></progress>
     {/if}
     {#if failures.length}
       <span
@@ -1097,6 +1634,15 @@
     >
       <MoveHorizontal size={18} />
     </button>
+    <button
+      class={['btn btn-sm btn-ghost btn-square', studio.continuousScroll && 'btn-active']}
+      aria-label="Scroll pages continuously"
+      title="Scroll pages continuously"
+      aria-pressed={studio.continuousScroll}
+      onclick={() => setContinuousScroll(!studio.continuousScroll)}
+    >
+      <GalleryVertical size={18} />
+    </button>
     <div class="join">
       <button
         class="btn btn-sm join-item"
@@ -1136,27 +1682,41 @@
       <canvas bind:this={settledInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
       <canvas bind:this={tailInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
     </div>
-    {#if pageLoading === 'first'}
+    {#if singleLoading === 'first'}
       <!-- Shown at once: it takes over from the opening screen, and the view is empty meanwhile. -->
       <div class="page-loading grid place-items-center" aria-live="polite">
         <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
       </div>
-    {:else if pageLoading === 'turn' && shownPageBox}
+    {:else if singleLoading === 'turn' && singleBox}
       <div class="page-loading fades-in-when-slow" aria-live="polite">
         <div
           class="turning-page-shade"
-          style:left={`${shownPageBox.left}px`}
-          style:top={`${shownPageBox.top}px`}
-          style:width={`${shownPageBox.width}px`}
-          style:height={`${shownPageBox.height}px`}
+          style:left={`${singleBox.left}px`}
+          style:top={`${singleBox.top}px`}
+          style:width={`${singleBox.width}px`}
+          style:height={`${singleBox.height}px`}
         ></div>
         <div
-          class="turning-page-spinner"
-          style:left={`${shownPageBox.centreX}px`}
-          style:top={`${shownPageBox.centreY}px`}
+          class="page-spinner"
+          style:left={`${singleBox.centreX}px`}
+          style:top={`${singleBox.centreY}px`}
         >
           <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
         </div>
+      </div>
+    {/if}
+    {#if loadingPages.length}
+      <!-- Pages scrolled to show blank until their scenes are ready. -->
+      <div class="page-loading" aria-live="polite">
+        {#each loadingPages as loading (loading.key)}
+          <div
+            class="page-spinner fades-in-when-slow"
+            style:left={`${loading.box.centreX}px`}
+            style:top={`${loading.box.centreY}px`}
+          >
+            <StarSpinner label={`Loading page ${loading.position + 1}`} />
+          </div>
+        {/each}
       </div>
     {/if}
   </div>
@@ -1175,7 +1735,7 @@
     background: rgb(0 0 0 / 0.35);
   }
 
-  .turning-page-spinner {
+  .page-spinner {
     position: absolute;
     translate: -50% -50%;
   }

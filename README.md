@@ -35,6 +35,8 @@ Clearing site data removes everything.
 - **Show and hide:** Toggle page colour, template dots/lines, PDF pages, pictures, text boxes, stickers,
   tables, tags, tape, pen kinds, ink colours, or stroke widths. Show erased ink in red or play/save
   voice recordings in Info.
+- **Read:** Scroll through every page in one column, or turn off continuous scrolling to show one
+  page at a time. The page counter and page list follow the page that fills most of the view.
 - **Write and arrange:** Draw with six pens (stylus pressure-sensitive) and your own colour palette,
   erase by stroke or selection (click, freeform lasso, or rectangle) with undo, combine notebooks,
   reorder/crop/delete pages, and change templates. Right-click (or Shift+F10 / Menu key) for

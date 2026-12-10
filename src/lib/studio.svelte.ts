@@ -86,6 +86,7 @@ const PEN_STORAGE_KEY = `${APP_SLUG}.pen`;
 const PEN_MEMORY_STORAGE_KEY = `${APP_SLUG}.pens`;
 const WRITING_STORAGE_KEY = `${APP_SLUG}.writing`;
 const INK_COLOURS_STORAGE_KEY = `${APP_SLUG}.inkColours`;
+const PAGE_VIEW_STORAGE_KEY = `${APP_SLUG}.pageView`;
 
 // Storage can be unavailable (private windows, blocked site data). Reads then fall back to
 // defaults and the data lasts for this session only.
@@ -151,6 +152,14 @@ export class Studio {
   /** With the pen, fingers write too instead of moving the page. */
   fingerWrites = $state(
     (readStored(WRITING_STORAGE_KEY) as { fingerWrites?: unknown } | null)?.fingerWrites === true,
+  );
+  /**
+   * Whether the page view shows every page in one scrolling column (the default) instead of one
+   * page at a time. The current page is then the one showing the most of itself.
+   */
+  continuousScroll = $state(
+    (readStored(PAGE_VIEW_STORAGE_KEY) as { continuousScroll?: unknown } | null)
+      ?.continuousScroll !== false,
   );
   /** Your own pen colours as `0xRRGGBB`, offered for every pen beside the note's colours. */
   inkColours = $state.raw<number[]>(normaliseInkColours(readStored(INK_COLOURS_STORAGE_KEY)));
@@ -568,6 +577,11 @@ export class Studio {
   setFingerWrites(fingerWrites: boolean): void {
     this.fingerWrites = fingerWrites;
     this.store(WRITING_STORAGE_KEY, { fingerWrites });
+  }
+
+  setContinuousScroll(continuousScroll: boolean): void {
+    this.continuousScroll = continuousScroll;
+    this.store(PAGE_VIEW_STORAGE_KEY, { continuousScroll });
   }
 
   /**

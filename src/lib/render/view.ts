@@ -8,11 +8,22 @@
  * - While the zoom changes, the tiles of the last zoom level are shown rescaled; the caller asks for
  *   sharp tiles once the zoom settles. Until they are all drawn, the old level shows beneath them.
  * - An edit that touches a few objects (erasing, a new stroke) redraws only the area they cover.
+ * - A tile is kept as a bitmap. The browser records canvas drawing and rasterizes it when the
+ *   result is first used; taking the bitmap at once makes that cost count against the frame that
+ *   draws the tile, not land on the frame that first shows it.
+ * - A dense tile can take longer than a frame to draw, so a new tile is drawn in parts over several
+ *   frames. Each part is sized from an estimate of its operations' cost, measured as tiles are
+ *   drawn.
+ *
+ * Each page has its own `PageRenderer`. The page view paints several of them into one canvas when
+ * pages scroll continuously, so the caller clears the canvas, draws every page's paper first (a
+ * sheet's shadow must not fall on a neighbour's ink), and the pages share a `FrameBudget`: every
+ * page's visible tiles are painted before any page prepares tiles outside the view.
  */
 import type { Point, Rect } from '../format/note';
 import { drawOp, ringsPath, type PictureMap } from './canvas';
 import { intersects, opBounds } from './bounds';
-import type { PageScene } from './scene';
+import type { DrawOp, PageScene } from './scene';
 
 /** 100% zoom shows the page at its printed size: 96 CSS px per inch, 0.1 mm per page unit. */
 export const CSS_PIXELS_PER_PAGE_UNIT = 96 / 25.4 / 10;
@@ -30,6 +41,23 @@ const ANTIALIAS_PIXELS = 2;
  * faint seams between tiles.
  */
 const TILE_OVERLAP = 8;
+/**
+ * The drawing cost of an operation is estimated in work units: one per path vertex, plus one per
+ * this many device pixels it covers. Rasterizing in software takes time in proportion to both.
+ */
+const PIXELS_PER_WORK_UNIT = 256;
+/** Path vertices a dot of a dot grid comes to once its circle is flattened, roughly. */
+const VERTICES_PER_DOT = 8;
+/** Milliseconds per work unit until one is measured; on the slow side, so first parts are short. */
+const INITIAL_MS_PER_WORK_UNIT = 0.001;
+/**
+ * Every part of a tile plans at least this much work, and smaller parts (the end of a tile) are not
+ * measured: they take mostly fixed time, copying the tile. Planning at least this much keeps
+ * parts measured even after a slow part (a garbage collection) raised the estimate.
+ */
+const MIN_PART_WORK_UNITS = 2000;
+/** Share of a new measurement in the running estimate of milliseconds per work unit. */
+const COST_LEARNING_RATE = 0.3;
 const PAGE_SHADOW = 'rgb(0 0 0 / 0.35)';
 const PAGE_SHADOW_BLUR = 16; // CSS pixels
 const PAPER = '#fff';
@@ -39,6 +67,33 @@ const LASSO_FILL = 'rgb(137 180 250 / 0.15)';
 const LASSO_STROKE = 'rgb(30 102 245)';
 const LASSO_DASH = [6, 4]; // CSS pixels
 const LASSO_WIDTH = 1.5; // CSS pixels
+
+/** Rendering time shared by every page painted in one frame. */
+export interface FrameBudget {
+  /** `performance.now()` when the frame started. */
+  started: number;
+  /** Whether a tile, or part of one, was drawn this frame; one always is, even past the budget. */
+  renderedAny: boolean;
+}
+
+export function startFrameBudget(): FrameBudget {
+  return { started: performance.now(), renderedAny: false };
+}
+
+/** The blank sheet with its shadow, in device pixels; pages are drawn on it. */
+export function drawPaper(
+  context: CanvasRenderingContext2D,
+  origin: { x: number; y: number },
+  size: { width: number; height: number },
+  pixelRatio: number,
+): void {
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.shadowColor = PAGE_SHADOW;
+  context.shadowBlur = PAGE_SHADOW_BLUR * pixelRatio;
+  context.fillStyle = PAPER;
+  context.fillRect(origin.x, origin.y, size.width, size.height);
+  context.shadowColor = 'transparent';
+}
 
 export interface ViewFrame {
   scene: PageScene;
@@ -55,6 +110,7 @@ export interface ViewFrame {
   lasso: readonly Point[];
   /** Drawn over the page after everything else, in page units (a stroke being written). */
   drawOverlay?: (context: CanvasRenderingContext2D) => void;
+  budget: FrameBudget;
 }
 
 /**
@@ -67,9 +123,19 @@ export type SceneChange =
 
 interface Tile {
   /** The tile with `TILE_OVERLAP` pixels on every side. */
-  canvas: OffscreenCanvas;
+  image: ImageBitmap;
   /** Areas (page units) to draw again before the tile is shown. */
   dirty: Rect[];
+}
+
+/** A new tile partly drawn: its scene's operations are drawn in order over several frames. */
+interface TileJob {
+  /** What the operations before `nextOp` drew. */
+  drawn: ImageBitmap;
+  /** Index in the scene's operations of the first one not drawn yet. */
+  nextOp: number;
+  /** How many operations reaching into the tile are drawn: where to resume in an edited scene. */
+  drawnOps: number;
 }
 
 /** One zoom level of one scene: tiles keyed by "column,row". */
@@ -77,6 +143,17 @@ interface Level {
   scene: PageScene;
   scale: number;
   tiles: Map<string, Tile>;
+  /** New tiles partly drawn, keyed like `tiles`. */
+  jobs: Map<string, TileJob>;
+}
+
+/** Where a tile's canvas lies: its size and the page area it holds, overlap included. */
+interface TileCanvasArea {
+  canvasWidth: number;
+  canvasHeight: number;
+  area: Rect;
+  /** The transform from page units to the tile canvas's pixels. */
+  transform: [number, number, number, number, number, number];
 }
 
 interface TileRange {
@@ -157,6 +234,92 @@ function pixelsToPage(
   };
 }
 
+/** Every tile is drawn on this canvas and then taken from it as a bitmap. */
+let tileCanvas: OffscreenCanvas | null = null;
+
+/** The tile canvas at the given size, cleared and with its drawing state reset. */
+function tileContext(canvasWidth: number, canvasHeight: number): OffscreenCanvasRenderingContext2D {
+  tileCanvas ??= new OffscreenCanvas(canvasWidth, canvasHeight);
+  tileCanvas.width = canvasWidth;
+  tileCanvas.height = canvasHeight;
+  return tileCanvas.getContext('2d')!;
+}
+
+function tileCanvasArea(level: Level, column: number, row: number): TileCanvasArea {
+  const pixels = tilePixels(level, column, row);
+  const canvasWidth = pixels.width + 2 * TILE_OVERLAP;
+  const canvasHeight = pixels.height + 2 * TILE_OVERLAP;
+  const area = pixelsToPage(level, {
+    left: pixels.left - TILE_OVERLAP,
+    top: pixels.top - TILE_OVERLAP,
+    width: canvasWidth,
+    height: canvasHeight,
+  });
+  const { scene, scale } = level;
+  const translateX = TILE_OVERLAP - pixels.left - scene.viewport.left * scale;
+  const translateY = TILE_OVERLAP - pixels.top - scene.viewport.top * scale;
+  return {
+    canvasWidth,
+    canvasHeight,
+    area,
+    transform: [scale, 0, 0, scale, translateX, translateY],
+  };
+}
+
+/** Measured milliseconds per work unit on this device; see `PIXELS_PER_WORK_UNIT`. */
+let msPerWorkUnit = INITIAL_MS_PER_WORK_UNIT;
+
+function pathVertices(op: DrawOp): number {
+  if (op.kind === 'fill') return op.rings.coords.length / 2;
+  if (op.kind === 'dots') return (op.centres.length / 2) * VERTICES_PER_DOT;
+  if (op.kind === 'lines') return op.segments.length / 2;
+  return 0;
+}
+
+/** The estimated work of drawing an operation with bounds `bounds` into the tile holding `area`. */
+function drawingWork(op: DrawOp, bounds: Rect, area: Rect, scale: number): number {
+  const coveredWidth = Math.min(bounds.right, area.right) - Math.max(bounds.left, area.left);
+  const coveredHeight = Math.min(bounds.bottom, area.bottom) - Math.max(bounds.top, area.top);
+  const coveredPixels = Math.max(0, coveredWidth) * Math.max(0, coveredHeight) * scale * scale;
+  return pathVertices(op) + coveredPixels / PIXELS_PER_WORK_UNIT;
+}
+
+function learnDrawingCost(work: number, elapsedMs: number): void {
+  if (work < MIN_PART_WORK_UNITS) return;
+  msPerWorkUnit += COST_LEARNING_RATE * (elapsedMs / work - msPerWorkUnit);
+}
+
+/**
+ * The index of the operation after the first `count` that reach into `area`, or null when the
+ * scene has fewer.
+ */
+function opAfter(scene: PageScene, area: Rect, count: number): number | null {
+  let reaching = 0;
+  for (let index = 0; index < scene.ops.length; index++) {
+    if (reaching === count) return index;
+    if (intersects(opBounds(scene.ops[index]), area)) reaching++;
+  }
+  return reaching === count ? scene.ops.length : null;
+}
+
+function hasTimeLeft(budget: FrameBudget): boolean {
+  return performance.now() - budget.started < FRAME_BUDGET_MS;
+}
+
+/** Free the partly drawn tiles of a level that will draw no more. */
+function releaseJobs(level: Level): void {
+  for (const job of level.jobs.values()) job.drawn.close();
+  level.jobs.clear();
+}
+
+/** Free the bitmaps of a level that is no longer drawn. */
+function releaseLevel(level: Level | null): void {
+  if (!level) return;
+  for (const tile of level.tiles.values()) tile.image.close();
+  level.tiles.clear();
+  releaseJobs(level);
+}
+
 function tileKey(column: number, row: number): string {
   return `${column},${row}`;
 }
@@ -191,6 +354,8 @@ export class PageRenderer {
   private level: Level | null = null;
   /** Shown beneath `level` until `level` covers the view (the previous zoom or colours). */
   private fallback: Level | null = null;
+  /** The view of the last paint, once its visible tiles were all drawn at the frame's zoom. */
+  private preparableView: Rect | null = null;
 
   /** `requestPaint` is called when tiles are still missing after a paint. */
   constructor(private readonly requestPaint: () => void) {}
@@ -200,42 +365,70 @@ export class PageRenderer {
     const previous = this.level;
     this.scene = scene;
     if (!previous || change.kind === 'replace') {
-      this.level = null;
-      this.fallback = null;
+      this.release();
       return;
     }
     if (change.kind === 'restyle') {
-      this.fallback = previous.tiles.size ? previous : this.fallback;
+      releaseJobs(previous);
+      if (previous.tiles.size) this.replaceFallback(previous);
       this.level = null;
       return;
     }
     // The old fallback shows objects as they were; the edited level is better on its own.
-    this.fallback = null;
+    this.replaceFallback(null);
     previous.scene = scene;
     for (const [key, tile] of previous.tiles) {
       const [column, row] = key.split(',').map(Number);
       const area = pixelsToPage(previous, tilePixels(previous, column, row));
       for (const rect of change.dirty) if (intersects(rect, area)) tile.dirty.push(rect);
     }
+    this.resumeJobs(previous, change.dirty);
   }
 
   /**
-   * Draw a frame. With `sharp` false a level rendered at another zoom may be shown rescaled; paint
-   * again with `sharp` true once the zoom settles.
+   * After an edit, a partly drawn tile the edit does not reach resumes in the new scene: the
+   * operations reaching into it are the same ones in the same order. Others start again.
+   */
+  private resumeJobs(level: Level, dirty: Rect[]): void {
+    for (const [key, job] of level.jobs) {
+      const [column, row] = key.split(',').map(Number);
+      const { area } = tileCanvasArea(level, column, row);
+      const isEdited = dirty.some((rect) => intersects(rect, area));
+      const nextOp = isEdited ? null : opAfter(level.scene, area, job.drawnOps);
+      if (nextOp === null) {
+        job.drawn.close();
+        level.jobs.delete(key);
+      } else {
+        job.nextOp = nextOp;
+      }
+    }
+  }
+
+  /** Free every tile; the next paint starts afresh. Call it when the page leaves the view for good. */
+  release(): void {
+    releaseLevel(this.level);
+    releaseLevel(this.fallback);
+    this.level = null;
+    this.fallback = null;
+  }
+
+  private replaceFallback(level: Level | null): void {
+    if (this.fallback !== level) releaseLevel(this.fallback);
+    this.fallback = level;
+  }
+
+  /**
+   * Draw the page over its paper, which the caller draws first (see `drawPaper`). With `sharp`
+   * false a level rendered at another zoom may be shown rescaled; paint again with `sharp` true
+   * once the zoom settles. Call `prepareMargin` once every page on screen is painted.
    */
   paint(context: CanvasRenderingContext2D, frame: ViewFrame, sharp: boolean): void {
     if (frame.scene !== this.scene) this.setScene(frame.scene, { kind: 'replace' });
+    this.preparableView = null;
     const { canvas } = context;
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.clearRect(0, 0, canvas.width, canvas.height);
     const viewport = frame.scene.viewport;
     const pageWidth = width(viewport) * frame.scale;
     const pageHeight = height(viewport) * frame.scale;
-    context.shadowColor = PAGE_SHADOW;
-    context.shadowBlur = PAGE_SHADOW_BLUR * frame.pixelRatio;
-    context.fillStyle = PAPER;
-    context.fillRect(frame.origin.x, frame.origin.y, pageWidth, pageHeight);
-    context.shadowColor = 'transparent';
 
     const visible = visibleRect(frame, canvas.width, canvas.height);
     if (!visible) return;
@@ -249,13 +442,37 @@ export class PageRenderer {
     if (this.fallback) this.drawLevel(context, frame, this.fallback, visible);
     const isComplete = this.drawLevel(context, frame, level, visible, frame.pictures);
     if (isComplete) {
-      this.fallback = null;
+      this.replaceFallback(null);
       this.evict(level, tileRange(level, visible, TILE_MARGIN));
+      if (level.scale === frame.scale) this.preparableView = visible;
     }
     this.drawOverlay(context, frame);
     context.restore();
     // A rescaled level waits for the sharp paint the caller asks for once the zoom settles.
     if (!isComplete && level.scale === frame.scale) this.requestPaint();
+  }
+
+  /**
+   * Draw tiles just outside the view with the frame's time left, so scrolling finds them ready.
+   * Does nothing until the last `paint` drew every visible tile.
+   */
+  prepareMargin(frame: ViewFrame): void {
+    const level = this.level;
+    const visible = this.preparableView;
+    if (!level || !visible || level.scene !== frame.scene || level.scale !== frame.scale) return;
+    const shown = tileRange(level, visible, 0);
+    const around = tileRange(level, visible, TILE_MARGIN);
+    let isPrepared = true;
+    for (const [column, row] of tilesByDistance(around, shown)) {
+      if (inRange(shown, column, row)) continue;
+      if (!hasTimeLeft(frame.budget)) {
+        this.requestPaint();
+        return;
+      }
+      const tile = this.updateTile(level, column, row, frame.budget, frame.pictures, true);
+      if (!tile) isPrepared = false;
+    }
+    if (!isPrepared) this.requestPaint();
   }
 
   /** Start a level at the frame's zoom unless the zoom is still moving and a level exists. */
@@ -264,8 +481,9 @@ export class PageRenderer {
     if (level && level.scale === frame.scale) return;
     const canRescale = level !== null && level.tiles.size > 0 && !sharp;
     if (canRescale) return;
-    if (level?.tiles.size) this.fallback = level;
-    this.level = { scene: frame.scene, scale: frame.scale, tiles: new Map() };
+    if (level) releaseJobs(level);
+    if (level?.tiles.size) this.replaceFallback(level);
+    this.level = { scene: frame.scene, scale: frame.scale, tiles: new Map(), jobs: new Map() };
   }
 
   /**
@@ -283,27 +501,20 @@ export class PageRenderer {
     const mayRender = pictures !== undefined && level.scale === frame.scale;
     const ratio = frame.scale / level.scale;
     const shown = tileRange(level, visible, 0);
-    const started = performance.now();
-    let renderedAny = false;
+    const { budget } = frame;
     let isComplete = true;
     for (const [column, row] of tilesByDistance(shown, shown)) {
-      const key = tileKey(column, row);
-      let tile = level.tiles.get(key);
-      const needsWork = !tile || tile.dirty.length > 0;
-      const hasTime = !renderedAny || performance.now() - started < FRAME_BUDGET_MS;
-      if (needsWork && mayRender && (hasTime || tile?.dirty.length)) {
-        tile = this.renderTile(level, column, row, tile, pictures);
-        level.tiles.set(key, tile);
-        renderedAny = true;
-      } else if (needsWork) {
-        isComplete = false;
-      }
+      const mayStartWork = !budget.renderedAny || hasTimeLeft(budget);
+      const tile = mayRender
+        ? this.updateTile(level, column, row, budget, pictures, mayStartWork)
+        : level.tiles.get(tileKey(column, row));
+      if (!tile || tile.dirty.length > 0) isComplete = false;
       if (!tile) continue;
       const pixels = tilePixels(level, column, row);
       const left = frame.origin.x + (pixels.left / level.scale) * frame.scale;
       const top = frame.origin.y + (pixels.top / level.scale) * frame.scale;
       context.drawImage(
-        tile.canvas,
+        tile.image,
         TILE_OVERLAP,
         TILE_OVERLAP,
         pixels.width,
@@ -314,61 +525,94 @@ export class PageRenderer {
         pixels.height * ratio,
       );
     }
-    if (isComplete && mayRender) this.prepareMargin(level, visible, shown, started, pictures);
     return isComplete;
   }
 
-  /** Render tiles just outside the view with the time left, so scrolling finds them ready. */
-  private prepareMargin(
-    level: Level,
-    visible: Rect,
-    shown: TileRange,
-    started: number,
-    pictures: PictureMap,
-  ): void {
-    const around = tileRange(level, visible, TILE_MARGIN);
-    for (const [column, row] of tilesByDistance(around, shown)) {
-      if (inRange(shown, column, row)) continue;
-      if (performance.now() - started >= FRAME_BUDGET_MS) {
-        this.requestPaint();
-        return;
-      }
-      const key = tileKey(column, row);
-      const tile = level.tiles.get(key);
-      if (tile && tile.dirty.length === 0) continue;
-      level.tiles.set(key, this.renderTile(level, column, row, tile, pictures));
-    }
-  }
-
-  /** Draw a new tile, or redraw the dirty areas of an existing one. */
-  private renderTile(
+  /**
+   * Bring a tile up to date and return it, or undefined while it is not drawn yet. Dirty areas are
+   * redrawn at once, so an edit shows in the frame it is made; a missing tile gets its next part
+   * drawn when `mayStartWork`.
+   */
+  private updateTile(
     level: Level,
     column: number,
     row: number,
-    existing: Tile | undefined,
+    budget: FrameBudget,
+    pictures: PictureMap,
+    mayStartWork: boolean,
+  ): Tile | undefined {
+    const key = tileKey(column, row);
+    const tile = level.tiles.get(key);
+    if (tile && tile.dirty.length === 0) return tile;
+    if (!tile && !mayStartWork) return undefined;
+    const updated = tile
+      ? this.redrawTile(level, column, row, tile, pictures)
+      : this.drawTilePart(level, column, row, budget, pictures);
+    budget.renderedAny = true;
+    if (updated) level.tiles.set(key, updated);
+    return updated;
+  }
+
+  /**
+   * Draw the next part of a new tile: its operations in order from where the last part stopped,
+   * until their estimated cost fills what is left of the frame budget, and at least one. Returns
+   * the tile once every operation is drawn.
+   */
+  private drawTilePart(
+    level: Level,
+    column: number,
+    row: number,
+    budget: FrameBudget,
+    pictures: PictureMap,
+  ): Tile | undefined {
+    const started = performance.now();
+    const key = tileKey(column, row);
+    const job = level.jobs.get(key);
+    const { canvasWidth, canvasHeight, area, transform } = tileCanvasArea(level, column, row);
+    const context = tileContext(canvasWidth, canvasHeight);
+    if (job) context.drawImage(job.drawn, 0, 0);
+    context.setTransform(...transform);
+    context.imageSmoothingQuality = 'high';
+    const { scene, scale } = level;
+    const remainingMs = FRAME_BUDGET_MS - (started - budget.started);
+    const affordableWork = Math.max(MIN_PART_WORK_UNITS, remainingMs / msPerWorkUnit);
+    let work = 0;
+    let nextOp = job?.nextOp ?? 0;
+    let drawnOps = job?.drawnOps ?? 0;
+    for (; nextOp < scene.ops.length; nextOp++) {
+      const op = scene.ops[nextOp];
+      const bounds = opBounds(op);
+      if (!intersects(bounds, area)) continue;
+      const opWork = drawingWork(op, bounds, area, scale);
+      if (work > 0 && work + opWork > affordableWork) break;
+      drawOp(context, op, { scale, pictures }, scene);
+      work += opWork;
+      drawnOps++;
+    }
+    const image = context.canvas.transferToImageBitmap();
+    job?.drawn.close();
+    learnDrawingCost(work, performance.now() - started);
+    if (nextOp < scene.ops.length) {
+      level.jobs.set(key, { drawn: image, nextOp, drawnOps });
+      return undefined;
+    }
+    level.jobs.delete(key);
+    return { image, dirty: [] };
+  }
+
+  /** Redraw the dirty areas of a tile. */
+  private redrawTile(
+    level: Level,
+    column: number,
+    row: number,
+    existing: Tile,
     pictures: PictureMap,
   ): Tile {
-    const pixels = tilePixels(level, column, row);
-    const canvasWidth = pixels.width + 2 * TILE_OVERLAP;
-    const canvasHeight = pixels.height + 2 * TILE_OVERLAP;
-    const tile = existing ?? {
-      canvas: new OffscreenCanvas(canvasWidth, canvasHeight),
-      dirty: [],
-    };
-    const context = tile.canvas.getContext('2d')!;
-    // The page area the whole tile canvas holds, overlap included.
-    const area = pixelsToPage(level, {
-      left: pixels.left - TILE_OVERLAP,
-      top: pixels.top - TILE_OVERLAP,
-      width: canvasWidth,
-      height: canvasHeight,
-    });
-    const regions = existing ? tile.dirty : [area];
-    tile.dirty = [];
+    const { canvasWidth, canvasHeight, area, transform } = tileCanvasArea(level, column, row);
+    const context = tileContext(canvasWidth, canvasHeight);
+    context.drawImage(existing.image, 0, 0);
     const { scene, scale } = level;
-    const translateX = TILE_OVERLAP - pixels.left - scene.viewport.left * scale;
-    const translateY = TILE_OVERLAP - pixels.top - scene.viewport.top * scale;
-    for (const region of regions) {
+    for (const region of existing.dirty) {
       // Whole canvas pixels around the region, widened for antialiasing.
       const left = Math.max(0, Math.floor((region.left - area.left) * scale) - ANTIALIAS_PIXELS);
       const top = Math.max(0, Math.floor((region.top - area.top) * scale) - ANTIALIAS_PIXELS);
@@ -387,7 +631,7 @@ export class PageRenderer {
       context.beginPath();
       context.rect(left, top, right - left, bottom - top);
       context.clip();
-      context.setTransform(scale, 0, 0, scale, translateX, translateY);
+      context.setTransform(...transform);
       context.imageSmoothingQuality = 'high';
       const drawn = {
         left: area.left + left / scale,
@@ -400,14 +644,26 @@ export class PageRenderer {
       }
       context.restore();
     }
-    return tile;
+    const image = context.canvas.transferToImageBitmap();
+    existing.image.close();
+    return { image, dirty: [] };
   }
 
   /** Drop tiles far from the view so memory stays bounded. */
   private evict(level: Level, keep: TileRange): void {
-    for (const key of level.tiles.keys()) {
+    const isKept = (key: string) => {
       const [column, row] = key.split(',').map(Number);
-      if (!inRange(keep, column, row)) level.tiles.delete(key);
+      return inRange(keep, column, row);
+    };
+    for (const [key, tile] of level.tiles) {
+      if (isKept(key)) continue;
+      tile.image.close();
+      level.tiles.delete(key);
+    }
+    for (const [key, job] of level.jobs) {
+      if (isKept(key)) continue;
+      job.drawn.close();
+      level.jobs.delete(key);
     }
   }
 
