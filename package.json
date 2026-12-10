@@ -20,6 +20,7 @@
     "clipper2-ts": "2.0.1",
     "fflate": "0.8.4",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
     "smol-toml": "1.9.1",
     "svelte": "5.57.3"
   },

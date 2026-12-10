@@ -30,7 +30,9 @@ Clearing site data removes everything.
 
 - **Recolour:** Replace page, template, ink, shape, text box, table, tag, and tape colours (pictures
   and stickers keep their own colours). Apply 30 built-in themes or import your own.
-- **Show and hide:** Toggle page colour, template dots/lines, pictures, text boxes, stickers,
+- **PDF imports:** Notebooks made from a PDF show its pages under the ink, on screen and in every
+  export. PDF export and printing keep the PDF's text and drawings as vectors.
+- **Show and hide:** Toggle page colour, template dots/lines, PDF pages, pictures, text boxes, stickers,
   tables, tags, tape, pen kinds, ink colours, or stroke widths. Show erased ink in red or play/save
   voice recordings in Info.
 - **Write and arrange:** Draw with six pens (stylus pressure-sensitive) and your own colour palette,
@@ -100,6 +102,9 @@ writer modifies, `.note` saving is disabled while other exports stay available.
 - Fountain, pencil, and soft-paint pens approximate the app's output; pencil grain becomes uniform
   opacity in PDF/SVG, and SVG layer mode groups strokes by pen rather than paint order.
 - Colour changes apply per colour across the notebook, not per individual stroke.
+- PDF pages are drawn without their annotations or form fields. On screen they are rendered at
+  most 3072 pixels wide, so they soften at very high zoom; SVG export shows them as 300 dpi
+  images. An encrypted PDF is printed and exported as 300 dpi images, not vectors.
 - Text boxes using custom font files fall back to the default sans-serif font unless you supply
   their `.ttf`/`.otf` file in **Info**, and WebP images convert to PNG in PDFs.
 - Saving to `.note` does not save template replacements, hidden page colours/templates, width scale,
@@ -110,6 +115,8 @@ writer modifies, `.note` saving is disabled while other exports stay available.
 
 - Interface font: [Inter](https://rsms.me/inter/) (`@fontsource-variable/inter`, SIL Open Font
   License 1.1).
+- PDF rendering: [PDF.js](https://mozilla.github.io/pdf.js/) (`pdfjs-dist`, Apache 2.0), with its
+  bundled standard fonts, image decoders and character maps under their own licences.
 - Licence: MIT ([LICENSE](LICENSE)).
 
 SN Studio is an unofficial project and is not affiliated with the makers of StarNote.

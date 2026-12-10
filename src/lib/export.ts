@@ -9,8 +9,9 @@ import { applyAffine, pageWidth, type Note, type PageObject } from './format/not
 import { argbHex } from './edit/color';
 import { PAGE_UNITS_PER_MM, type ViewSettings } from './edit/settings';
 import type { GeometryService } from './geometry/service';
-import { sceneToPng } from './render/canvas';
-import { prepareScene, picturesFor } from './render/pipeline';
+import { pdfPictureKey, sceneToPng } from './render/canvas';
+import { pdfPagePng, pdfPagesOf } from './render/pdfPages';
+import { preparePdfPages, prepareScene, picturesFor } from './render/pipeline';
 import { KIND_NAMES, type OpenNote, type PageScene } from './render/scene';
 import { APP_NAME, APP_SLUG } from './brand';
 import {
@@ -50,6 +51,8 @@ export interface ExportResult {
 }
 
 const MM_PER_INCH = 25.4;
+/** Resolution of the PDF pages in SVG export, which shows them as PNG images. */
+const SVG_PDF_PAGE_DPI = 300;
 
 export function safeFileName(text: string): string {
   const cleaned = text.replace(/[\\/:*?"<>|]+/g, ' ').trim();
@@ -128,6 +131,7 @@ function noteJson(fileName: string, note: Note) {
       height: page.height,
       colorTheme: page.colorTheme,
       template: page.template,
+      pdf: page.pdf,
       objects: page.objects.map(objectJson),
     })),
     notebookObjects: note.notebookObjects.map(objectJson),
@@ -137,6 +141,19 @@ function noteJson(fileName: string, note: Note) {
       unknownValues,
     })),
   };
+}
+
+/** The scene's PDF pages as PNG images, for SVG export. */
+async function renderPdfPagePngs(open: OpenNote, scene: PageScene) {
+  const pngs = new Map<string, Uint8Array>();
+  const pictures = picturesFor(open.key);
+  for (const op of pdfPagesOf(scene)) {
+    const unitsWide = op.rect.right - op.rect.left;
+    const width = Math.ceil((unitsWide * SVG_PDF_PAGE_DPI) / MM_PER_INCH / PAGE_UNITS_PER_MM);
+    const png = await pdfPagePng(open.key, open.note, pictures, op, width);
+    pngs.set(pdfPictureKey(op.path, op.pageIndex), png);
+  }
+  return pngs;
 }
 
 function fontProblems(fileName: string, pageNumber: number, scene: PageScene): string[] {
@@ -193,6 +210,7 @@ export async function exportPages(
     const pdf = await scenesToPdf(
       scenes.map(({ scene, page }) => ({ scene, note: page.open.note, noteKey: page.open.key })),
       baseName,
+      { onProblem: (problem) => problems.push(problem) },
     );
     return {
       blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }),
@@ -208,10 +226,18 @@ export async function exportPages(
     const name = `${baseName}-${String(index + 1).padStart(2, '0')}`;
     if (options.format === 'png') {
       const scale = options.dpi / MM_PER_INCH / PAGE_UNITS_PER_MM;
+      const pdfProblems = await preparePdfPages(page.open, scene, scale, {
+        priority: 'view',
+        exact: true,
+      });
+      problems.push(...pdfProblems.map((problem) => `${page.open.fileName}: ${problem}`));
       const png = await sceneToPng(scene, scale, picturesFor(page.open.key));
       files[`${name}.png`] = new Uint8Array(await png.arrayBuffer());
     } else {
-      files[`${name}.svg`] = encoder.encode(sceneToSvg(scene, page.open.note, options.svgLayers));
+      const pdfPngs = await renderPdfPagePngs(page.open, scene);
+      files[`${name}.svg`] = encoder.encode(
+        sceneToSvg(scene, page.open.note, options.svgLayers, pdfPngs),
+      );
     }
   }
   const names = Object.keys(files);
@@ -277,7 +303,9 @@ export async function exportPrintPdf(
   onProgress(1, 'Writing PDF');
   const { scenesToPdf } = await import('./render/pdf');
   const name = safeFileName(baseName);
-  const pdf = await scenesToPdf(sheets, name);
+  const pdf = await scenesToPdf(sheets, name, {
+    onProblem: (problem) => problems.push(problem),
+  });
   return {
     blob: new Blob([pdf as BlobPart], { type: 'application/pdf' }),
     fileName: `${name}.pdf`,

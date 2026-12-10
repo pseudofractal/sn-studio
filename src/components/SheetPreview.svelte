@@ -1,7 +1,7 @@
 <script lang="ts">
   import { studio, type PageRef } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
-  import { picturesFor, prepareScene } from '../lib/render/pipeline';
+  import { picturesFor, preparePdfPages, prepareScene } from '../lib/render/pipeline';
   import { enqueuePreview } from '../lib/render/queue';
   import {
     pageLabel,
@@ -76,6 +76,10 @@
       const layout = sheetLayout(scene.viewport, print);
       const ratio = window.devicePixelRatio || 1;
       const pixelsPerMm = (sheetWidth * ratio) / layout.width;
+      await preparePdfPages(found.open, scene, layout.scale * pixelsPerMm, {
+        priority: 'background',
+      });
+      if (run !== generation) return;
       canvas.width = Math.round(layout.width * pixelsPerMm);
       canvas.height = Math.round(layout.height * pixelsPerMm);
       drawSheet(canvas.getContext('2d')!, scene, layout, {

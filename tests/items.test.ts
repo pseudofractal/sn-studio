@@ -304,6 +304,7 @@ function page(objects: PageObject[]): Page {
     height: 2970,
     colorTheme: 0,
     template: null,
+    pdf: null,
     objects,
   };
 }

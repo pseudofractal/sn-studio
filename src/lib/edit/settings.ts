@@ -13,7 +13,8 @@ export interface ViewSettings {
   erased: ErasedMode;
   /** Multiplies every stroke width; 1 reproduces the note. */
   widthScale: number;
-  show: { pageColor: boolean; template: boolean; images: boolean; shapes: boolean };
+  /** `pdf`: the PDF page under a page imported from a PDF. */
+  show: { pageColor: boolean; template: boolean; pdf: boolean; images: boolean; shapes: boolean };
   /** Pen kinds (ObjectKind values) not drawn. */
   hiddenKinds: number[];
   /** `groupKey`s not drawn. */
@@ -29,7 +30,7 @@ export function defaultSettings(): ViewSettings {
     color: { remap: {}, printMode: 'colour' },
     erased: 'hide',
     widthScale: 1,
-    show: { pageColor: true, template: true, images: true, shapes: true },
+    show: { pageColor: true, template: true, pdf: true, images: true, shapes: true },
     hiddenKinds: [],
     hiddenGroups: [],
     template: { mode: 'original', spacing: null },

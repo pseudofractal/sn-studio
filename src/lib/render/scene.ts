@@ -49,6 +49,15 @@ export interface PictureOp {
   role: 'template' | 'image';
   uuid: string | null;
 }
+/** A page of a PDF in the note, drawn under the ink like a template picture. */
+export interface PdfPageOp {
+  kind: 'pdfPage';
+  /** Archive path of the PDF relative to the document root. */
+  path: string;
+  /** Zero-based page of the PDF. */
+  pageIndex: number;
+  rect: Rect;
+}
 export interface FillOp {
   kind: 'fill';
   uuid: string;
@@ -59,7 +68,7 @@ export interface FillOp {
   /** Layer label for SVG export, e.g. "Calligraphy #89B4FA 0.50 mm". */
   layer: string;
 }
-export type DrawOp = BackgroundOp | DotsOp | LinesOp | PictureOp | FillOp | TextOp;
+export type DrawOp = BackgroundOp | DotsOp | LinesOp | PictureOp | PdfPageOp | FillOp | TextOp;
 
 export interface PageScene {
   width: number;
@@ -238,6 +247,21 @@ function showsTemplatePicture(page: Page, settings: ViewSettings): boolean {
   return (
     hasTemplatePicture(page) && settings.show.template && settings.template.mode === 'original'
   );
+}
+
+/** Whether the page shows a PDF page under the ink. */
+function showsPdfPage(page: Page, settings: ViewSettings): boolean {
+  return page.pdf !== null && settings.show.pdf;
+}
+
+/**
+ * The page's PDF page, if it shows one. It fills the page: the app sizes an imported page to the
+ * PDF page's shape.
+ */
+export function pdfPageOpsOf(page: Page, settings: ViewSettings): PdfPageOp[] {
+  if (!page.pdf || !showsPdfPage(page, settings)) return [];
+  const rect = { left: 0, top: 0, right: page.width, bottom: page.height };
+  return [{ kind: 'pdfPage', path: page.pdf.path, pageIndex: page.pdf.pageIndex, rect }];
 }
 
 function templateOps(
@@ -637,8 +661,8 @@ export function pagePainter(page: Page, settings: ViewSettings): Paint {
   const pageRgba = storedPageRgba(page);
   // Print modes invert ink written on a dark page, judged from the page as the user coloured it
   // (before printing turns it white). A template picture is never recoloured, so ink on it was
-  // chosen against the picture and keeps its lightness.
-  const overPicture = showsTemplatePicture(page, settings);
+  // chosen against the picture and keeps its lightness. A PDF page is a picture in this sense.
+  const overPicture = showsTemplatePicture(page, settings) || showsPdfPage(page, settings);
   const inkBackground = overPicture
     ? null
     : resolveColor(pageRgba, 'page', { ...settings.color, printMode: 'colour' }, null);
@@ -662,6 +686,7 @@ export function buildScene(
   const ops: DrawOp[] = [];
   // An unfilled page is white, as in the app; hiding the page colour leaves it transparent.
   if (settings.show.pageColor) ops.push({ kind: 'background', color: pageColor });
+  ops.push(...pdfPageOpsOf(page, settings));
   ops.push(...templateOps(page, settings, paint));
 
   const missingFonts = new Set<string>();

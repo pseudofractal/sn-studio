@@ -268,6 +268,14 @@ export interface PageObject {
   overflow: OverflowSource | null;
 }
 
+/** A page that shows a page of a PDF the notebook holds (StarNote's PDF import). */
+export interface PdfPageRef {
+  /** Archive member relative to the document root, e.g. `resource/content/<name>.pdf`. */
+  path: string;
+  /** Zero-based page of that PDF. */
+  pageIndex: number;
+}
+
 export interface Page {
   uuid: string;
   number: number;
@@ -276,6 +284,8 @@ export interface Page {
   /** 1 is the dark theme. */
   colorTheme: number;
   template: Template | null;
+  /** The PDF page under the ink, or null for a page of plain paper. */
+  pdf: PdfPageRef | null;
   objects: PageObject[];
 }
 
@@ -809,10 +819,20 @@ interface PageInfo {
   colorTheme: number;
 }
 
+/** Rect coordinates within this of a whole unit are taken as that unit when rounding up. */
+const RECT_ROUNDING_TOLERANCE = 1e-3;
+
+/** A rect side as `pageInfoMap` stores it: rounded up to whole units (2198.166 becomes 2199). */
+function wholeUnits(length: number): number {
+  return Math.ceil(length - RECT_ROUNDING_TOLERANCE);
+}
+
 /**
  * `pageInfoMap` is the primary source of a page's size and theme. A page the app has created but
- * not yet opened can be absent from it; its size then comes from the virtual page record (field
- * 8, page rect) and its theme from the document default.
+ * not yet opened can be absent from it; its size then comes from the virtual page record and its
+ * theme from the document default. Field 6 is the page rect in page units. Field 8 equals it on
+ * plain pages, but on a page imported from a PDF it is the PDF page's size in points, so it is
+ * only a fallback for records without field 6.
  */
 function pageGeometry(
   pageId: string,
@@ -826,10 +846,13 @@ function pageGeometry(
   if (!record || documentSettings.colorTheme === undefined) {
     throw new FormatError(`page ${pageId} has no size or theme`);
   }
-  const rect = requireField(jsonField<Rect>(record, 8), `page rect of ${pageId}`);
+  const rect = requireField(
+    jsonField<Rect>(record, 6) ?? jsonField<Rect>(record, 8),
+    `page rect of ${pageId}`,
+  );
   return {
-    width: rect.right - rect.left,
-    height: rect.bottom - rect.top,
+    width: wholeUnits(rect.right - rect.left),
+    height: wholeUnits(rect.bottom - rect.top),
     colorTheme: documentSettings.colorTheme,
   };
 }
@@ -842,6 +865,31 @@ function readVirtualPages(files: Map<string, Uint8Array>): Map<string, Fields> {
     }
   }
   return records;
+}
+
+/** The virtual page record's content type (field 9) for a page imported from a PDF. */
+const PDF_PAGE_CONTENT = 'import_pdf';
+
+/**
+ * The PDF page a virtual page record shows. Field 10 names the PDF from the archive root
+ * (`document/<notebook id>/resource/content/<name>.pdf`) and field 11 holds the page's position in
+ * it as JSON (`pageIndex`, zero-based).
+ */
+function pdfPageOf(record: Fields | undefined, root: string): PdfPageRef | null {
+  if (!record || textField(record, 9) !== PDF_PAGE_CONTENT) return null;
+  const pageId = textField(record, 1) ?? 'a PDF page';
+  const storedPath = requireField(textField(record, 10), `PDF path of ${pageId}`);
+  const reference = requireField(
+    jsonField<{ pageIndex?: number }>(record, 11),
+    `PDF page reference of ${pageId}`,
+  );
+  const pageIndex = reference.pageIndex;
+  if (typeof pageIndex !== 'number' || !Number.isInteger(pageIndex) || pageIndex < 0) {
+    throw new FormatError(`PDF page reference of ${pageId} has no page index`);
+  }
+  const rootPrefix = `document/${root}/`;
+  const path = storedPath.startsWith(rootPrefix) ? storedPath.slice(rootPrefix.length) : storedPath;
+  return { path, pageIndex };
 }
 
 function readJson<T>(bytes: Uint8Array): T {
@@ -912,6 +960,7 @@ export function readNote(data: Uint8Array): Note {
       height: geometry.height,
       colorTheme: geometry.colorTheme,
       template,
+      pdf: pdfPageOf(virtualPages.get(pageId), root),
       objects: objectsByPage.get(pageId) ?? [],
     };
   });

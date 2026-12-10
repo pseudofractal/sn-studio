@@ -90,6 +90,8 @@ export interface FixturePage {
   objects: Uint8Array[];
   /** Points files by points-file id. */
   points?: Record<string, Uint8Array>;
+  /** False for a page the app has not opened yet: it is left out of `pageInfoMap`. */
+  opened?: boolean;
 }
 
 /**
@@ -104,7 +106,9 @@ export function noteArchive(
   noteInfoFields: Uint8Array[] = [],
 ): Uint8Array {
   const pageInfoMap = Object.fromEntries(
-    pages.map((page) => [page.id, { colorTheme: 0, height: 2970, width: 2100 }]),
+    pages
+      .filter((page) => page.opened !== false)
+      .map((page) => [page.id, { colorTheme: 0, height: 2970, width: 2100 }]),
   );
   const noteInfo = joinRepeatedMessages([
     concat([

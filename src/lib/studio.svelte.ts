@@ -22,6 +22,7 @@ import {
 } from './edit/drawing';
 import { GeometryService } from './geometry/service';
 import type { OpenNote } from './render/scene';
+import { pdfPages } from './render/pdfPages';
 import { APP_SLUG } from './brand';
 import { migrateLegacyStorage } from './storageMigration';
 import { BUILT_IN_THEMES, parseTheme, themeToToml, type Theme } from './edit/themes';
@@ -273,6 +274,7 @@ export class Studio {
       [...this.pageSelection].filter((key) => !key.startsWith(`${noteKey}/`)),
     );
     this.geometry.forget(noteKey);
+    pdfPages.forget(noteKey);
     const stillOpen = currentRef ? this.pages.indexOf(currentRef) : -1;
     this.currentPage = Math.max(0, Math.min(stillOpen, this.pages.length - 1));
   }

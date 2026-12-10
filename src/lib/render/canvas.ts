@@ -216,6 +216,11 @@ function drawText(context: Context2D, op: TextOp): void {
   }
 }
 
+/** Where a rendered PDF page is kept in a note's picture map (see `pdfPages.svelte.ts`). */
+export function pdfPictureKey(path: string, pageIndex: number): string {
+  return `pdf:${path}#${pageIndex}`;
+}
+
 export function picturePaths(scene: PageScene): string[] {
   return scene.ops.flatMap((op) => (op.kind === 'picture' ? [op.path] : []));
 }
@@ -282,6 +287,13 @@ export function drawOp(
       if (!picture) return;
       const { left, top, right, bottom } = op.rect;
       context.drawImage(picture, left, top, right - left, bottom - top);
+      return;
+    }
+    case 'pdfPage': {
+      const bitmap = options.pictures.get(pdfPictureKey(op.path, op.pageIndex));
+      if (!bitmap) return;
+      const { left, top, right, bottom } = op.rect;
+      context.drawImage(bitmap, left, top, right - left, bottom - top);
       return;
     }
     case 'fill': {

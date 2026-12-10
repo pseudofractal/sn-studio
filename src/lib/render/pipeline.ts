@@ -7,7 +7,14 @@ import type { GeometryFailure, GeometryQuality } from '../geometry/objects';
 import type { GeometryService } from '../geometry/service';
 import type { ViewSettings } from '../edit/settings';
 import { loadPictures, picturePaths, type Picture } from './canvas';
-import { buildScene, objectsNeedingGeometry, type OpenNote, type PageScene } from './scene';
+import { pdfPages, pdfPagesOf, type RenderRequest } from './pdfPages';
+import {
+  buildScene,
+  objectsNeedingGeometry,
+  pdfPageOpsOf,
+  type OpenNote,
+  type PageScene,
+} from './scene';
 
 const pictureCache = new Map<string, Map<string, Picture>>();
 
@@ -49,4 +56,36 @@ export async function prepareScene(
       ? []
       : await loadPictures(open.note, picturePaths(scene), picturesFor(open.key));
   return { scene, failures, missingPictures };
+}
+
+/**
+ * Render the scene's PDF pages into the note's pictures for drawing at `scale` output pixels per
+ * page unit. Draw right after awaiting this: the bitmaps may be dropped later to save memory.
+ * Resolves with a problem for each page that could not be rendered.
+ */
+export function preparePdfPages(
+  open: OpenNote,
+  scene: PageScene,
+  scale: number,
+  request: RenderRequest,
+): Promise<string[]> {
+  const ops = pdfPagesOf(scene);
+  return pdfPages.prepare(open.key, open.note, picturesFor(open.key), ops, scale, request);
+}
+
+/**
+ * Render a page's PDF page ahead of time at `scale` output pixels per page unit, so the page view
+ * can show it as soon as the page is opened. Problems are left for when the page is shown.
+ */
+export function prefetchPdfPage(
+  open: OpenNote,
+  page: Page,
+  settings: ViewSettings,
+  scale: number,
+): void {
+  const ops = pdfPageOpsOf(page, settings);
+  if (!ops.length) return;
+  void pdfPages.prepare(open.key, open.note, picturesFor(open.key), ops, scale, {
+    priority: 'background',
+  });
 }

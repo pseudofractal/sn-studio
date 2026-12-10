@@ -3,13 +3,14 @@
  * `layers` on, strokes are grouped into Inkscape layers per pen (kind, colour, width, style);
  * strokes keep their order within a layer, but layers stack in order of first use, so translucent
  * highlighters can mix differently where they overlap other ink. With `layers` off the page keeps
- * the exact paint order.
+ * the exact paint order. A page imported from a PDF shows that PDF page as a PNG image, rendered
+ * beforehand, since SVG cannot hold a PDF.
  */
 import type { Note } from '../format/note';
 import type { FlatRings } from '../geometry/objects';
 import { rgbHex, type Rgba } from '../edit/color';
 import { PAGE_UNITS_PER_MM } from '../edit/settings';
-import { isSvg, PENCIL_GRAIN_MEAN, textLines } from './canvas';
+import { isSvg, pdfPictureKey, PENCIL_GRAIN_MEAN, textLines } from './canvas';
 import { getUserFont } from './fonts';
 import { number } from './numbers';
 import type { DrawOp, PageScene, TextOp } from './scene';
@@ -96,7 +97,15 @@ function textElements(op: TextOp): string {
   return parts.join('');
 }
 
-function opElement(op: DrawOp, scene: PageScene, note: Note): string {
+/** PNG renderings of PDF pages, keyed by `pdfPictureKey`. */
+export type PdfPagePngs = ReadonlyMap<string, Uint8Array>;
+
+function imageElement(rect: PageScene['viewport'], bytes: Uint8Array): string {
+  const { left, top, right, bottom } = rect;
+  return `<image x="${number(left)}" y="${number(top)}" width="${number(right - left)}" height="${number(bottom - top)}" preserveAspectRatio="none" href="data:${mimeType(bytes)};base64,${base64(bytes)}"/>`;
+}
+
+function opElement(op: DrawOp, scene: PageScene, note: Note, pdfPngs: PdfPagePngs): string {
   switch (op.kind) {
     case 'background': {
       const { left, top, right, bottom } = scene.viewport;
@@ -126,8 +135,12 @@ function opElement(op: DrawOp, scene: PageScene, note: Note): string {
     case 'picture': {
       const bytes = note.files.get(op.path);
       if (!bytes) throw new Error(`picture ${op.path} is missing from ${note.title}`);
-      const { left, top, right, bottom } = op.rect;
-      return `<image x="${number(left)}" y="${number(top)}" width="${number(right - left)}" height="${number(bottom - top)}" preserveAspectRatio="none" href="data:${mimeType(bytes)};base64,${base64(bytes)}"/>`;
+      return imageElement(op.rect, bytes);
+    }
+    case 'pdfPage': {
+      const png = pdfPngs.get(pdfPictureKey(op.path, op.pageIndex));
+      if (!png) throw new Error(`PDF page ${op.pageIndex + 1} of ${op.path} was not rendered`);
+      return imageElement(op.rect, png);
     }
     case 'fill':
       return `<path d="${ringsData(op.rings)}" ${paint(op.color, op.grain ? PENCIL_GRAIN_MEAN : 1)}/>`;
@@ -136,13 +149,18 @@ function opElement(op: DrawOp, scene: PageScene, note: Note): string {
   }
 }
 
-export function sceneToSvg(scene: PageScene, note: Note, layers: boolean): string {
+export function sceneToSvg(
+  scene: PageScene,
+  note: Note,
+  layers: boolean,
+  pdfPngs: PdfPagePngs = new Map(),
+): string {
   const { left, top, right, bottom } = scene.viewport;
   const width = right - left;
   const height = bottom - top;
   const body: string[] = [];
   if (!layers) {
-    for (const op of scene.ops) body.push(opElement(op, scene, note));
+    for (const op of scene.ops) body.push(opElement(op, scene, note, pdfPngs));
   } else {
     const groups = new Map<string, string[]>();
     const add = (label: string, element: string) => {
@@ -158,8 +176,10 @@ export function sceneToSvg(scene: PageScene, note: Note, layers: boolean): strin
             ? 'Images'
             : op.kind === 'background'
               ? 'Page'
-              : 'Template';
-      add(label, opElement(op, scene, note));
+              : op.kind === 'pdfPage'
+                ? 'PDF page'
+                : 'Template';
+      add(label, opElement(op, scene, note, pdfPngs));
     }
     let index = 0;
     for (const [label, elements] of groups) {

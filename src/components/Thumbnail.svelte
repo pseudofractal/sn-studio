@@ -3,7 +3,7 @@
   import { studio, type PageRef } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
   import { drawScene } from '../lib/render/canvas';
-  import { picturesFor, prepareScene } from '../lib/render/pipeline';
+  import { picturesFor, preparePdfPages, prepareScene } from '../lib/render/pipeline';
   import { enqueuePreview } from '../lib/render/queue';
   import { settled } from '../lib/settled.svelte';
 
@@ -69,6 +69,8 @@
       const ratio = window.devicePixelRatio || 1;
       const { left, top, right, bottom } = scene.viewport;
       const scale = (drawWidth * ratio) / (right - left);
+      await preparePdfPages(found.open, scene, scale, { priority: 'background' });
+      if (run !== generation) return;
       canvas.width = Math.round(drawWidth * ratio);
       canvas.height = Math.round((bottom - top) * scale);
       const context = canvas.getContext('2d')!;

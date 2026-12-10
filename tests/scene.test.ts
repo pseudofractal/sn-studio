@@ -58,6 +58,7 @@ function darkPage(objects: PageObject[]): Page {
     width: 2100,
     height: 2970,
     colorTheme: 1,
+    pdf: null,
     template: {
       spacing: 49.82,
       isEnableFill: true,
@@ -160,6 +161,49 @@ describe('print mode on a picture template', () => {
     expect(lightness(inkColours(page, settings).get('text')!)).toBeGreaterThan(0.6);
     settings.show.template = false;
     expect(inkColours(page, settings).get('text')).toEqual({ r: 0x3b, g: 0x2f, b: 0x2f, a: 1 });
+  });
+});
+
+describe('PDF pages', () => {
+  const objects = [stroke('text', ObjectKind.Fountain, MOCHA_TEXT, 1)];
+
+  function pdfPage(): Page {
+    const page = darkPage(objects);
+    page.pdf = { path: 'resource/content/book.pdf', pageIndex: 4 };
+    page.template!.properties.layoutType = 'LayoutDotted';
+    return page;
+  }
+
+  it('draws the PDF page over the page colour and under the template and ink', () => {
+    const scene = buildScene(pdfPage(), defaultSettings(), new Set(), geometryFor(objects));
+    const kinds = scene.ops.map((op) => op.kind);
+    const pdfIndex = kinds.indexOf('pdfPage');
+    expect(kinds.indexOf('background')).toBeLessThan(pdfIndex);
+    expect(kinds.indexOf('dots')).toBeGreaterThan(pdfIndex);
+    expect(kinds.indexOf('fill')).toBeGreaterThan(pdfIndex);
+    expect(scene.ops[pdfIndex]).toEqual({
+      kind: 'pdfPage',
+      path: 'resource/content/book.pdf',
+      pageIndex: 4,
+      rect: { left: 0, top: 0, right: 2100, bottom: 2970 },
+    });
+  });
+
+  it('hides the PDF page on its own, keeping the template', () => {
+    const settings = defaultSettings();
+    settings.show.pdf = false;
+    const scene = buildScene(pdfPage(), settings, new Set(), geometryFor(objects));
+    const kinds = scene.ops.map((op) => op.kind);
+    expect(kinds).not.toContain('pdfPage');
+    expect(kinds).toContain('dots');
+  });
+
+  it('keeps ink lightness in print mode while the PDF page shows', () => {
+    const settings = defaultSettings();
+    settings.color.printMode = 'print';
+    expect(lightness(inkColours(pdfPage(), settings).get('text')!)).toBeGreaterThan(0.8);
+    settings.show.pdf = false;
+    expect(lightness(inkColours(pdfPage(), settings).get('text')!)).toBeLessThan(0.2);
   });
 });
 

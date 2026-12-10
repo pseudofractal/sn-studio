@@ -29,7 +29,7 @@
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { argbToRgba, rgbHex } from '../lib/edit/color';
   import { WRITING_PENS } from '../lib/edit/drawing';
-  import { groupKey, widthMm } from '../lib/edit/settings';
+  import { groupKey, widthMm, type ViewSettings } from '../lib/edit/settings';
   import { copyPageImage, copyText, exportOnly } from './pageActions.svelte';
   import { ObjectKind, type Brush, type InkPoint, type Point } from '../lib/format/note';
   import type { GeometryFailure } from '../lib/geometry/objects';
@@ -45,8 +45,15 @@
   import { drawOp, PENCIL_GRAIN_MEAN } from '../lib/render/canvas';
   import { objectAt, objectsAt, objectsInLasso } from '../lib/render/hit';
   import { LiveInkLayer, type InkTransform } from '../lib/render/liveInk';
-  import { picturesFor, prepareScene } from '../lib/render/pipeline';
-  import { pagePainter, type FillOp, type PageScene } from '../lib/render/scene';
+  import {
+    picturesFor,
+    prefetchPdfPage,
+    preparePdfPages,
+    prepareScene,
+  } from '../lib/render/pipeline';
+  import { pdfPagesOf } from '../lib/render/pdfPages';
+  import { pdfPictureKey } from '../lib/render/canvas';
+  import { pagePainter, type FillOp, type PageScene, type PdfPageOp } from '../lib/render/scene';
   import { sceneChange, type SceneInputs } from '../lib/render/sceneChange';
   import { CSS_PIXELS_PER_PAGE_UNIT, PageRenderer } from '../lib/render/view';
 
@@ -130,6 +137,7 @@
   /** A finished stroke moves from the live ink layer to the page canvas in the next paint. */
   let isInkHandoverPending = false;
   let isInkFrameQueued = false;
+  let pdfRequestsInFlight = 0;
   const NO_PICTURES = new Map();
 
   const renderer = new PageRenderer(requestPaint);
@@ -235,11 +243,16 @@
     offset = clampOffset({ x: 0, y: 0 });
   }
 
+  /** The zoom at which `width` page units fill the view's width (the current zoom before layout). */
+  function fitWidthZoom(width: number): number {
+    if (!size.width) return zoom;
+    return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, (size.width - 2 * FIT_PADDING) / width));
+  }
+
   function fitWidth() {
     if (!scene || !size.width) return;
     stopScrollAnimation();
-    const width = scene.viewport.right - scene.viewport.left;
-    zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, (size.width - 2 * FIT_PADDING) / width));
+    zoom = fitWidthZoom(scene.viewport.right - scene.viewport.left);
     offset = clampOffset({ x: 0, y: FIT_PADDING });
   }
 
@@ -266,7 +279,18 @@
         if (run === generation) progress = fraction;
       },
     })
-      .then((result) => {
+      .then(async (result) => {
+        if (run !== generation) return;
+        const pageKey = `${current.ref.noteKey}/${current.ref.pageIndex}/${settings.crop.enabled}`;
+        const willFitWidth = pageKey !== fittedPage;
+        const { left, right } = result.scene.viewport;
+        const shownZoom = willFitWidth ? fitWidthZoom(right - left) : zoom;
+        const ratio = window.devicePixelRatio || 1;
+        // The previous page stays up until the PDF page is ready, so a page never shows its ink
+        // first and its PDF page a moment later. Pages next to it are rendered ahead of time.
+        const pdfProblems = await preparePdfPages(current.open, result.scene, shownZoom * ratio, {
+          priority: 'view',
+        });
         if (run !== generation) return;
         renderer.setScene(result.scene, sceneChange(shown, inputs, result.scene));
         shown = { inputs, scene: result.scene };
@@ -281,8 +305,11 @@
             `${current.open.fileName}: picture ${path} is missing from the note.`,
           );
         }
-        const pageKey = `${current.ref.noteKey}/${current.ref.pageIndex}/${settings.crop.enabled}`;
-        if (pageKey !== fittedPage) {
+        for (const problem of pdfProblems) {
+          studio.report('error', `${current.open.fileName}: ${problem}`);
+        }
+        prefetchNeighbourPdfPages(settings);
+        if (willFitWidth) {
           fittedPage = pageKey;
           fitWidth();
         } else {
@@ -304,6 +331,7 @@
     zoomSettleTimer = setTimeout(() => {
       isZoomSettled = true;
       requestPaint();
+      requestPdfPages();
     }, ZOOM_SETTLE_MS);
   });
 
@@ -312,6 +340,48 @@
     void [scene, zoom, offset, size, hovered, lasso, studio.selection, studio.tool];
     requestPaint();
   });
+
+  /**
+   * Render the PDF pages of the pages before and after the current one at the zoom they open at
+   * (fitted to the view's width), so turning the page does not wait for them. Cropped pages open
+   * a little larger and may still wait for a sharper rendering.
+   */
+  function prefetchNeighbourPdfPages(settings: ViewSettings) {
+    const ratio = window.devicePixelRatio || 1;
+    for (const index of [studio.currentPage + 1, studio.currentPage - 1]) {
+      const ref = studio.pages[index];
+      const found = ref ? studio.pageOf(ref) : null;
+      if (!found?.page.pdf) continue;
+      const scale = fitWidthZoom(found.page.width) * ratio;
+      prefetchPdfPage(found.open, found.page, settings, scale);
+    }
+  }
+
+  /**
+   * Render the shown page's PDF page as sharp as the settled zoom needs, then redraw the page with
+   * it. The scene effect reports problems; this runs again on every zoom.
+   */
+  function requestPdfPages() {
+    const current = studio.current;
+    const shownScene = scene;
+    if (!current || !shownScene) return;
+    const ops = pdfPagesOf(shownScene);
+    if (!ops.length) return;
+    const pictures = picturesFor(current.ref.noteKey);
+    const bitmapWidth = (op: PdfPageOp) =>
+      pictures.get(pdfPictureKey(op.path, op.pageIndex))?.width ?? 0;
+    const widthsBefore = ops.map(bitmapWidth);
+    const scale = zoom * (window.devicePixelRatio || 1);
+    pdfRequestsInFlight++;
+    void preparePdfPages(current.open, shownScene, scale, { priority: 'view' }).then(() => {
+      pdfRequestsInFlight--;
+      if (scene !== shownScene) return;
+      const sharper = ops.filter((op, index) => bitmapWidth(op) !== widthsBefore[index]);
+      if (!sharper.length) return;
+      renderer.setScene(shownScene, { kind: 'objects', dirty: sharper.map((op) => op.rect) });
+      requestPaint();
+    });
+  }
 
   function requestPaint() {
     if (isPaintQueued) return;
@@ -356,13 +426,18 @@
       context.clearRect(0, 0, width, height);
       return;
     }
+    const pictures = picturesFor(current.ref.noteKey);
+    const isPdfBitmapDropped = pdfPagesOf(scene).some(
+      (op) => !pictures.has(pdfPictureKey(op.path, op.pageIndex)),
+    );
+    if (isPdfBitmapDropped && pdfRequestsInFlight === 0) requestPdfPages();
     const highlighted = new Set(studio.selection);
     if (hovered && studio.tool === 'erase') highlighted.add(hovered);
     renderer.paint(
       context,
       {
         scene,
-        pictures: picturesFor(current.ref.noteKey),
+        pictures,
         pixelRatio: ratio,
         scale: zoom * ratio,
         origin,

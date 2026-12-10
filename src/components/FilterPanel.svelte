@@ -27,6 +27,9 @@
   const LINE_STYLE_NAMES = ['', 'dashed', 'dotted'];
 
   let expanded = $state<Record<number, boolean>>({});
+  const hasPdfPages = $derived(
+    studio.notes.some((open) => open.note.pages.some((page) => page.pdf !== null)),
+  );
 
   const tree = $derived.by(() => {
     const kinds = new Map<number, KindBranch>();
@@ -121,6 +124,16 @@
       />
       Template
     </label>
+    {#if hasPdfPages}
+      <label class="flex cursor-pointer items-center gap-2 py-1">
+        <input
+          type="checkbox"
+          class="toggle toggle-sm toggle-primary"
+          bind:checked={studio.settings.show.pdf}
+        />
+        PDF pages
+      </label>
+    {/if}
     <label class="flex cursor-pointer items-center gap-2 py-1">
       <input
         type="checkbox"

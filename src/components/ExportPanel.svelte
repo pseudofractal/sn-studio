@@ -152,6 +152,9 @@
       settings.template.mode !== 'original' && 'the replaced template',
       !settings.show.template && 'the hidden template',
       !settings.show.pageColor && 'the hidden page colour',
+      !settings.show.pdf &&
+        studio.notes.some((open) => open.note.pages.some((page) => page.pdf !== null)) &&
+        'the hidden PDF pages',
       settings.widthScale !== 1 && 'the stroke width',
       settings.crop.enabled && 'cropping',
       reordered && 'the page order',

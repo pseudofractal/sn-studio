@@ -3,17 +3,21 @@
  * shapes are filled paths with the nonzero rule, pictures are the note's original image files, and
  * the grid is drawn as vector dots or lines. Text is real text using the standard PDF sans-serif
  * font, or any `.ttf`/`.otf` font files the user supplied (embedded on demand), so it can be
- * selected and searched. Only two things are rasterised: SVG stickers, which PDF cannot hold, and
- * a text box with characters the active font lacks (emoji, other scripts), which is drawn as an
- * image at `RASTER_DPI` so those characters still print.
+ * selected and searched. Pages imported from a PDF keep that PDF page as vectors: it is embedded
+ * as a form XObject. Only three things are rasterised: SVG stickers, which PDF cannot hold, a text
+ * box with characters the active font lacks (emoji, other scripts), which is drawn as an image at
+ * `RASTER_DPI` so those characters still print, and a PDF page that cannot be copied (an encrypted
+ * PDF), which is drawn with pdf.js at `PDF_FALLBACK_DPI`.
  */
 import {
   PDFDocument,
   PDFName,
   StandardFonts,
+  type PDFEmbeddedPage,
   type PDFFont,
   type PDFImage,
   type PDFPage,
+  type PDFRef,
 } from 'pdf-lib';
 import { APP_NAME } from '../brand';
 import { PAGE_LABEL_SIZE_MM, type SheetLayout } from '../print/layout';
@@ -21,9 +25,11 @@ import { number } from './numbers';
 import type { Note } from '../format/note';
 import type { FlatRings } from '../geometry/objects';
 import type { Rgba } from '../edit/color';
-import { decodeSvg, drawScene, isSvg, PENCIL_GRAIN_MEAN, textLines } from './canvas';
+import { decodeSvg, drawScene, isSvg, pdfPictureKey, PENCIL_GRAIN_MEAN, textLines } from './canvas';
 import { fontKey, fontMetrics, getUserFont, type FontChoice } from './fonts';
-import type { DrawOp, PageScene, TextOp } from './scene';
+import { pdfPagePng, pdfPagesOf } from './pdfPages';
+import { picturesFor } from './pipeline';
+import type { DrawOp, PageScene, PdfPageOp, TextOp } from './scene';
 import { decorationBars } from './text';
 import { PAGE_UNITS_PER_MM } from '../edit/settings';
 
@@ -91,6 +97,8 @@ function isJpeg(bytes: Uint8Array): boolean {
 /** Longest side, in pixels, of a rasterised SVG sticker. */
 const SVG_RASTER_PIXELS = 2048;
 const RASTER_DPI = 600;
+/** Resolution of a PDF page that cannot be embedded as vectors. */
+const PDF_FALLBACK_DPI = 300;
 const MM_PER_INCH = 25.4;
 
 async function canvasPng(canvas: OffscreenCanvas): Promise<Uint8Array> {
@@ -170,7 +178,7 @@ function fontsCover(op: TextOp, fonts: Map<string, PDFFont>): boolean {
 
 class PageWriter {
   private alphaStates = new Map<number, string>();
-  private pictureNames = new Map<PDFImage, string>();
+  private xObjectNames = new Map<PDFRef, string>();
   private fontNames = new Map<PDFFont, string>();
   readonly out: string[] = [];
 
@@ -189,11 +197,12 @@ class PageWriter {
     return name;
   }
 
-  picture(image: PDFImage): string {
-    const existing = this.pictureNames.get(image);
+  /** The page's resource name of an image or an embedded PDF page. */
+  xObject(object: PDFImage | PDFEmbeddedPage): string {
+    const existing = this.xObjectNames.get(object.ref);
     if (existing) return existing;
-    const name = this.page.node.newXObject('Im', image.ref).asString();
-    this.pictureNames.set(image, name);
+    const name = this.page.node.newXObject('X', object.ref).asString();
+    this.xObjectNames.set(object.ref, name);
     return name;
   }
 
@@ -210,8 +219,13 @@ class PageWriter {
   }
 }
 
+/** A PDF page as embedded: its vectors, or an image when it could not be copied. */
+type EmbeddedPdfPage =
+  { kind: 'vector'; page: PDFEmbeddedPage; rotation: number } | { kind: 'raster'; image: PDFImage };
+
 interface Resources {
   picture: (path: string) => Promise<PDFImage | null>;
+  pdfPage: (op: PdfPageOp) => EmbeddedPdfPage;
   /** The embedded fonts of a text operation, loaded on first use. */
   fonts: (op: TextOp) => Promise<Map<string, PDFFont>>;
   /** An image of a text operation, for text the embedded fonts cannot show. */
@@ -227,9 +241,115 @@ function placeImage(writer: PageWriter, image: PDFImage, rect: PageScene['viewpo
     'q',
     `${writer.alpha(1)} gs`,
     `${number(width)} 0 0 ${number(-height)} ${number(left)} ${number(top + height)} cm`,
-    `${writer.picture(image)} Do`,
+    `${writer.xObject(image)} Do`,
     'Q',
   );
+}
+
+/**
+ * Draw an embedded PDF page into `rect`. The form XObject spans `width` × `height` points, y up;
+ * the PDF's `/Rotate` (clockwise, in steps of 90°) turns it before it is fitted to the rectangle.
+ */
+function placePdfPage(writer: PageWriter, embedded: EmbeddedPdfPage, rect: PageScene['viewport']) {
+  if (embedded.kind === 'raster') {
+    placeImage(writer, embedded.image, rect);
+    return;
+  }
+  const { page, rotation } = embedded;
+  const { left, top, right, bottom } = rect;
+  const isTurned = rotation === 90 || rotation === 270;
+  const shownWidth = isTurned ? page.height : page.width;
+  const shownHeight = isTurned ? page.width : page.height;
+  const kx = (right - left) / shownWidth;
+  const ky = (bottom - top) / shownHeight;
+  // Form space (u, v) to page units (x, y) as [a b c d e f]: x = a·u + c·v + e, y = b·u + d·v + f.
+  const matrices: Record<number, number[]> = {
+    0: [kx, 0, 0, -ky, left, top + ky * page.height],
+    90: [0, ky, kx, 0, left, top],
+    180: [-kx, 0, 0, ky, left + kx * page.width, top],
+    270: [0, -ky, -kx, 0, left + kx * page.height, top + ky * page.width],
+  };
+  writer.out.push(
+    'q',
+    // A form inherits the graphics state; the PDF page was made for the initial one (black, opaque,
+    // 1 pt solid lines), not for the colours the scene set before it.
+    `${writer.alpha(1)} gs`,
+    INITIAL_GRAPHICS_STATE,
+    `${matrices[rotation].map((value) => number(value, 6)).join(' ')} cm`,
+    `${writer.xObject(page)} Do`,
+    'Q',
+  );
+}
+
+/** PDF's initial fill and stroke colour, line width, caps, joins, miter limit and dash. */
+const INITIAL_GRAPHICS_STATE = '0 g 0 G 1 w 0 J 0 j 10 M [] 0 d';
+
+/** A `/Rotate` value as 0, 90, 180 or 270. */
+function quarterTurns(angle: number): number {
+  return (((Math.round(angle / 90) * 90) % 360) + 360) % 360;
+}
+
+/**
+ * Embed every PDF page the scenes show, copying each source PDF once so pages that share fonts and
+ * images share them in the output too. A PDF that pdf-lib cannot copy is rendered with pdf.js
+ * instead. Throws if a PDF is missing from its note or pdf.js cannot draw it either.
+ */
+async function embedPdfPages(
+  document: PDFDocument,
+  pages: PdfPage[],
+  onProblem?: (problem: string) => void,
+): Promise<Map<string, EmbeddedPdfPage>> {
+  const sources = new Map<
+    string,
+    { note: Note; noteKey: string; path: string; ops: PdfPageOp[] }
+  >();
+  for (const { scene, note, noteKey } of pages) {
+    for (const op of pdfPagesOf(scene)) {
+      const sourceKey = `${noteKey}/${op.path}`;
+      let source = sources.get(sourceKey);
+      if (!source) {
+        source = { note, noteKey, path: op.path, ops: [] };
+        sources.set(sourceKey, source);
+      }
+      if (!source.ops.some((known) => known.pageIndex === op.pageIndex)) source.ops.push(op);
+    }
+  }
+  const embedded = new Map<string, EmbeddedPdfPage>();
+  for (const { note, noteKey, path, ops } of sources.values()) {
+    const bytes = note.files.get(path);
+    if (!bytes) throw new Error(`PDF ${path} is missing from ${note.title}`);
+    const keyOf = (op: PdfPageOp) => `${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`;
+    try {
+      const sourceDocument = await PDFDocument.load(bytes, { updateMetadata: false });
+      const sourcePages = ops.map((op) => sourceDocument.getPage(op.pageIndex));
+      const boxes = sourcePages.map((page) => {
+        const crop = page.getCropBox();
+        return {
+          left: crop.x,
+          bottom: crop.y,
+          right: crop.x + crop.width,
+          top: crop.y + crop.height,
+        };
+      });
+      const copies = await document.embedPages(sourcePages, boxes);
+      ops.forEach((op, index) => {
+        const rotation = quarterTurns(sourcePages[index].getRotation().angle);
+        embedded.set(keyOf(op), { kind: 'vector', page: copies[index], rotation });
+      });
+    } catch (error) {
+      onProblem?.(
+        `${note.title}: ${path} could not be copied (${(error as Error).message}); its pages are images at ${PDF_FALLBACK_DPI} dpi`,
+      );
+      const pictures = picturesFor(noteKey);
+      for (const op of ops) {
+        const unitsWide = op.rect.right - op.rect.left;
+        const width = Math.ceil((unitsWide * PDF_FALLBACK_DPI) / MM_PER_INCH / PAGE_UNITS_PER_MM);
+        const png = await pdfPagePng(noteKey, note, pictures, op, width);
+        embedded.set(keyOf(op), { kind: 'raster', image: await document.embedPng(png) });
+      }
+    }
+  }
+  return embedded;
 }
 
 async function writeText(writer: PageWriter, op: TextOp, resources: Resources): Promise<void> {
@@ -305,6 +425,9 @@ async function writeOp(
       if (image) placeImage(writer, image, op.rect);
       return;
     }
+    case 'pdfPage':
+      placePdfPage(writer, resources.pdfPage(op), op.rect);
+      return;
     case 'fill': {
       // Pencil grain is a raster texture; in vector output it becomes its mean opacity.
       writer.paint(op.color, op.grain ? PENCIL_GRAIN_MEAN : 1);
@@ -346,12 +469,16 @@ function writeLabel(
 
 /**
  * Build a PDF with one page per scene: sized to its viewport, or a sheet of paper when the page
- * has a print layout. Throws if a picture the scene references is missing from its note.
+ * has a print layout. Throws if a picture or PDF the scene references is missing from its note.
  */
 export async function scenesToPdf(
   pages: PdfPage[],
   title: string,
-  onProgress?: (fraction: number) => void,
+  hooks: {
+    onProgress?: (fraction: number) => void;
+    /** A problem that did not stop the export, such as a PDF page drawn as an image. */
+    onProblem?: (problem: string) => void;
+  } = {},
 ): Promise<Uint8Array> {
   const document = await PDFDocument.create();
   document.setTitle(title);
@@ -365,6 +492,7 @@ export async function scenesToPdf(
   >();
   let fontkitRegistered: Promise<void> | null = null;
   let labelFont: PDFFont | null = null;
+  const embeddedPdfPages = await embedPdfPages(document, pages, hooks.onProblem);
 
   const standardFont = (choice: FontChoice): StandardFonts => {
     if (choice.bold && choice.italic) return StandardFonts.HelveticaBoldOblique;
@@ -441,7 +569,9 @@ export async function scenesToPdf(
       // Pictures and strokes can reach past a trimmed viewport; the sheet shows only the viewport.
       `${number(left)} ${number(top)} ${number(right - left)} ${number(bottom - top)} re W n`,
     );
-    const resources: Resources = { picture, fonts, rasterText: rasterTextImage };
+    const pdfPage = (op: PdfPageOp) =>
+      embeddedPdfPages.get(`${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`)!;
+    const resources: Resources = { picture, pdfPage, fonts, rasterText: rasterTextImage };
     for (const op of scene.ops) await writeOp(writer, op, scene, resources);
     writer.out.push('Q');
     if (sheet?.label) {
@@ -458,7 +588,7 @@ export async function scenesToPdf(
     }
     const stream = document.context.flateStream(writer.out.join('\n'));
     page.node.set(PDFName.of('Contents'), document.context.register(stream));
-    onProgress?.((index + 1) / pages.length);
+    hooks.onProgress?.((index + 1) / pages.length);
   }
   return document.save();
 }

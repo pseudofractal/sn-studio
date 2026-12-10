@@ -47,7 +47,11 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
   parsing, user-supplied font registry and default metrics (`fonts.ts`); text layout shared by every back end (`text.ts`); the
   tiled page view (`view.ts`), operation bounds (`bounds.ts`) and what a change redraws
   (`sceneChange.ts`); hit testing; replay; `liveInk.ts` draws the stroke being written on two
-  canvases over the page.
+  canvases over the page; `pdfPages.ts` renders the PDF pages of notes imported from a PDF with
+  pdf.js (loaded on first use; bitmaps sized to the view, dropped least recently used past a
+  pixel budget). PDF export and printing embed those pages as vectors (`pdf.ts`), SVG export as
+  PNG images. `vite.config.ts` serves pdf.js's helper files at `pdfjs/` and copies them into the
+  build, so no file comes from another site.
 - `src/lib/studio.svelte.ts` — application state, with undo and redo and per-note edit
   revisions; `src/lib/autosave.svelte.ts` — per-notebook autosave, to a file or into the
   browser; `src/lib/recent.svelte.ts` — recent notebooks, covers and autosave's kept copies in
@@ -65,7 +69,8 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape
   (`items.test.ts`), themes, print layout, panel layout and page ranges, `.note`
   writing, writing strokes (`drawing.test.ts`), what the page view redraws
-  (`sceneChange.test.ts`), format markers (`formatVersion.test.ts`), settings migration, and
+  (`sceneChange.test.ts`), format markers (`formatVersion.test.ts`), PDF import and its vector
+  export (`pdfImport.test.ts`), settings migration, and
   parity with the Python reference. `noteFixture.ts` builds
   small synthetic notes.
 - `scripts/parity/` — dumps reference outlines for the parity test.

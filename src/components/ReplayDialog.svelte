@@ -3,8 +3,8 @@
   import { studio } from '../lib/studio.svelte';
   import type { ObjectGeometry } from '../lib/geometry/objects';
   import { download, safeFileName } from '../lib/export';
-  import { drawScene, loadPictures, picturePaths } from '../lib/render/canvas';
-  import { picturesFor } from '../lib/render/pipeline';
+  import { drawScene, loadPictures, picturePaths, type PictureMap } from '../lib/render/canvas';
+  import { picturesFor, preparePdfPages } from '../lib/render/pipeline';
   import { buildTimeline, MAX_PAUSE_MS, sceneAt, type Timeline } from '../lib/render/replay';
   import { buildScene, objectsNeedingGeometry } from '../lib/render/scene';
 
@@ -35,6 +35,7 @@
   const removed = current ? studio.removedFor(current.ref.noteKey) : new Set<string>();
   let timeline = $state.raw<Timeline>({ entries: [], duration: 0 });
   let geometry: Map<string, ObjectGeometry> = new Map();
+  let pictures: PictureMap = new Map();
   let frame = 0;
   let recorder: MediaRecorder | null = null;
 
@@ -72,6 +73,13 @@
         picturePaths(fullScene),
         picturesFor(current.ref.noteKey),
       );
+      const { top, bottom } = fullScene.viewport;
+      const tallestFrame = Math.max(previewHeight(), ...VIDEO_HEIGHTS);
+      await preparePdfPages(current.open, fullScene, tallestFrame / (bottom - top), {
+        priority: 'view',
+      });
+      // The note's PDF page bitmaps can be dropped while the replay runs; keep this page's.
+      pictures = new Map(picturesFor(current.ref.noteKey));
       timeline = buildTimeline(current.page, settings, removed);
       time = timeline.duration;
       loading = false;
@@ -93,7 +101,7 @@
     const context = canvas.getContext('2d')!;
     context.fillStyle = '#fff';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    drawScene(context, scene, { scale, pictures: picturesFor(current.ref.noteKey) });
+    drawScene(context, scene, { scale, pictures });
   }
 
   function previewHeight(): number {

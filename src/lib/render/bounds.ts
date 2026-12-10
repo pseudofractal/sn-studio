@@ -78,6 +78,7 @@ export function opBounds(op: DrawOp): Rect {
       bounds = ringsBounds(op.rings);
       break;
     case 'picture':
+    case 'pdfPage':
       bounds = op.rect;
       break;
     case 'text':
