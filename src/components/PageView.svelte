@@ -83,7 +83,10 @@
     CSS_PIXELS_PER_PAGE_UNIT,
     drawPaper,
     PageRenderer,
+    pageTileBytes,
     startFrameBudget,
+    TILE_MEMORY_BYTES,
+    type FrameBudget,
     type ViewFrame,
   } from '../lib/render/view';
   import StarSpinner from './StarSpinner.svelte';
@@ -109,10 +112,17 @@
   const FRAME_MS = 1000 / 60;
   /** Space between pages scrolling continuously, in page units (6 mm). */
   const PAGE_GAP = 60;
-  /** Pages prepared past the ones on screen, on each side, so scrolling finds them drawn. */
-  const PREPARED_MARGIN_PAGES = 1;
-  /** Pages kept past the prepared ones, on each side, so scrolling back does not redraw them. */
-  const KEPT_MARGIN_PAGES = 1;
+  /**
+   * Pages prepared and drawn ahead past the ones on screen in the direction the view last moved
+   * (down the pages scrolling, or the way pages were turned), so they show finished.
+   */
+  const PREPARED_PAGES_AHEAD = 4;
+  /** Pages prepared and drawn ahead on the other side. */
+  const PREPARED_PAGES_BEHIND = 1;
+  /** Pages kept past the prepared ones, on each side, so going back does not prepare them again. */
+  const KEPT_MARGIN_PAGES = 4;
+  /** Share of the tile memory (`TILE_MEMORY_BYTES`) that pages off screen may take when drawn ahead. */
+  const PRERENDER_MEMORY_SHARE = 0.5;
 
   interface Offset {
     x: number;
@@ -165,6 +175,11 @@
     pdfRequestsInFlight: number;
     /** The zoom its PDF pages were last rendered for, or null before. */
     pdfZoom: number | null;
+    /**
+     * The PDF pages the next scene waits for, while they render. A page prepared off screen asks
+     * for them in the background; it asks again in front once it is on screen.
+     */
+    waitingPdf: { open: OpenNote; scene: PageScene; scale: number } | null;
   }
 
   /** The pages placed in the view, by `pageKey`, and their boxes. */
@@ -241,6 +256,14 @@
   /** Continuous scrolling: the page showing the most of itself when the view last looked. */
   let lastMostVisibleKey: string | null = null;
   let isPaintQueued = false;
+  let isPrerenderQueued = false;
+  /** The `requestAnimationFrame` time of the last paint, which also drew pages ahead. */
+  let lastPaintFrameTime = -1;
+  /** 1 when the view last moved down the pages (scrolling, or turning pages), -1 when up. */
+  let travel: 1 | -1 = 1;
+  /** Where `travel` was last measured from: the view's top, or the current page one at a time. */
+  let lastViewTop: number | null = null;
+  let lastPreparedPage: number | null = null;
   let isZoomSettled = true;
   let zoomSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollTarget: Offset | null = null;
@@ -559,17 +582,39 @@
 
   /** The pages to have scenes for, as "first:last" positions, which changes less than the view. */
   const preparedRange = $derived.by(() => {
-    if (!studio.continuousScroll) return `${studio.currentPage}:${studio.currentPage}`;
+    if (!studio.continuousScroll) {
+      const current = studio.currentPage;
+      if (lastPreparedPage !== null && current !== lastPreparedPage) {
+        travel = current > lastPreparedPage ? 1 : -1;
+      }
+      lastPreparedPage = current;
+      return rangeAround(current, current);
+    }
+    const view = viewRect();
+    if (lastViewTop !== null && view.top !== lastViewTop) travel = view.top > lastViewTop ? 1 : -1;
+    lastViewTop = view.top;
     const onScreen = pagesOnScreen();
     if (!onScreen.length) {
-      const nearest = pageNearest(layout.stack, viewRect().top);
+      const nearest = pageNearest(layout.stack, view.top);
       if (nearest === null) return '';
       onScreen.push(nearest);
     }
-    const first = Math.max(0, onScreen[0] - PREPARED_MARGIN_PAGES);
-    const last = Math.min(layout.keys.length - 1, onScreen.at(-1)! + PREPARED_MARGIN_PAGES);
-    return `${first}:${last}`;
+    return rangeAround(onScreen[0], onScreen.at(-1)!);
   });
+
+  /** Positions `first` to `last` widened by the pages prepared ahead and behind, as "first:last". */
+  function rangeAround(first: number, last: number): string {
+    const before = travel > 0 ? PREPARED_PAGES_BEHIND : PREPARED_PAGES_AHEAD;
+    const after = travel > 0 ? PREPARED_PAGES_AHEAD : PREPARED_PAGES_BEHIND;
+    const end = studio.pages.length - 1;
+    return `${Math.max(0, first - before)}:${Math.min(end, last + after)}`;
+  }
+
+  /** Order in which pages are prepared and drawn ahead: nearest the current page, ahead first. */
+  function preparationRank(position: number, current: number): number {
+    const steps = (position - current) * travel;
+    return steps >= 0 ? steps : 0.5 - steps;
+  }
 
   function rangePositions(range: string, margin: number): number[] {
     if (!range) return [];
@@ -606,7 +651,11 @@
     const cropKey = JSON.stringify(settings.crop);
     const range = preparedRange;
     const wanted = new Set<string>();
-    for (const position of rangePositions(range, 0)) {
+    const current = untrack(() => studio.currentPage);
+    const positions = rangePositions(range, 0).sort(
+      (first, second) => preparationRank(first, current) - preparationRank(second, current),
+    );
+    for (const position of positions) {
       const ref = studio.pages[position];
       const found = ref ? studio.pageOf(ref) : null;
       if (!ref || !found) continue;
@@ -631,6 +680,8 @@
       dropSlots(kept);
       if (studio.continuousScroll || currentPageKey === null) return;
       const current = slots.get(currentPageKey);
+      // The page turned to is not placed, so painting does not promote its PDF pages.
+      if (current) promoteWaitingPdf(current);
       const isReady = current?.shown && current.latest === current.shown.inputs;
       if (isReady && singleKey !== currentPageKey) showSingle(currentPageKey, settings);
     });
@@ -679,6 +730,7 @@
         hasFailed: false,
         pdfRequestsInFlight: 0,
         pdfZoom: null,
+        waitingPdf: null,
       };
       slots.set(key, slot);
     }
@@ -700,9 +752,14 @@
         // A page shows once its PDF page is ready, so it never shows its ink first and its PDF
         // page a moment later. One page at a time, the previous page stays up meanwhile.
         const pageZoom = shownZoom(key, result.scene);
-        const pdfProblems = await preparePdfPages(open, result.scene, pageZoom * ratio, {
-          priority: 'view',
+        const scale = pageZoom * ratio;
+        // Pages prepared ahead must not hold up the PDF pages of the one being looked at.
+        const priority = isOnScreen(key) ? 'view' : 'background';
+        preparing.waitingPdf = { open, scene: result.scene, scale };
+        const pdfProblems = await preparePdfPages(open, result.scene, scale, {
+          priority,
         });
+        if (preparing.waitingPdf?.scene === result.scene) preparing.waitingPdf = null;
         if (!isLatest()) return;
         preparing.pdfZoom = pageZoom;
         showScene(key, preparing, inputs, result, pdfProblems, settings);
@@ -752,7 +809,6 @@
       fittedPage = fitKey;
       fitWidth();
     }
-    dropSlots(new Set([key]));
     prefetchNeighbourPdfPages(settings);
   }
 
@@ -813,7 +869,10 @@
       if (slot.shown?.scene !== shownScene) return;
       const sharper = ops.filter((op, index) => bitmapWidth(op) !== widthsBefore[index]);
       if (!sharper.length) return;
-      slot.renderer.setScene(shownScene, { kind: 'objects', dirty: sharper.map((op) => op.rect) });
+      slot.renderer.setScene(shownScene, {
+        kind: 'objects',
+        dirty: sharper.map((op) => op.rect),
+      });
       requestPaint();
     });
   }
@@ -821,7 +880,67 @@
   function requestPaint() {
     if (isPaintQueued) return;
     isPaintQueued = true;
-    requestAnimationFrame(paint);
+    requestAnimationFrame((time) => {
+      lastPaintFrameTime = time;
+      paint();
+    });
+  }
+
+  /** Go on drawing pages ahead in the next frame, without repainting the view. */
+  function requestPrerender() {
+    if (isPrerenderQueued) return;
+    isPrerenderQueued = true;
+    requestAnimationFrame((time) => {
+      isPrerenderQueued = false;
+      // A paint this frame drew pages ahead already, and asks again if it did not finish.
+      if (time === lastPaintFrameTime || isPaintQueued) return;
+      // One page at a time, a page turned to but not ready yet goes first; it paints when ready.
+      const isTurnPending = !studio.continuousScroll && currentPageKey !== singleKey;
+      if (isTurnPending) return;
+      prerenderPages(startFrameBudget());
+    });
+  }
+
+  /**
+   * Draw the tiles of prepared pages off screen with the frame's time left, nearest the current
+   * page first and ahead before behind, so they show finished when they come into view. Pages
+   * drawn ahead take at most `PRERENDER_MEMORY_SHARE` of the tile memory with the pages on screen,
+   * so they never push each other out.
+   */
+  function prerenderPages(budget: FrameBudget) {
+    if (!isZoomSettled || writing) return;
+    const { ratio } = devicePixels();
+    const shownKeys = studio.continuousScroll
+      ? pagesOnScreen().map((index) => layout.keys[index])
+      : [singleKey];
+    let bytes = 0;
+    for (const key of shownKeys) {
+      const scene = key ? slots.get(key)?.shown?.scene : undefined;
+      if (scene) bytes += pageTileBytes(scene, zoom * ratio);
+    }
+    const current = studio.currentPage;
+    const waiting: { slot: PageSlot; scene: PageScene; key: string; position: number }[] = [];
+    for (const [key, slot] of slots) {
+      const scene = slot.shown?.scene;
+      if (!scene || shownKeys.includes(key)) continue;
+      const position = studio.pages.findIndex((ref) => pageKey(ref) === key);
+      if (position >= 0) waiting.push({ slot, scene, key, position });
+    }
+    waiting.sort(
+      (first, second) =>
+        preparationRank(first.position, current) - preparationRank(second.position, current),
+    );
+    for (const { slot, scene, key, position } of waiting) {
+      const scale = (studio.continuousScroll ? zoom : shownZoom(key, scene)) * ratio;
+      bytes += pageTileBytes(scene, scale);
+      if (bytes > TILE_MEMORY_BYTES * PRERENDER_MEMORY_SHARE) return;
+      const frame = { scene, pictures: picturesFor(slot.ref.noteKey), scale, budget };
+      const isAbove = studio.continuousScroll && position < current;
+      if (!slot.renderer.prerender(frame, isAbove)) {
+        requestPrerender();
+        return;
+      }
+    }
   }
 
   function devicePixels() {
@@ -849,6 +968,19 @@
       offsetX: origin.x - viewport.left * scale,
       offsetY: origin.y - viewport.top * scale,
     };
+  }
+
+  /** Render a page's waiting PDF pages ahead of those of pages prepared off screen. */
+  function promoteWaitingPdf(slot: PageSlot) {
+    if (!slot.waitingPdf) return;
+    const { open, scene, scale } = slot.waitingPdf;
+    void preparePdfPages(open, scene, scale, { priority: 'view' });
+  }
+
+  /** Whether a page is on screen: placed in the view scrolling, or the current page one at a time. */
+  function isOnScreen(key: string): boolean {
+    if (!studio.continuousScroll) return key === currentPageKey;
+    return pagesOnScreen().some((index) => layout.keys[index] === key);
   }
 
   /** Pages on screen, the one nearest the middle of the view first, as it renders first. */
@@ -886,12 +1018,18 @@
       drawPaper(context, deviceOrigin(key, ratio), paper, ratio);
     }
     const painted: { renderer: PageRenderer; frame: ViewFrame }[] = [];
+    // One page at a time, the page turned to shows once it is ready.
+    let isScreenFinished = studio.continuousScroll || currentPageKey === singleKey;
     for (const index of nearestFirst) {
       const key = layout.keys[index];
       const origin = deviceOrigin(key, ratio);
       const slot = slots.get(key);
       const scene = slot?.shown?.scene;
-      if (!slot || !scene) continue;
+      if (slot) promoteWaitingPdf(slot);
+      if (!slot || !scene) {
+        isScreenFinished = false;
+        continue;
+      }
       const pictures = picturesFor(slot.ref.noteKey);
       const pdfOps = pdfPagesOf(scene);
       const isPdfBitmapDropped = pdfOps.some(
@@ -913,11 +1051,14 @@
         drawOverlay: (overlay) => drawWaiting(overlay, noteKey, pageIndex, scene),
         budget,
       };
-      slot.renderer.paint(context, frame, isZoomSettled);
+      if (!slot.renderer.paint(context, frame, isZoomSettled)) isScreenFinished = false;
       painted.push({ renderer: slot.renderer, frame });
     }
     // Tiles outside the view only get the time every page's visible tiles left.
     for (const { renderer, frame } of painted) renderer.prepareMargin(frame);
+    // Drawing ahead waits until the screen is finished, so it never holds up what is looked at
+    // (a page jumped to, whose PDF pages are still rendering). A paint follows that finishing.
+    if (isScreenFinished) prerenderPages(budget);
     // The view moved while writing (a wheel, a resize): the live stroke follows it.
     if (writing) drawLiveInk();
   }

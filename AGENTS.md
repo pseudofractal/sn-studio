@@ -48,7 +48,10 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - `src/lib/render/` — the draw list (`scene.ts`) and its canvas, PDF and SVG back ends; font
   parsing, user-supplied font registry and default metrics (`fonts.ts`); text layout shared by every back end (`text.ts`); the
   tiled page renderer (`view.ts`, one per page, several painting into one canvas; a new tile is
-  drawn in parts sized to the frame budget and kept as a bitmap), where the page
+  drawn in parts sized to the frame budget and kept as a bitmap; every page's tiles share one
+  memory budget, least recently shown dropped first, and prepared pages off screen are drawn
+  ahead in spare frame time once every page on screen is finished; their PDF pages render in the
+  background until they come on screen), where the page
   view places its pages for continuous scrolling (`pageLayout.ts`), operation bounds (`bounds.ts`;
   a fill's bounds come with its rings, computed where the rings are made)
   and what a change redraws (`sceneChange.ts`); hit testing; replay; `liveInk.ts` draws the stroke being written on two
