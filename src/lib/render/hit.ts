@@ -5,7 +5,6 @@
  */
 import type { Point, Rect } from '../format/note';
 import { ringsPath } from './canvas';
-import { ringsBounds } from './bounds';
 import type { DrawOp, PageScene } from './scene';
 
 /** Share of an object's outline vertices that must fall inside the lasso to select it. */
@@ -50,7 +49,7 @@ export function objectsAt(scene: PageScene, x: number, y: number, tolerance: num
     const op = scene.ops[index];
     if (op.kind === 'fill') {
       if (seen.has(op.uuid)) continue;
-      if (!isNear(ringsBounds(op.rings), x, y, tolerance)) continue;
+      if (!isNear(op.rings.bounds, x, y, tolerance)) continue;
       context ??= probeContext(tolerance);
       const path = ringsPath(op.rings);
       if (context.isPointInPath(path, x, y, 'nonzero') || context.isPointInStroke(path, x, y)) {

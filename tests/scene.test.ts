@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { IDENTITY, ObjectKind, type Page, type PageObject } from '../src/lib/format/note';
 import { defaultSettings, groupKey, type ViewSettings } from '../src/lib/edit/settings';
 import { oklab, type Rgba } from '../src/lib/edit/color';
-import type { ObjectGeometry } from '../src/lib/geometry/objects';
+import { flatRings, type ObjectGeometry } from '../src/lib/geometry/objects';
 import { buildScene, ERASED_HIGHLIGHT, type FillOp } from '../src/lib/render/scene';
 
 const MOCHA_BASE = 0xff1e1e2e;
@@ -76,10 +76,7 @@ function darkPage(objects: PageObject[]): Page {
 
 /** Stand-in geometry: buildScene only passes it through. */
 function geometryFor(objects: PageObject[]): Map<string, ObjectGeometry> {
-  const rings = {
-    coords: new Float32Array([100, 100, 200, 100, 200, 110]),
-    lengths: new Uint32Array([3]),
-  };
+  const rings = flatRings(new Float32Array([100, 100, 200, 100, 200, 110]), new Uint32Array([3]));
   return new Map(
     objects.map((object) => [object.uuid, { uuid: object.uuid, stroke: rings, fills: [] }]),
   );

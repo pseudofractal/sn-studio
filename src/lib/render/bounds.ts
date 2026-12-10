@@ -3,7 +3,6 @@
  * and redraw only the area an edit touched.
  */
 import type { Rect } from '../format/note';
-import type { FlatRings } from '../geometry/objects';
 import { textLines } from './canvas';
 import type { DrawOp, TextOp } from './scene';
 
@@ -16,22 +15,7 @@ const GLYPH_DESCENT_EMS = 0.6;
 /** Italic and swash glyphs may overhang their advance by this many ems. */
 const GLYPH_OVERHANG_EMS = 0.5;
 
-const ringsBoundsCache = new WeakMap<FlatRings, Rect>();
 const opBoundsCache = new WeakMap<DrawOp, Rect>();
-
-export function ringsBounds(rings: FlatRings): Rect {
-  const cached = ringsBoundsCache.get(rings);
-  if (cached) return cached;
-  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-  for (let index = 0; index < rings.coords.length; index += 2) {
-    bounds.left = Math.min(bounds.left, rings.coords[index]);
-    bounds.right = Math.max(bounds.right, rings.coords[index]);
-    bounds.top = Math.min(bounds.top, rings.coords[index + 1]);
-    bounds.bottom = Math.max(bounds.bottom, rings.coords[index + 1]);
-  }
-  ringsBoundsCache.set(rings, bounds);
-  return bounds;
-}
 
 export function intersects(first: Rect, second: Rect): boolean {
   return (
@@ -70,13 +54,12 @@ function textBounds(op: TextOp): Rect {
 
 /** The area an operation may paint, in page units. */
 export function opBounds(op: DrawOp): Rect {
+  // Most operations are fills, and their rings carry their bounds.
+  if (op.kind === 'fill') return op.rings.bounds;
   const cached = opBoundsCache.get(op);
   if (cached) return cached;
   let bounds: Rect;
   switch (op.kind) {
-    case 'fill':
-      bounds = ringsBounds(op.rings);
-      break;
     case 'picture':
     case 'pdfPage':
       bounds = op.rect;

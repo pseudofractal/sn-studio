@@ -15,7 +15,7 @@ import {
   type Rect,
 } from '../format/note';
 import { parseRichText, plainParagraphs, type TextAlign } from '../format/richText';
-import type { FlatRings, ObjectGeometry } from '../geometry/objects';
+import { flatRings, type FlatRings, type ObjectGeometry } from '../geometry/objects';
 import { argbHex, argbToRgba, resolveColor, type ColorRole, type Rgba } from '../edit/color';
 import { groupKey, widthMm, type ViewSettings } from '../edit/settings';
 import { resolveFont } from './fonts';
@@ -328,17 +328,6 @@ export function groupLabel(object: PageObject): string {
   return label;
 }
 
-function ringsBounds(rings: FlatRings, bounds: Rect): void {
-  for (let index = 0; index < rings.coords.length; index += 2) {
-    const x = rings.coords[index];
-    const y = rings.coords[index + 1];
-    bounds.left = Math.min(bounds.left, x);
-    bounds.top = Math.min(bounds.top, y);
-    bounds.right = Math.max(bounds.right, x);
-    bounds.bottom = Math.max(bounds.bottom, y);
-  }
-}
-
 /** Content bounds (ink, shapes, pictures, text), or null for an empty page. */
 export function contentBounds(ops: DrawOp[]): Rect | null {
   const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -349,7 +338,7 @@ export function contentBounds(ops: DrawOp[]): Rect | null {
     bounds.bottom = Math.max(bounds.bottom, rect.bottom);
   };
   for (const op of ops) {
-    if (op.kind === 'fill') ringsBounds(op.rings, bounds);
+    if (op.kind === 'fill') addRect(op.rings.bounds);
     if (op.kind === 'picture' && op.role === 'image') addRect(op.rect);
     if (op.kind === 'text') addRect(op.rect);
   }
@@ -401,7 +390,7 @@ function tint(color: Rgba, share: number): Rgba {
   return { r: mix(color.r), g: mix(color.g), b: mix(color.b), a: 1 };
 }
 
-function flatRings(rings: Point[][]): FlatRings {
+function pointRings(rings: Point[][]): FlatRings {
   const coords = new Float32Array(rings.reduce((sum, ring) => sum + ring.length * 2, 0));
   const lengths = new Uint32Array(rings.map((ring) => ring.length));
   let offset = 0;
@@ -411,7 +400,7 @@ function flatRings(rings: Point[][]): FlatRings {
       coords[offset++] = y;
     }
   }
-  return { coords, lengths };
+  return flatRings(coords, lengths);
 }
 
 /** Counter-clockwise on screen (positive area in y-down page units) or the reverse. */
@@ -518,7 +507,7 @@ function tableOps(object: PageObject, paint: Paint, erased: Rgba | null): FillOp
   const ops: FillOp[] = [...fills.values()].map(({ color, rings }) => ({
     kind: 'fill',
     uuid: object.uuid,
-    rings: flatRings(rings),
+    rings: pointRings(rings),
     color,
     grain: false,
     layer: 'Tables',
@@ -526,7 +515,7 @@ function tableOps(object: PageObject, paint: Paint, erased: Rgba | null): FillOp
   ops.push({
     kind: 'fill',
     uuid: object.uuid,
-    rings: flatRings(borders),
+    rings: pointRings(borders),
     color: erased ?? paint(table.strokeArgb, 'ink'),
     grain: false,
     layer: 'Tables',
@@ -566,7 +555,7 @@ function tagOps(object: PageObject, paint: Paint, erased: Rgba | null): DrawOp[]
   const chip: FillOp = {
     kind: 'fill',
     uuid: object.uuid,
-    rings: flatRings([pillRing(rect)]),
+    rings: pointRings([pillRing(rect)]),
     color: tint(color, TAG_TINT),
     grain: false,
     layer: 'Tags',
@@ -629,7 +618,7 @@ function excerptOps(object: PageObject, paint: Paint, erased: Rgba | null): Fill
     {
       kind: 'fill',
       uuid: object.uuid,
-      rings: flatRings(
+      rings: pointRings(
         excerpt.rects.flatMap((rect) =>
           dottedOutlineRings(rect, EXCERPT_LINE_WIDTH, EXCERPT_LINE_WIDTH * EXCERPT_DOT_PITCH),
         ),

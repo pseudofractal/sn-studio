@@ -45,7 +45,8 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - `src/lib/print/` — print settings and the sheet layout shared by the preview and the PDF.
 - `src/lib/render/` — the draw list (`scene.ts`) and its canvas, PDF and SVG back ends; font
   parsing, user-supplied font registry and default metrics (`fonts.ts`); text layout shared by every back end (`text.ts`); the
-  tiled page view (`view.ts`), operation bounds (`bounds.ts`) and what a change redraws
+  tiled page view (`view.ts`), operation bounds (`bounds.ts`;
+  a fill's bounds come with its rings, computed where the rings are made) and what a change redraws
   (`sceneChange.ts`); hit testing; replay; `liveInk.ts` draws the stroke being written on two
   canvases over the page; `pdfPages.ts` renders the PDF pages of notes imported from a PDF with
   pdf.js (loaded on first use; bitmaps sized to the view, dropped least recently used past a

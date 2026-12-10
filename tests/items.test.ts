@@ -14,6 +14,7 @@ import {
   type PageObject,
 } from '../src/lib/format/note';
 import { parseRichText, plainParagraphs } from '../src/lib/format/richText';
+import { flatRings } from '../src/lib/geometry/objects';
 import { HATCH_LINE_WIDTH, tapeHatch, tapeOutline } from '../src/lib/geometry/tapes';
 import { outlinePieces } from '../src/lib/geometry/polygons';
 import { layoutText, type MeasureEm, type TextOp } from '../src/lib/render/text';
@@ -249,10 +250,7 @@ describe('tape outlines', () => {
 
   it('draws the hatch over the tape in a lighter shade of its colour', () => {
     const tape = itemObject({ uuid: 'tape', tape: { shape: TapeShape.Rectangle, fillStyle: '' } });
-    const rings = {
-      coords: new Float32Array([0, 0, 10, 0, 10, 10]),
-      lengths: new Uint32Array([3]),
-    };
+    const rings = flatRings(new Float32Array([0, 0, 10, 0, 10, 10]), new Uint32Array([3]));
     const geometry = new Map([['tape', { uuid: 'tape', stroke: rings, fills: [], hatch: rings }]]);
     const scene = buildScene(page([tape]), defaultSettings(), new Set(), geometry);
     const [body, hatch] = scene.ops.filter((op): op is FillOp => op.kind === 'fill');

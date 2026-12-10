@@ -6,7 +6,7 @@
  * makes PDF and SVG files several times smaller.
  */
 import { Clipper } from 'clipper2-ts';
-import { ObjectKind, PEN_KINDS, type PageObject } from '../format/note';
+import { ObjectKind, PEN_KINDS, type PageObject, type Rect } from '../format/note';
 import { penOutline, shapeGeometry } from './pens';
 import { tapeHatch, tapeOutline } from './tapes';
 import { outlinePieces, unionRings, type Rings } from './polygons';
@@ -16,6 +16,11 @@ import type { Outline } from './strokes';
 export interface FlatRings {
   coords: Float32Array;
   lengths: Uint32Array;
+  /**
+   * The box around every vertex, in page units, worked out where the rings are made (in a geometry
+   * worker for page objects). Empty rings have an inverted box at infinity that meets nothing.
+   */
+  bounds: Rect;
 }
 
 export interface ObjectGeometry {
@@ -43,6 +48,20 @@ export const RENDER_SAMPLE_TOLERANCE = 0.005;
 /** Union output vertices closer than this to the simplified edge are dropped (page units). */
 const EXPORT_SIMPLIFY_TOLERANCE = 0.01;
 
+/** Rings from their flat coordinates and vertex counts, with their bounds. */
+export function flatRings(coords: Float32Array, lengths: Uint32Array): FlatRings {
+  const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+  for (let index = 0; index < coords.length; index += 2) {
+    const x = coords[index];
+    const y = coords[index + 1];
+    if (x < bounds.left) bounds.left = x;
+    if (x > bounds.right) bounds.right = x;
+    if (y < bounds.top) bounds.top = y;
+    if (y > bounds.bottom) bounds.bottom = y;
+  }
+  return { coords, lengths, bounds };
+}
+
 export function flatten(rings: Rings): FlatRings {
   const lengths = new Uint32Array(rings.length);
   let total = 0;
@@ -58,7 +77,7 @@ export function flatten(rings: Rings): FlatRings {
       coords[offset++] = point.y;
     }
   }
-  return { coords, lengths };
+  return flatRings(coords, lengths);
 }
 
 function rings(outline: Outline, quality: GeometryQuality): FlatRings {

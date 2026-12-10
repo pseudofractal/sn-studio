@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, ObjectKind, type PageObject, type Rect } from '../src/lib/format/note';
+import { flatRings } from '../src/lib/geometry/objects';
 import { intersects, opBounds } from '../src/lib/render/bounds';
 import { sceneChange, type SceneInputs } from '../src/lib/render/sceneChange';
 import type { DrawOp, FillOp, PageScene } from '../src/lib/render/scene';
@@ -46,10 +47,10 @@ function fill(uuid: string, left: number, top: number, right: number, bottom: nu
   return {
     kind: 'fill',
     uuid,
-    rings: {
-      coords: new Float32Array([left, top, right, top, right, bottom, left, bottom]),
-      lengths: new Uint32Array([4]),
-    },
+    rings: flatRings(
+      new Float32Array([left, top, right, top, right, bottom, left, bottom]),
+      new Uint32Array([4]),
+    ),
     color: BLACK,
     grain: false,
     layer: 'ink',
