@@ -31,7 +31,9 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 ## Repository map
 
 - `src/lib/format/` — `.note` decoding (zip, protobuf, object model in page units of 0.1 mm, with
-  text boxes, tables, tags, tape, excerpts, recordings and overflow pieces), the text box HTML
+  text boxes, tables, tags, tape, excerpts, recordings and overflow pieces). Unzipping is apart
+  (`noteArchive.ts`) so the app can unzip in a worker (`unpackInWorker.ts`) and only decode on
+  the main thread; `readNote` does both at once. Also the text box HTML
   (`richText.ts`), the file format markers and the versions known to work (`formatVersion.ts`),
   and writing edits back (`noteWriter.ts`, with in-place protobuf, JSON and zip
   edits; `strokeWriter.ts` encodes strokes written here).

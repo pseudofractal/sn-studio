@@ -5,7 +5,14 @@
  */
 /* eslint-disable svelte/prefer-svelte-reactivity --
    removal sets are immutable values: each change builds a new Set and replaces it in $state.raw. */
-import { FormatError, ObjectKind, readNote, type Page, type PageObject } from './format/note';
+import {
+  FormatError,
+  ObjectKind,
+  readUnpackedNote,
+  type Page,
+  type PageObject,
+} from './format/note';
+import { unpackNoteInWorker } from './format/unpackInWorker';
 import { describeChanges, KNOWN_APP_VERSION } from './format/formatVersion';
 import { defaultSettings, normaliseSettings, type ViewSettings } from './edit/settings';
 import {
@@ -249,7 +256,7 @@ export class Studio {
     for (const file of files) {
       try {
         const source = new Uint8Array(await file.arrayBuffer());
-        const note = readNote(source);
+        const note = readUnpackedNote(await unpackNoteInWorker(file));
         if (note.format.changed.length) {
           const saving = note.format.canSave
             ? ''

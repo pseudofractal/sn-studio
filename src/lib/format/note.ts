@@ -7,7 +7,6 @@
  * down. Every object stores local geometry plus an affine transform. This is a port of the
  * reference Python decoder; its FORMAT.md documents the evidence for each layout rule.
  */
-import { unzipSync } from 'fflate';
 import {
   FormatError,
   type Fields,
@@ -21,6 +20,7 @@ import {
   uint32Field,
 } from './protobuf';
 import { FormatMarkers, textBoxVersion, type FormatReport } from './formatVersion';
+import { unpackNote, type UnpackedNote } from './noteArchive';
 
 export { FormatError };
 
@@ -636,56 +636,18 @@ export function parsePageObject(fields: Fields, markers?: FormatMarkers): PageOb
 // Archive and document model
 // ---------------------------------------------------------------------------
 
-const EXPORT_WRAPPER_INFO = 'extraInfo';
-
-function withoutDirectories(entries: Record<string, Uint8Array>): Map<string, Uint8Array> {
-  return new Map(Object.entries(entries).filter(([name]) => !name.endsWith('/')));
-}
-
-/**
- * Newer app versions export a wrapper zip holding `extraInfo` (`{"version": 2}`), the real note as
- * `<title>.note`, and shelf-cover metadata that rendering does not need. A wrapper version other
- * than 2 is recorded in `markers` and read the same way while its layout still fits.
- */
-function openNoteArchive(data: Uint8Array, markers: FormatMarkers): Map<string, Uint8Array> {
-  const archive = withoutDirectories(unzipSync(data));
-  const wrapperInfo = archive.get(EXPORT_WRAPPER_INFO);
-  if (!wrapperInfo) {
-    markers.record('wrapper', 'none');
-    return archive;
-  }
-  const version = (JSON.parse(new TextDecoder().decode(wrapperInfo)) as { version?: number })
-    .version;
-  markers.record('wrapper', version ?? 'missing');
-  const innerNotes = [...archive.keys()].filter(
-    (name) => !name.includes('/') && name.endsWith('.note'),
-  );
-  if (innerNotes.length !== 1) {
-    throw new FormatError(`export wrapper should hold one .note, found ${innerNotes.length}`);
-  }
-  return withoutDirectories(unzipSync(archive.get(innerNotes[0])!));
-}
-
-function documentRoot(archive: Map<string, Uint8Array>): string {
-  const roots = new Set([...archive.keys()].map((name) => name.split('/')[0]));
-  if (roots.size !== 1) throw new FormatError(`expected one document folder, found ${roots.size}`);
-  return [...roots][0];
-}
-
 function membersUnder(files: Map<string, Uint8Array>, prefix: string): string[] {
   return [...files.keys()].filter((name) => name.startsWith(prefix)).sort();
 }
 
 function readPageObjects(
-  files: Map<string, Uint8Array>,
+  objectLists: Map<string, Uint8Array>,
   markers: FormatMarkers,
 ): Map<string, PageObject[]> {
   const objectsByPage = new Map<string, PageObject[]>();
-  for (const member of membersUnder(files, 'shape/')) {
+  for (const member of [...objectLists.keys()].sort()) {
     const pageId = member.split('/').pop()!.split('#')[0];
-    const inner = withoutDirectories(unzipSync(files.get(member)!));
-    if (inner.size !== 1) throw new FormatError(`${member}: expected one object list`);
-    const payload = [...inner.values()][0];
+    const payload = objectLists.get(member)!;
     const objects = parseRepeatedMessages(payload).map((fields) =>
       parsePageObject(fields, markers),
     );
@@ -898,12 +860,13 @@ function readJson<T>(bytes: Uint8Array): T {
 
 /** Decode a `.note` file. Throws FormatError when the layout differs from the known format. */
 export function readNote(data: Uint8Array): Note {
+  return readUnpackedNote(unpackNote(data));
+}
+
+/** Decode a `.note` file that `unpackNote` has unzipped; see `readNote`. */
+export function readUnpackedNote({ root, files, objectLists, wrapper }: UnpackedNote): Note {
   const markers = new FormatMarkers();
-  const archive = openNoteArchive(data, markers);
-  const root = documentRoot(archive);
-  const files = new Map(
-    [...archive].map(([name, bytes]) => [name.slice(root.length + 1), bytes] as const),
-  );
+  markers.record('wrapper', wrapper);
   const noteInfoBytes = files.get('note/pb/note_info');
   if (!noteInfoBytes) throw new FormatError('missing note/pb/note_info');
   const info = parseRepeatedMessages(noteInfoBytes)[0];
@@ -917,7 +880,7 @@ export function readNote(data: Uint8Array): Note {
     'page list (note_info field 20)',
   ).pageNameList;
 
-  const objectsByPage = readPageObjects(files, markers);
+  const objectsByPage = readPageObjects(objectLists, markers);
   const segments = readSegments(files, markers);
   const allUuids = [...objectsByPage.values()].flat().map((object) => object.uuid);
   const uuidSet = new Set(allUuids);

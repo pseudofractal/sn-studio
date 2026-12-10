@@ -13,6 +13,13 @@ class StubWorker {
   terminate(): void {}
 }
 vi.stubGlobal('Worker', StubWorker);
+// The app unzips notebooks in a worker; the tests unzip them here.
+vi.mock('../src/lib/format/unpackInWorker', async () => {
+  const { unpackNote } = await import('../src/lib/format/noteArchive');
+  return {
+    unpackNoteInWorker: async (file: Blob) => unpackNote(new Uint8Array(await file.arrayBuffer())),
+  };
+});
 const { studio, pageKey } = await import('../src/lib/studio.svelte');
 
 async function openNote(id: string, pageCount: number): Promise<string> {
