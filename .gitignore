@@ -1,0 +1,8 @@
+node_modules/
+dist/
+result*
+.env*
+*.note
+coverage/
+# Notes and reference dumps hold private writing: never commit them.
+*.reference.json

@@ -1,0 +1,131 @@
+@import 'tailwindcss';
+@plugin 'daisyui' {
+  themes: false;
+}
+@plugin 'daisyui/theme' {
+  name: 'mocha';
+  default: true;
+  color-scheme: dark;
+  --color-base-100: #1e1e2e;
+  --color-base-200: #181825;
+  --color-base-300: #11111b;
+  --color-base-content: #cdd6f4;
+  --color-primary: #cba6f7;
+  --color-primary-content: #1e1e2e;
+  --color-secondary: #89b4fa;
+  --color-secondary-content: #1e1e2e;
+  --color-accent: #a6e3a1;
+  --color-accent-content: #1e1e2e;
+  --color-neutral: #313244;
+  --color-neutral-content: #cdd6f4;
+  --color-info: #89dceb;
+  --color-success: #a6e3a1;
+  --color-warning: #f9e2af;
+  --color-error: #f38ba8;
+  --radius-box: 1rem;
+  --radius-field: 0.5rem;
+  --radius-selector: 0.5rem;
+  --border: 1px;
+}
+@plugin 'daisyui/theme' {
+  name: 'latte';
+  color-scheme: light;
+  --color-base-100: #eff1f5;
+  --color-base-200: #e6e9ef;
+  --color-base-300: #dce0e8;
+  --color-base-content: #4c4f69;
+  --color-primary: #8839ef;
+  --color-primary-content: #fff;
+  --color-secondary: #1e66f5;
+  --color-secondary-content: #fff;
+  --color-accent: #40a02b;
+  --color-accent-content: #fff;
+  --color-neutral: #ccd0da;
+  --color-neutral-content: #4c4f69;
+  --color-info: #04a5e5;
+  --color-success: #40a02b;
+  --color-warning: #df8e1d;
+  --color-error: #d20f39;
+  --radius-box: 1rem;
+  --radius-field: 0.5rem;
+  --radius-selector: 0.5rem;
+  --border: 1px;
+}
+:root {
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  font-synthesis: none;
+  /* The browser's default size (normally 16px), so the user's own setting is respected. */
+  font-size: 100%;
+  color-scheme: dark;
+  color: var(--color-base-content);
+  background: var(--color-base-100);
+  --line: color-mix(in srgb, var(--color-base-content) 12%, transparent);
+  /* The outline of joined button groups: stronger than --line, as it bounds controls. */
+  --join-outline: color-mix(in srgb, var(--color-base-content) 22%, transparent);
+  /*
+   * Secondary text (counts, hints, captions) is set apart by colour, not size: the text colour
+   * blended into the page, at about 5:1 contrast on the panels in both themes. Mocha's text is
+   * light enough to blend further than Latte's, whose 70% mix fell below 4.5:1.
+   */
+  --muted-share: 60%;
+  --muted: color-mix(in srgb, var(--color-base-content) var(--muted-share), var(--color-base-100));
+}
+:root[data-theme='latte'] {
+  color-scheme: light;
+  --muted-share: 90%;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+.muted {
+  color: var(--muted);
+}
+.panel-heading {
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+/*
+ * No text in the interface is smaller than the browser's default size (1rem, normally 16px).
+ * daisyUI's smaller controls keep their height and padding, but not their smaller text.
+ */
+.btn,
+.input,
+.select,
+.textarea,
+.badge,
+.kbd,
+.alert,
+.menu,
+.fieldset,
+.label {
+  font-size: 1rem;
+}
+/*
+ * Joined buttons share one outline. daisyUI draws each button's border from its own fill, so a
+ * selected button (filled) or a disabled one (transparent) left a gap in the group's edge, and
+ * plain buttons on a dark toolbar had none. Neighbours overlap by one border, so each seam is a
+ * single line.
+ */
+.join > .join-item.btn {
+  --btn-border: var(--join-outline);
+}
+.join > .join-item:not(.btn) {
+  border: var(--border) solid var(--join-outline);
+}
+.checker {
+  background-image: conic-gradient(#8884 25%, transparent 0 50%, #8884 0 75%, transparent 0);
+  background-size: 16px 16px;
+}

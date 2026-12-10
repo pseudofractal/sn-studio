@@ -1,0 +1,207 @@
+/**
+ * Scene building: colour roles, print modes and filters on a small synthetic page.
+ */
+import { describe, expect, it } from 'vitest';
+import { IDENTITY, ObjectKind, type Page, type PageObject } from '../src/lib/format/note';
+import { defaultSettings, groupKey, type ViewSettings } from '../src/lib/edit/settings';
+import { oklab, type Rgba } from '../src/lib/edit/color';
+import type { ObjectGeometry } from '../src/lib/geometry/objects';
+import { buildScene, ERASED_HIGHLIGHT, type FillOp } from '../src/lib/render/scene';
+
+const MOCHA_BASE = 0xff1e1e2e;
+const MOCHA_TEXT = 0xffcdd6f4;
+const MOCHA_BLUE = 0xff89b4fa;
+
+function stroke(
+  uuid: string,
+  kind: number,
+  argb: number,
+  createdMs: number,
+  deleted = false,
+): PageObject {
+  return {
+    uuid,
+    kind,
+    createdMs,
+    modifiedMs: createdMs,
+    argb,
+    width: 5,
+    bounds: { left: 100, top: 100, right: 200, bottom: 110 },
+    transform: IDENTITY,
+    deleted,
+    drawAtBottom: false,
+    roundCorner: true,
+    lineStyle: 0,
+    brush: null,
+    pointsFileId: null,
+    featureCollection: null,
+    resource: null,
+    shapeFillArgb: null,
+    text: null,
+    table: null,
+    tags: null,
+    tape: null,
+    excerpt: null,
+    transcript: null,
+    overflow: null,
+    points: [
+      { x: 100, y: 105, tiltX: 0, tiltY: 0, pressure: 1, timeMs: 0 },
+      { x: 200, y: 105, tiltX: 0, tiltY: 0, pressure: 1, timeMs: 100 },
+    ],
+  };
+}
+
+function darkPage(objects: PageObject[]): Page {
+  return {
+    uuid: 'page',
+    number: 1,
+    width: 2100,
+    height: 2970,
+    colorTheme: 1,
+    template: {
+      spacing: 49.82,
+      isEnableFill: true,
+      properties: {
+        layoutType: 'LayoutBlank',
+        radius: 1.5,
+        fillAttr: { color: MOCHA_BASE, enableColor: true },
+        strokeAttr: { color: 0x61000000, colorTransformMode: 1 },
+        pageMargins: { pagePaddingRect: { left: 36.5, top: 36.5, right: 36.5, bottom: 36.5 } },
+      },
+    },
+    objects,
+  };
+}
+
+/** Stand-in geometry: buildScene only passes it through. */
+function geometryFor(objects: PageObject[]): Map<string, ObjectGeometry> {
+  const rings = {
+    coords: new Float32Array([100, 100, 200, 100, 200, 110]),
+    lengths: new Uint32Array([3]),
+  };
+  return new Map(
+    objects.map((object) => [object.uuid, { uuid: object.uuid, stroke: rings, fills: [] }]),
+  );
+}
+
+function inkColours(page: Page, settings: ViewSettings): Map<string, Rgba> {
+  const scene = buildScene(page, settings, new Set(), geometryFor(page.objects));
+  const fills = scene.ops.filter((op): op is FillOp => op.kind === 'fill');
+  return new Map(fills.map((op) => [op.uuid, op.color]));
+}
+
+function lightness(color: Rgba): number {
+  return oklab(color)[0];
+}
+
+describe('print modes', () => {
+  const objects = [stroke('text', ObjectKind.Fountain, MOCHA_TEXT, 1)];
+
+  it('inverts light ink on a dark page so it prints dark', () => {
+    const settings = defaultSettings();
+    settings.color.printMode = 'print';
+    const ink = inkColours(darkPage(objects), settings).get('text')!;
+    expect(lightness(ink)).toBeLessThan(0.2);
+  });
+
+  it('keeps the lightness in plain greyscale', () => {
+    const settings = defaultSettings();
+    settings.color.printMode = 'greyscale';
+    const ink = inkColours(darkPage(objects), settings).get('text')!;
+    expect(ink.r).toBe(ink.g);
+    expect(ink.g).toBe(ink.b);
+    expect(lightness(ink)).toBeCloseTo(0.879, 2);
+  });
+
+  it('prints a white page in print mode', () => {
+    const settings = defaultSettings();
+    settings.color.printMode = 'print';
+    const scene = buildScene(darkPage(objects), settings, new Set(), geometryFor(objects));
+    const background = scene.ops.find((op) => op.kind === 'background');
+    expect(background && 'color' in background ? background.color : null).toEqual({
+      r: 255,
+      g: 255,
+      b: 255,
+      a: 1,
+    });
+  });
+
+  it('judges darkness from the remapped page colour', () => {
+    const settings = defaultSettings();
+    settings.color.printMode = 'print';
+    // The user made the page white: light ink is no longer inverted.
+    settings.color.remap['page:#1e1e2e'] = '#ffffff';
+    const ink = inkColours(darkPage(objects), settings).get('text')!;
+    expect(lightness(ink)).toBeGreaterThan(0.8);
+  });
+});
+
+describe('print mode on a picture template', () => {
+  it('keeps ink lightness when a template picture is the visible background', () => {
+    const objects = [stroke('text', ObjectKind.Fountain, MOCHA_TEXT, 1)];
+    const page = darkPage(objects);
+    page.template!.properties.layoutType = 'LayoutImage';
+    page.template!.properties.imageAttr = { relativePath: 'cover.png' };
+    const settings = defaultSettings();
+    settings.color.printMode = 'print';
+    expect(lightness(inkColours(page, settings).get('text')!)).toBeGreaterThan(0.8);
+    settings.show.template = false;
+    expect(lightness(inkColours(page, settings).get('text')!)).toBeLessThan(0.2);
+  });
+
+  it('keeps the light or dark side of remapped ink, taking only its hue', () => {
+    const objects = [stroke('text', ObjectKind.Fountain, MOCHA_TEXT, 1)];
+    const page = darkPage(objects);
+    page.template!.properties.layoutType = 'LayoutImage';
+    page.template!.properties.imageAttr = { relativePath: 'cover.png' };
+    const settings = defaultSettings();
+    // A light-theme remap turns the light text dark, which would vanish on a dark cover picture.
+    settings.color.remap['ink:#cdd6f4'] = '#3b2f2f';
+    expect(lightness(inkColours(page, settings).get('text')!)).toBeGreaterThan(0.6);
+    settings.show.template = false;
+    expect(inkColours(page, settings).get('text')).toEqual({ r: 0x3b, g: 0x2f, b: 0x2f, a: 1 });
+  });
+});
+
+describe('filters', () => {
+  const objects = [
+    stroke('blue-calligraphy', ObjectKind.Calligraphy, MOCHA_BLUE, 1),
+    stroke('text-calligraphy', ObjectKind.Calligraphy, MOCHA_TEXT, 2),
+    stroke('highlighter', ObjectKind.Highlighter, 0x80f9e2af, 3),
+    stroke('erased', ObjectKind.Fountain, MOCHA_TEXT, 4, true),
+  ];
+  const page = darkPage(objects);
+
+  it('hides erased ink by default', () => {
+    expect([...inkColours(page, defaultSettings()).keys()]).not.toContain('erased');
+  });
+
+  it('can show erased ink in red', () => {
+    const settings = defaultSettings();
+    settings.erased = 'highlight';
+    expect(inkColours(page, settings).get('erased')).toEqual(ERASED_HIGHLIGHT);
+  });
+
+  it('removes a whole pen kind', () => {
+    const settings = defaultSettings();
+    settings.hiddenKinds = [ObjectKind.Highlighter];
+    expect([...inkColours(page, settings).keys()]).toEqual([
+      'blue-calligraphy',
+      'text-calligraphy',
+    ]);
+  });
+
+  it('removes one colour of one pen', () => {
+    const settings = defaultSettings();
+    settings.hiddenGroups = [groupKey(objects[0])];
+    expect([...inkColours(page, settings).keys()]).toEqual(['text-calligraphy', 'highlighter']);
+  });
+
+  it('remaps ink colours and keeps their alpha', () => {
+    const settings = defaultSettings();
+    settings.color.remap['ink:#f9e2af'] = '#000000';
+    const highlighter = inkColours(page, settings).get('highlighter')!;
+    expect(highlighter).toMatchObject({ r: 0, g: 0, b: 0 });
+    expect(highlighter.a).toBeCloseTo(0x80 / 255, 5);
+  });
+});
