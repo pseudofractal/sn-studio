@@ -56,6 +56,7 @@
   import { pagePainter, type FillOp, type PageScene, type PdfPageOp } from '../lib/render/scene';
   import { sceneChange, type SceneInputs } from '../lib/render/sceneChange';
   import { CSS_PIXELS_PER_PAGE_UNIT, PageRenderer } from '../lib/render/view';
+  import StarSpinner from './StarSpinner.svelte';
 
   const MIN_ZOOM = 0.05; // CSS pixels per page unit
   const MAX_ZOOM = 8;
@@ -120,6 +121,11 @@
   let offset = $state<Offset>({ x: 0, y: 0 });
   let scene = $state.raw<PageScene | null>(null);
   let progress = $state<number | null>(null);
+  /**
+   * A page being prepared: the first one, with nothing on screen yet, or another one while the
+   * previous page stays up ('turn').
+   */
+  let pageLoading = $state<'first' | 'turn' | null>(null);
   let failures = $state.raw<GeometryFailure[]>([]);
   let hovered = $state<string | null>(null);
   let lasso = $state.raw<Point[]>([]);
@@ -243,6 +249,27 @@
     offset = clampOffset({ x: 0, y: 0 });
   }
 
+  /** The shown page in CSS pixels within the view, and its visible part's centre. */
+  const shownPageBox = $derived.by(() => {
+    if (!scene) return null;
+    const { left, top, right, bottom } = scene.viewport;
+    const box = {
+      left: offset.x,
+      top: offset.y,
+      width: (right - left) * zoom,
+      height: (bottom - top) * zoom,
+    };
+    const visibleLeft = Math.max(0, box.left);
+    const visibleTop = Math.max(0, box.top);
+    const visibleRight = Math.min(size.width, box.left + box.width);
+    const visibleBottom = Math.min(size.height, box.top + box.height);
+    return {
+      ...box,
+      centreX: (visibleLeft + visibleRight) / 2,
+      centreY: (visibleTop + visibleBottom) / 2,
+    };
+  });
+
   /** The zoom at which `width` page units fill the view's width (the current zoom before layout). */
   function fitWidthZoom(width: number): number {
     if (!size.width) return zoom;
@@ -263,6 +290,7 @@
     if (!current) {
       scene = null;
       shown = null;
+      pageLoading = null;
       return;
     }
     const removed = studio.removedFor(current.ref.noteKey);
@@ -274,6 +302,8 @@
     };
     const run = ++generation;
     progress = 0;
+    const isAnotherPage = shown !== null && shown.inputs.pageKey !== inputs.pageKey;
+    pageLoading = shown === null ? 'first' : isAnotherPage ? 'turn' : null;
     prepareScene(studio.geometry, current.open, current.page, settings, removed, 'pieces', {
       onProgress: (fraction) => {
         if (run === generation) progress = fraction;
@@ -293,6 +323,7 @@
         });
         if (run !== generation) return;
         renderer.setScene(result.scene, sceneChange(shown, inputs, result.scene));
+        pageLoading = null;
         shown = { inputs, scene: result.scene };
         const shownUuids = new Set(inputs.objects.map((object) => object.uuid));
         waitingStrokes = waitingStrokes.filter((stroke) => !shownUuids.has(stroke.op.uuid));
@@ -319,6 +350,7 @@
       .catch((error: Error) => {
         if (run !== generation) return;
         progress = null;
+        pageLoading = null;
         studio.report('error', `Could not draw this page: ${error.message}`);
       });
   });
@@ -1104,5 +1136,47 @@
       <canvas bind:this={settledInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
       <canvas bind:this={tailInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
     </div>
+    {#if pageLoading === 'first'}
+      <!-- Shown at once: it takes over from the opening screen, and the view is empty meanwhile. -->
+      <div class="page-loading grid place-items-center" aria-live="polite">
+        <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
+      </div>
+    {:else if pageLoading === 'turn' && shownPageBox}
+      <div class="page-loading fades-in-when-slow" aria-live="polite">
+        <div
+          class="turning-page-shade"
+          style:left={`${shownPageBox.left}px`}
+          style:top={`${shownPageBox.top}px`}
+          style:width={`${shownPageBox.width}px`}
+          style:height={`${shownPageBox.height}px`}
+        ></div>
+        <div
+          class="turning-page-spinner"
+          style:left={`${shownPageBox.centreX}px`}
+          style:top={`${shownPageBox.centreY}px`}
+        >
+          <StarSpinner label={`Loading page ${studio.currentPage + 1}`} />
+        </div>
+      </div>
+    {/if}
   </div>
 </section>
+
+<style>
+  /* The view stays usable underneath while a page loads. */
+  .page-loading {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .turning-page-shade {
+    position: absolute;
+    background: rgb(0 0 0 / 0.35);
+  }
+
+  .turning-page-spinner {
+    position: absolute;
+    translate: -50% -50%;
+  }
+</style>

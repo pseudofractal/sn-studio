@@ -7,6 +7,7 @@
   import { picturesFor, preparePdfPages } from '../lib/render/pipeline';
   import { buildTimeline, MAX_PAUSE_MS, sceneAt, type Timeline } from '../lib/render/replay';
   import { buildScene, objectsNeedingGeometry } from '../lib/render/scene';
+  import StarSpinner from './StarSpinner.svelte';
 
   const { onClose }: { onClose: () => void } = $props();
 
@@ -219,7 +220,9 @@
         class:hidden={loading || !!error}
       ></canvas>
       {#if loading}
-        <span class="loading loading-spinner loading-lg my-20"></span>
+        <div class="fades-in-when-slow my-20">
+          <StarSpinner label="Preparing the replay" />
+        </div>
       {/if}
     </div>
     <canvas bind:this={videoCanvas} class="hidden"></canvas>

@@ -120,6 +120,11 @@ function readStoredThemes(): Theme[] {
 
 let nextNoteNumber = 1;
 
+/** Resolves once the browser has painted the state as it is now. */
+function afterNextPaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+}
+
 export class Studio {
   notes = $state.raw<OpenNote[]>([]);
   pages = $state<PageRef[]>([]);
@@ -170,7 +175,29 @@ export class Studio {
   private savedRevisions = $state.raw<Record<string, number>>({});
   private undoStack = $state.raw<Change[]>([]);
   private redoStack = $state.raw<Change[]>([]);
+  /** The notebook names of each open in progress (see `showOpening`). */
+  private openings = $state.raw<readonly string[][]>([]);
   readonly geometry = new GeometryService();
+
+  /** Names of the notebooks being opened; the app shows a loading screen while there are any. */
+  get openingFileNames(): string[] {
+    return this.openings.flat();
+  }
+
+  /**
+   * Run `task`, which opens the notebooks named `fileNames`, with the loading screen up. The task
+   * starts once the screen is painted, because reading a large note holds up the page for a while.
+   */
+  async showOpening<T>(fileNames: string[], task: () => Promise<T>): Promise<T> {
+    const opening = [...fileNames];
+    this.openings = [...this.openings, opening];
+    try {
+      await afterNextPaint();
+      return await task();
+    } finally {
+      this.openings = this.openings.filter((other) => other !== opening);
+    }
+  }
 
   get canUndo(): boolean {
     return this.undoStack.length > 0;

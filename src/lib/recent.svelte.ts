@@ -169,24 +169,30 @@ class RecentNotebooks {
   async open(id: string, copy: RecentCopy): Promise<void> {
     const entry = this.notebooks.find((notebook) => notebook.id === id);
     if (!entry) return;
+    const opened = await studio.showOpening([entry.fileName], () => this.openCopy(entry, copy));
+    if (!opened.length) return;
+    // The kept copy is now the opened file, so it is no longer kept separately.
+    if (copy === 'kept' && this.remember) await this.discardKept(id);
+    await this.add(opened);
+  }
+
+  /** Read a remembered copy and open it; nothing opens when it cannot be read. */
+  private async openCopy(entry: RecentNotebook, copy: RecentCopy): Promise<OpenNote[]> {
     let bytes: Uint8Array<ArrayBuffer> | undefined;
     try {
       bytes = await transact<Uint8Array<ArrayBuffer>>([FILES], 'readonly', (transaction) =>
-        transaction.objectStore(FILES).get(fileKey(id, copy)),
+        transaction.objectStore(FILES).get(fileKey(entry.id, copy)),
       );
     } catch (error) {
       this.fail(`read ${entry.fileName}`, error);
-      return;
+      return [];
     }
     if (!bytes) {
       studio.report('error', `${entry.fileName} is no longer kept in this browser.`);
-      await this.forget(id);
-      return;
+      await this.forget(entry.id);
+      return [];
     }
-    const opened = await studio.open([new File([bytes], entry.fileName)]);
-    // The kept copy is now the opened file, so it is no longer kept separately.
-    if (copy === 'kept' && opened.length && this.remember) await this.discardKept(id);
-    await this.add(opened);
+    return studio.open([new File([bytes], entry.fileName)]);
   }
 
   async discardKept(id: string): Promise<void> {

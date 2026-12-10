@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { STAR_PATH } from '../lib/brand';
+
   /**
    * App mark: a four-pointed star over dotted paper with an artist's palette in the bottom right,
    * rendered in Catppuccin Mocha (dark) or Latte (light) to match the active theme. Keep geometry in
@@ -46,8 +48,6 @@
     },
   };
 
-  const STAR_PATH =
-    'M0-1C.14-.46.46-.14 1 0C.46.14.14.46 0 1C-.14.46-.46.14-1 0C-.46-.14-.14-.46 0-1Z';
   const PALETTE_PATH =
     'M-12 1a12 12 0 1 1 22.8 5.2c-1 2.1-3.3 2.7-5.1 1.6-1.5-.9-3.6-.1-3.4 1.8.2 2.2-1.2 4.4-4 4.4A12 12 0 0 1-12 1Z';
 

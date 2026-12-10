@@ -125,6 +125,15 @@ button:disabled {
 .join > .join-item:not(.btn) {
   border: var(--border) solid var(--join-outline);
 }
+/* Loading indicators wait a moment before fading in, so work that finishes quickly shows nothing. */
+.fades-in-when-slow {
+  animation: fades-in-when-slow 160ms ease-out 120ms both;
+}
+@keyframes fades-in-when-slow {
+  from {
+    opacity: 0;
+  }
+}
 .checker {
   background-image: conic-gradient(#8884 25%, transparent 0 50%, #8884 0 75%, transparent 0);
   background-size: 16px 16px;

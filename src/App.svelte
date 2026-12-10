@@ -19,6 +19,7 @@
   import { contextMenu, type MenuEntry } from './lib/contextMenu.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import Logo from './components/Logo.svelte';
+  import StarSpinner from './components/StarSpinner.svelte';
 
   type Theme = 'mocha' | 'latte';
   const THEME_STORAGE_KEY = `${APP_SLUG}.theme`;
@@ -76,7 +77,10 @@
       }
     }
     if (notes.length) {
-      const opened = await studio.open(notes);
+      const opened = await studio.showOpening(
+        notes.map((file) => file.name),
+        () => studio.open(notes),
+      );
       await recent.add(opened);
     }
   }
@@ -143,6 +147,12 @@
   }
 
   const hasNotes = $derived(studio.notes.length > 0);
+
+  const openingLabel = $derived.by(() => {
+    const names = studio.openingFileNames;
+    if (names.length === 0) return null;
+    return names.length === 1 ? `Opening ${names[0]}` : `Opening ${names.length} notebooks`;
+  });
 
   /** The menu everywhere without a menu of its own. */
   function appMenu(): MenuEntry[] {
@@ -293,6 +303,20 @@
       class="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-base-300/70 text-lg font-semibold"
     >
       Drop .note files to open them
+    </div>
+  {/if}
+
+  {#if openingLabel}
+    <!-- Takes the clicks too, so a notebook is not opened twice while it loads. -->
+    <div
+      class="fades-in-when-slow fixed inset-0 z-40 grid cursor-progress place-items-center bg-black/35 p-4"
+    >
+      <div
+        class="flex max-w-md flex-col items-center gap-4 rounded-box bg-base-100 px-8 py-6 text-center shadow-lg"
+      >
+        <StarSpinner label={openingLabel} />
+        <p class="[overflow-wrap:anywhere]" aria-hidden="true">{openingLabel}</p>
+      </div>
     </div>
   {/if}
 
