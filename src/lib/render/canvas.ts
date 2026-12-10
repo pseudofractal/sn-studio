@@ -1,7 +1,7 @@
 /**
  * Draws a `PageScene` on a 2D canvas (on screen, thumbnails, PNG export and replay).
  */
-import type { Note } from '../format/note';
+import type { Note, Rect } from '../format/note';
 import type { FlatRings } from '../geometry/objects';
 import { cssColor, type Rgba } from '../edit/color';
 import { cssFont, measureEm } from './fonts';
@@ -253,6 +253,33 @@ function dotsPath(centres: Float32Array, radius: number): Path2D {
   return path;
 }
 
+/** How far a bitmap's size may differ from the size it is drawn at to be copied unscaled. */
+const UNSCALED_TOLERANCE_PIXELS = 1;
+
+/**
+ * Copy a bitmap rendered for its output size (a PDF page rendered for the page view's zoom) without
+ * resampling, at the whole output pixel nearest `rect`: resampling a large bitmap, above all when
+ * scaling it down, takes many times longer. The bitmap moves by at most half an output pixel.
+ * Returns false, drawing nothing, when the bitmap is not within a pixel of the output size or the
+ * drawing is rotated or skewed.
+ */
+function drawPixelForPixel(context: Context2D, bitmap: CanvasImageSource, rect: Rect): boolean {
+  const { a, b, c, d, e, f } = context.getTransform();
+  if (b !== 0 || c !== 0) return false;
+  const { width: bitmapWidth, height: bitmapHeight } = bitmap as ImageBitmap;
+  const outputWidth = (rect.right - rect.left) * a;
+  const outputHeight = (rect.bottom - rect.top) * d;
+  const isOutputSize =
+    Math.abs(outputWidth - bitmapWidth) <= UNSCALED_TOLERANCE_PIXELS &&
+    Math.abs(outputHeight - bitmapHeight) <= UNSCALED_TOLERANCE_PIXELS;
+  if (!isOutputSize) return false;
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.drawImage(bitmap, Math.round(rect.left * a + e), Math.round(rect.top * d + f));
+  context.restore();
+  return true;
+}
+
 export function drawOp(
   context: Context2D,
   op: DrawOp,
@@ -293,6 +320,7 @@ export function drawOp(
       const bitmap = options.pictures.get(pdfPictureKey(op.path, op.pageIndex));
       if (!bitmap) return;
       const { left, top, right, bottom } = op.rect;
+      if (drawPixelForPixel(context, bitmap, op.rect)) return;
       context.drawImage(bitmap, left, top, right - left, bottom - top);
       return;
     }

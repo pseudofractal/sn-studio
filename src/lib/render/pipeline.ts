@@ -74,8 +74,9 @@ export function preparePdfPages(
 }
 
 /**
- * Render a page's PDF page ahead of time at `scale` output pixels per page unit, so the page view
- * can show it as soon as the page is opened. Problems are left for when the page is shown.
+ * Render a page's PDF page ahead of time at `scale` output pixels per page unit, at the width the
+ * page view asks for (`RenderRequest.matchWidth`), so it can show the page as soon as it is opened.
+ * Problems are left for when the page is shown.
  */
 export function prefetchPdfPage(
   open: OpenNote,
@@ -87,5 +88,6 @@ export function prefetchPdfPage(
   if (!ops.length) return;
   void pdfPages.prepare(open.key, open.note, picturesFor(open.key), ops, scale, {
     priority: 'background',
+    matchWidth: true,
   });
 }

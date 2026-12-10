@@ -2,7 +2,9 @@
  * Pages of PDFs held inside notes (StarNote's PDF import), rendered with pdf.js.
  *
  * A PDF page is rendered to a bitmap as sharp as a view asks for, rounded up to one of
- * `RASTER_WIDTHS`, and kept in the note's picture map under `pdfPictureKey`. Every canvas drawing
+ * `RASTER_WIDTHS`, and kept in the note's picture map under `pdfPictureKey`. The page view asks
+ * for the exact width it shows instead (`RenderRequest.matchWidth`): drawing a bitmap scaled down
+ * costs several times more than copying one of the right size. Every canvas drawing
  * path (page view tiles, thumbnails, print preview, replay, PNG export) then draws it like any
  * other picture. Bitmaps are dropped, least recently used first, once they hold more than
  * `PIXEL_BUDGET` pixels; a view that needs the page again asks for it again. Dropped bitmaps are
@@ -33,6 +35,11 @@ export interface RenderRequest {
    * of rounding up to a raster width.
    */
   exact?: boolean;
+  /**
+   * Render at the needed width (up to the largest raster width) and replace a bitmap of another
+   * width, so the page view copies it pixel for pixel instead of scaling it (see `drawOp`).
+   */
+  matchWidth?: boolean;
 }
 
 interface Raster {
@@ -49,6 +56,8 @@ interface Job {
   pictures: Map<string, Picture>;
   op: PdfPageOp;
   width: number;
+  /** Render even when a wider bitmap is kept (`RenderRequest.matchWidth`). */
+  matchWidth: boolean;
   done: Promise<void>;
   resolve: () => void;
   reject: (error: Error) => void;
@@ -75,9 +84,16 @@ function helperFolder(name: string): string {
   return new URL(`pdfjs/${name}/`, document.baseURI).href;
 }
 
-function rasterWidth(neededPixels: number, exact: boolean): number {
+function rasterWidth(neededPixels: number, { exact = false, matchWidth = false }: RenderRequest) {
+  const largest = RASTER_WIDTHS.at(-1)!;
   if (exact) return Math.max(1, Math.ceil(neededPixels));
-  return RASTER_WIDTHS.find((width) => width >= neededPixels) ?? RASTER_WIDTHS.at(-1)!;
+  if (matchWidth) return Math.max(1, Math.min(largest, Math.ceil(neededPixels)));
+  return RASTER_WIDTHS.find((width) => width >= neededPixels) ?? largest;
+}
+
+/** Whether a kept bitmap `keptWidth` pixels wide serves a request for `width`. */
+function isWideEnough(keptWidth: number, width: number, matchWidth: boolean): boolean {
+  return matchWidth ? keptWidth === width : keptWidth >= width;
 }
 
 /** The PDF page operations of a scene. */
@@ -107,13 +123,14 @@ class PdfPages {
     pictures: Map<string, Picture>,
     ops: readonly PdfPageOp[],
     pixelsPerUnit: number,
-    { priority, exact = false }: RenderRequest,
+    request: RenderRequest,
   ): Promise<string[]> {
+    const matchWidth = request.matchWidth ?? false;
     const problems = await Promise.all(
       ops.map((op) => {
         const neededPixels = (op.rect.right - op.rect.left) * pixelsPerUnit;
-        const width = rasterWidth(neededPixels, exact);
-        return this.request(noteKey, note, pictures, op, width, priority);
+        const width = rasterWidth(neededPixels, request);
+        return this.request(noteKey, note, pictures, op, width, request.priority, matchWidth);
       }),
     );
     return problems.filter((problem): problem is string => problem !== null);
@@ -146,26 +163,29 @@ class PdfPages {
     op: PdfPageOp,
     width: number,
     priority: RenderPriority,
+    matchWidth: boolean,
   ): Promise<string | null> {
     const problem = (message: string) => `PDF page ${op.pageIndex + 1} of ${op.path}: ${message}`;
     const failure = this.failures.get(`${noteKey}/${op.path}`);
     if (failure) return problem(failure);
     const key = `${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`;
     const existing = this.rasters.get(key);
-    if (existing && existing.width >= width) {
+    if (existing && isWideEnough(existing.width, width, matchWidth)) {
       this.touch(key);
       return null;
     }
     let job = this.pending.get(key);
     const isQueuedForBackground = job !== undefined && this.queue.background.includes(job);
-    if (!job || job.width < width) {
+    if (!job || !isWideEnough(job.width, width, matchWidth)) {
       let resolve!: () => void;
       let reject!: (error: Error) => void;
       const done = new Promise<void>((onDone, onError) => {
         resolve = onDone;
         reject = onError;
       });
-      job = { noteKey, note, pictures, op, width, done, resolve, reject };
+      const replaced = job;
+      job = { noteKey, note, pictures, op, width, matchWidth, done, resolve, reject };
+      if (replaced) this.replace(replaced, job);
       this.pending.set(key, job);
       this.queue[priority].push(job);
       void this.pump();
@@ -181,6 +201,20 @@ class PdfPages {
     }
   }
 
+  /**
+   * A queued job for another width gives way to `next`: it leaves the queue, so it cannot render
+   * after `next` and replace its bitmap, and its callers are served by `next`. A job already
+   * rendering stays and settles on its own.
+   */
+  private replace(previous: Job, next: Job): void {
+    for (const priority of ['view', 'background'] as const) {
+      const index = this.queue[priority].indexOf(previous);
+      if (index < 0) continue;
+      this.queue[priority].splice(index, 1);
+      next.done.then(previous.resolve, previous.reject);
+    }
+  }
+
   /** Render queued pages one at a time, pages a view waits for first. */
   private async pump(): Promise<void> {
     if (this.isRendering) return;
@@ -191,7 +225,7 @@ class PdfPages {
         const key = `${job.noteKey}/${pdfPictureKey(job.op.path, job.op.pageIndex)}`;
         try {
           const existing = this.rasters.get(key);
-          if (!existing || existing.width < job.width) {
+          if (!existing || !isWideEnough(existing.width, job.width, job.matchWidth)) {
             const bitmap = await this.render(job);
             // A note closed while its page rendered keeps nothing.
             const isNoteOpen = this.documents.has(`${job.noteKey}/${job.op.path}`);

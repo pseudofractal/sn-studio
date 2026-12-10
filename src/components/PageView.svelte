@@ -758,6 +758,7 @@
         preparing.waitingPdf = { open, scene: result.scene, scale };
         const pdfProblems = await preparePdfPages(open, result.scene, scale, {
           priority,
+          matchWidth: true,
         });
         if (preparing.waitingPdf?.scene === result.scene) preparing.waitingPdf = null;
         if (!isLatest()) return;
@@ -864,17 +865,19 @@
     const scale = zoom * (window.devicePixelRatio || 1);
     slot.pdfZoom = zoom;
     slot.pdfRequestsInFlight++;
-    void preparePdfPages(open, shownScene, scale, { priority: 'view' }).then(() => {
-      slot.pdfRequestsInFlight--;
-      if (slot.shown?.scene !== shownScene) return;
-      const sharper = ops.filter((op, index) => bitmapWidth(op) !== widthsBefore[index]);
-      if (!sharper.length) return;
-      slot.renderer.setScene(shownScene, {
-        kind: 'objects',
-        dirty: sharper.map((op) => op.rect),
-      });
-      requestPaint();
-    });
+    void preparePdfPages(open, shownScene, scale, { priority: 'view', matchWidth: true }).then(
+      () => {
+        slot.pdfRequestsInFlight--;
+        if (slot.shown?.scene !== shownScene) return;
+        const sharper = ops.filter((op, index) => bitmapWidth(op) !== widthsBefore[index]);
+        if (!sharper.length) return;
+        slot.renderer.setScene(shownScene, {
+          kind: 'objects',
+          dirty: sharper.map((op) => op.rect),
+        });
+        requestPaint();
+      },
+    );
   }
 
   function requestPaint() {
@@ -974,7 +977,7 @@
   function promoteWaitingPdf(slot: PageSlot) {
     if (!slot.waitingPdf) return;
     const { open, scene, scale } = slot.waitingPdf;
-    void preparePdfPages(open, scene, scale, { priority: 'view' });
+    void preparePdfPages(open, scene, scale, { priority: 'view', matchWidth: true });
   }
 
   /** Whether a page is on screen: placed in the view scrolling, or the current page one at a time. */
