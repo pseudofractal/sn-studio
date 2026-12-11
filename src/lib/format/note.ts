@@ -200,6 +200,8 @@ export interface Excerpt {
 
 /** A link from an object to a file under `resource/data/` (picture, sticker or recording). */
 export interface Resource {
+  /** The resource record's ID; a synced object names its file only through it. */
+  uniqueId?: string;
   relativePath?: string;
   /** Recordings: the name shown in the app. */
   title?: string;
@@ -775,7 +777,7 @@ function resolveOverflow(objectsByPage: Map<string, PageObject[]>): void {
   }
 }
 
-interface PageInfo {
+export interface PageInfo {
   width: number;
   height: number;
   colorTheme: number;
@@ -790,11 +792,26 @@ function wholeUnits(length: number): number {
 }
 
 /**
+ * A page's size and theme from its virtual page record, in `pageInfoMap`'s units. Field 6 is the
+ * page rect in page units. Field 8 equals it on plain pages, but on a page imported from a PDF it
+ * is the PDF page's size in points, so it is only a fallback for records without field 6.
+ */
+export function recordPageInfo(pageId: string, record: Fields, colorTheme: number): PageInfo {
+  const rect = requireField(
+    jsonField<Rect>(record, 6) ?? jsonField<Rect>(record, 8),
+    `page rect of ${pageId}`,
+  );
+  return {
+    width: wholeUnits(rect.right - rect.left),
+    height: wholeUnits(rect.bottom - rect.top),
+    colorTheme,
+  };
+}
+
+/**
  * `pageInfoMap` is the primary source of a page's size and theme. A page the app has created but
- * not yet opened can be absent from it; its size then comes from the virtual page record and its
- * theme from the document default. Field 6 is the page rect in page units. Field 8 equals it on
- * plain pages, but on a page imported from a PDF it is the PDF page's size in points, so it is
- * only a fallback for records without field 6.
+ * not yet opened can be absent from it; its size then comes from the virtual page record (see
+ * `recordPageInfo`) and its theme from the document default.
  */
 function pageGeometry(
   pageId: string,
@@ -808,15 +825,7 @@ function pageGeometry(
   if (!record || documentSettings.colorTheme === undefined) {
     throw new FormatError(`page ${pageId} has no size or theme`);
   }
-  const rect = requireField(
-    jsonField<Rect>(record, 6) ?? jsonField<Rect>(record, 8),
-    `page rect of ${pageId}`,
-  );
-  return {
-    width: wholeUnits(rect.right - rect.left),
-    height: wholeUnits(rect.bottom - rect.top),
-    colorTheme: documentSettings.colorTheme,
-  };
+  return recordPageInfo(pageId, record, documentSettings.colorTheme);
 }
 
 function readVirtualPages(files: Map<string, Uint8Array>): Map<string, Fields> {
@@ -892,6 +901,49 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
   for (const [pageId, objects] of objectsByPage) {
     for (const object of objects) object.points = objectSegment(object, pageId, segments);
   }
+  const documentSettingsBytes = files.get(`virtual/doc/pb/${root}`);
+  return assembleNote({
+    root,
+    uuid: requireField(textField(info, 1), 'note uuid'),
+    title: textField(info, 6) ?? 'Untitled',
+    createdMs: intField(info, 2) ?? 0,
+    modifiedMs: intField(info, 3) ?? 0,
+    pageOrder,
+    pageInfoMap: canvas.pageInfoMap,
+    objectsByPage,
+    virtualPages: readVirtualPages(files),
+    documentRecord: documentSettingsBytes ? parseMessage(documentSettingsBytes) : null,
+    files,
+    markers,
+  });
+}
+
+/** What `assembleNote` needs: read from a `.note` archive, or replayed from a sync folder. */
+export interface NoteParts {
+  /** The notebook's ID; its own objects (voice recordings) are filed under it. */
+  root: string;
+  uuid: string;
+  title: string;
+  createdMs: number;
+  modifiedMs: number;
+  /** Page IDs in reading order. */
+  pageOrder: string[];
+  /** Page sizes and themes from `note_info`; a page missing here falls back to its page record. */
+  pageInfoMap: Record<string, PageInfo>;
+  /** Each page's objects with their points attached, by page ID. */
+  objectsByPage: Map<string, PageObject[]>;
+  /** Virtual page records by page ID. */
+  virtualPages: Map<string, Fields>;
+  /** The document record (`virtual/doc/pb/<root>`), when there is one. */
+  documentRecord: Fields | null;
+  /** Members relative to the root; templates at `template/json/<pageId>.template_json`. */
+  files: Map<string, Uint8Array>;
+  markers: FormatMarkers;
+}
+
+/** Build the document model from its parts. Throws FormatError when they do not fit together. */
+export function assembleNote(parts: NoteParts): Note {
+  const { root, pageOrder, objectsByPage, virtualPages, documentRecord, files, markers } = parts;
   resolveOverflow(objectsByPage);
   // Voice recordings belong to the notebook, not a page: their list is filed under its ID.
   const notebookObjects = objectsByPage.get(root) ?? [];
@@ -901,9 +953,6 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
     throw new FormatError(`objects reference pages missing from the page list`);
   }
 
-  const virtualPages = readVirtualPages(files);
-  const documentSettingsBytes = files.get(`virtual/doc/pb/${root}`);
-  const documentRecord = documentSettingsBytes ? parseMessage(documentSettingsBytes) : null;
   const documentSettings = documentRecord
     ? (jsonField<{ colorTheme?: number }>(documentRecord, 9) ?? {})
     : {};
@@ -912,7 +961,7 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
     : undefined;
   if (layoutVersion !== undefined) markers.record('documentLayout', layoutVersion);
   const pages = pageOrder.map((pageId, index): Page => {
-    const geometry = pageGeometry(pageId, canvas.pageInfoMap, virtualPages, documentSettings);
+    const geometry = pageGeometry(pageId, parts.pageInfoMap, virtualPages, documentSettings);
     const templateBytes = files.get(`template/json/${pageId}.template_json`);
     const template = templateBytes?.length ? readJson<Template>(templateBytes) : null;
     if (template?.version !== undefined) markers.record('template', template.version);
@@ -928,10 +977,10 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
     };
   });
   return {
-    uuid: requireField(textField(info, 1), 'note uuid'),
-    title: textField(info, 6) ?? 'Untitled',
-    createdMs: intField(info, 2) ?? 0,
-    modifiedMs: intField(info, 3) ?? 0,
+    uuid: parts.uuid,
+    title: parts.title,
+    createdMs: parts.createdMs,
+    modifiedMs: parts.modifiedMs,
     pages,
     notebookObjects,
     files,
