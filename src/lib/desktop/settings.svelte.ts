@@ -1,9 +1,9 @@
 /**
- * The desktop app's settings as the page shows them: the sync folder, the save folder and the
+ * The desktop app's settings as the page shows them: the sync, save and export folders and the
  * recent shelf. The main process keeps them; every change goes through it and comes back here.
  */
 import { studio } from '../studio.svelte';
-import { desktop, type AppSettings } from './api';
+import { desktop, type AppSettings, type ChoosableFolder } from './api';
 
 /** Electron prefixes errors from the main process; the message after it is what matters. */
 export function mainProcessMessage(error: unknown): string {
@@ -17,12 +17,12 @@ class Settings {
     await this.run(() => desktop().settings());
   }
 
-  chooseSaveFolder(): Promise<void> {
-    return this.run(() => desktop().chooseSaveFolder());
+  chooseFolder(folder: ChoosableFolder): Promise<void> {
+    return this.run(() => desktop().chooseFolder(folder));
   }
 
-  resetSaveFolder(): Promise<void> {
-    return this.run(() => desktop().resetSaveFolder());
+  resetFolder(folder: ChoosableFolder): Promise<void> {
+    return this.run(() => desktop().resetFolder(folder));
   }
 
   setRemembersRecent(remembers: boolean): Promise<void> {

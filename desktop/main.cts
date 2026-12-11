@@ -11,7 +11,12 @@ import { createReadStream, type FSWatcher } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
-import type { AppSettings, SaveKind, SyncLibraryListing } from '../src/lib/desktop/types';
+import type {
+  AppSettings,
+  ChoosableFolder,
+  SaveKind,
+  SyncLibraryListing,
+} from '../src/lib/desktop/types';
 import { backupRecords, newestBackups } from './backups.cjs';
 import { appendJournal, readJournal, saveNoteCopy } from './journal.cjs';
 import { APP_NAME, APP_SLUG } from './brand.cjs';
@@ -31,7 +36,13 @@ import {
   userFonts,
   writeWhole,
 } from './library.cjs';
-import { appSettings, readStoredSettings, updateStoredSettings } from './settings.cjs';
+import {
+  appSettings,
+  FOLDER_SETTINGS,
+  isChoosableFolder,
+  readStoredSettings,
+  updateStoredSettings,
+} from './settings.cjs';
 import {
   findDocumentFolder,
   listNotebooks,
@@ -262,20 +273,33 @@ async function saveFolder(): Promise<string> {
   return (await currentSettings()).saveFolder;
 }
 
+const FOLDER_DIALOG_TITLES: Record<ChoosableFolder, string> = {
+  save: `Choose where ${APP_NAME} saves your edits`,
+  export: 'Choose where exports and PDFs go',
+};
+
+function requireChoosableFolder(folder: unknown): ChoosableFolder {
+  if (isChoosableFolder(folder)) return folder;
+  throw new Error(`not a folder of these settings: ${String(folder)}`);
+}
+
 function handleSettings(window: BrowserWindow): void {
   ipcMain.handle('settings:get', () => currentSettings());
-  ipcMain.handle('settings:chooseSaveFolder', async () => {
+  ipcMain.handle('settings:chooseFolder', async (_event, folder: unknown) => {
+    const kind = requireChoosableFolder(folder);
+    const settings = await currentSettings();
     const result = await dialog.showOpenDialog(window, {
-      title: `Choose where ${APP_NAME} saves your edits`,
-      defaultPath: await saveFolder(),
+      title: FOLDER_DIALOG_TITLES[kind],
+      defaultPath: kind === 'save' ? settings.saveFolder : settings.exportFolder,
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || !result.filePaths[0]) return null;
-    await updateStoredSettings({ saveFolder: result.filePaths[0] });
+    await updateStoredSettings({ [FOLDER_SETTINGS[kind]]: result.filePaths[0] });
     return currentSettings();
   });
-  ipcMain.handle('settings:resetSaveFolder', async () => {
-    await updateStoredSettings({ saveFolder: undefined });
+  ipcMain.handle('settings:resetFolder', async (_event, folder: unknown) => {
+    const kind = requireChoosableFolder(folder);
+    await updateStoredSettings({ [FOLDER_SETTINGS[kind]]: undefined });
     return currentSettings();
   });
   ipcMain.handle('settings:setRemembersRecent', async (_event, remembers: boolean) => {
@@ -285,7 +309,12 @@ function handleSettings(window: BrowserWindow): void {
   });
   ipcMain.handle('settings:showFolder', async (_event, path: string) => {
     const settings = await currentSettings();
-    const known = [settings.saveFolder, settings.starNoteFolder, settings.syncFolder];
+    const known = [
+      settings.saveFolder,
+      settings.exportFolder,
+      settings.starNoteFolder,
+      settings.syncFolder,
+    ];
     if (!known.includes(path)) throw new Error(`not a folder of these settings: ${path}`);
     await mkdir(path, { recursive: true });
     const problem = await shell.openPath(path);
@@ -352,6 +381,7 @@ function handleArchive(window: BrowserWindow): void {
     if (!archive.source) throw new Error('Choose the StarNote folder first.');
     const result = await dialog.showOpenDialog(window, {
       title: 'Choose where the PDFs go',
+      defaultPath: (await currentSettings()).exportFolder,
       properties: ['openDirectory', 'createDirectory'],
     });
     if (result.canceled || !result.filePaths[0]) return null;
@@ -390,7 +420,7 @@ function handleFiles(window: BrowserWindow): void {
     'files:saveAs',
     async (_event, suggestedName: string, kind: SaveKind, bytes: Uint8Array) => {
       const result = await dialog.showSaveDialog(window, {
-        defaultPath: join(app.getPath('documents'), suggestedName),
+        defaultPath: join((await currentSettings()).exportFolder, suggestedName),
         filters: [{ name: kind.description, extensions: [kind.extension] }],
       });
       if (result.canceled || !result.filePath) return null;

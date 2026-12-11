@@ -52,6 +52,9 @@ export interface SyncFolderChange {
   paths: string[];
 }
 
+/** A folder chosen in the settings; the StarNote folder follows from the sync folder instead. */
+export type ChoosableFolder = 'save' | 'export';
+
 export interface AppSettings {
   /** The folder chosen as the StarNote sync folder, or null. */
   syncFolder: string | null;
@@ -63,6 +66,9 @@ export interface AppSettings {
   isSaveFolderDefault: boolean;
   /** Whether `saveFolder` is inside the StarNote folder, which a Drive sync tool keeps up to date. */
   isSaveFolderInsideStarNote: boolean;
+  /** Where exports and PDFs are offered to go first: the chosen folder, or Documents. */
+  exportFolder: string;
+  isExportFolderDefault: boolean;
   /** Whether notebooks opened are listed on the start page. */
   remembersRecent: boolean;
 }
@@ -126,9 +132,10 @@ export interface ArchiveTarget {
 
 export interface DesktopApi {
   settings(): Promise<AppSettings>;
-  /** Ask for the save folder; null when the dialog was cancelled. */
-  chooseSaveFolder(): Promise<AppSettings | null>;
-  resetSaveFolder(): Promise<AppSettings>;
+  /** Ask for one of the folders; null when the dialog was cancelled. */
+  chooseFolder(folder: ChoosableFolder): Promise<AppSettings | null>;
+  /** Go back to the folder's default. */
+  resetFolder(folder: ChoosableFolder): Promise<AppSettings>;
   setRemembersRecent(remembers: boolean): Promise<AppSettings>;
   /** Show a folder in the system's file manager. */
   showFolder(path: string): Promise<void>;

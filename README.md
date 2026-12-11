@@ -79,9 +79,10 @@ Nothing leaves your computer: no uploads, analytics, remote fonts, or network re
 blocks them). SN Studio stores:
 
 - **Settings** (theme, layout, pens, colours, presets, print options) in the window's
-  `localStorage`, and the sync and save folders in `settings.json` in its user data folder.
+  `localStorage`, and the sync, save and export folders in `settings.json` in its user data
+  folder.
 - **The recent shelf, its covers, and fonts** you add in the user data folder. Turning off
-  **Remember notebooks opened here** in Settings forgets the shelf.
+  **List notebooks opened here on the start page** in Settings forgets the shelf.
 - **Your edits** in the save folder (see above).
 
 ## What it does

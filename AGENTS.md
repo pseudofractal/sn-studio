@@ -90,14 +90,16 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   replay are in `src/lib/journalEntries.ts`);
   `src/lib/userFonts.svelte.ts` — user-supplied `.ttf`/`.otf` fonts kept by the desktop app;
   `src/lib/saveFile.ts` — the save dialog; `src/lib/layout.ts` — panel widths;
+  `src/lib/appearance.svelte.ts` — the dark, light or system theme;
   `src/lib/pageRange.ts` — page range text; `src/lib/storageMigration.ts` — copies settings
   saved under the old name (Inkstar).
 - `src/components/` — Svelte 5 components (runes). `SidePanel.svelte` holds the sections
   (`ColourPanel`, `WritePanel`, `ExportPanel` and others); `Logo` draws the header mark in
   Mocha or Latte (kept in sync with `public/icon.svg`, which stays Mocha for the browser icon);
   `PenSample` draws a pen's sample stroke; `EditsStatus` (journal state and "Save .note copy") is
-  shared by the Write and Export sections; `SettingsDialog` holds the sync folder, save folder and
-  recent shelf settings; `Welcome` is the start page with the recent and synced notebooks. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
+  shared by the Write and Export sections; `SettingsDialog` holds `SettingsFolders` (sync, StarNote, save and
+  export folders, each a `FolderSetting`) and `SettingsPreferences` (theme, finger writing, recent
+  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page with the recent and synced notebooks. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
   the `menu()` attachment), `ContextMenu.svelte` (mounted once in `App.svelte`, which also has the
   general menu), and `pageActions.svelte.ts` for actions several menus share.
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape

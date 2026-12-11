@@ -4,8 +4,8 @@ import type { DesktopApi, LocalFile, SyncFolderChange } from '../src/lib/desktop
 
 const api: DesktopApi = {
   settings: () => ipcRenderer.invoke('settings:get'),
-  chooseSaveFolder: () => ipcRenderer.invoke('settings:chooseSaveFolder'),
-  resetSaveFolder: () => ipcRenderer.invoke('settings:resetSaveFolder'),
+  chooseFolder: (folder) => ipcRenderer.invoke('settings:chooseFolder', folder),
+  resetFolder: (folder) => ipcRenderer.invoke('settings:resetFolder', folder),
   setRemembersRecent: (remembers) => ipcRenderer.invoke('settings:setRemembersRecent', remembers),
   showFolder: (path) => ipcRenderer.invoke('settings:showFolder', path),
 

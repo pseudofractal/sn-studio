@@ -4,7 +4,7 @@
 import { app } from 'electron';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AppSettings } from '../src/lib/desktop/types';
+import type { AppSettings, ChoosableFolder } from '../src/lib/desktop/types';
 import { APP_NAME } from './brand.cjs';
 import { writeWhole } from './library.cjs';
 import { isInside } from './paths.cjs';
@@ -16,7 +16,18 @@ export const SAVE_FOLDER_NAME = APP_NAME;
 export interface StoredSettings {
   syncFolder?: string;
   saveFolder?: string;
+  exportFolder?: string;
   remembersRecent?: boolean;
+}
+
+/** The stored setting holding each folder the user can choose. */
+export const FOLDER_SETTINGS = {
+  save: 'saveFolder',
+  export: 'exportFolder',
+} as const satisfies Record<ChoosableFolder, keyof StoredSettings>;
+
+export function isChoosableFolder(value: unknown): value is ChoosableFolder {
+  return typeof value === 'string' && Object.hasOwn(FOLDER_SETTINGS, value);
 }
 
 const settingsPath = () => join(app.getPath('userData'), SETTINGS_FILE);
@@ -46,7 +57,7 @@ export function updateStoredSettings(changes: StoredSettings): Promise<StoredSet
   return update;
 }
 
-/** The settings as the page sees them, with the default save folder filled in. */
+/** The settings as the page sees them, with the default folders filled in. */
 export function appSettings(stored: StoredSettings, starNoteFolder: string | null): AppSettings {
   const defaultSaveFolder = join(starNoteFolder ?? app.getPath('documents'), SAVE_FOLDER_NAME);
   const saveFolder = stored.saveFolder ?? defaultSaveFolder;
@@ -56,6 +67,8 @@ export function appSettings(stored: StoredSettings, starNoteFolder: string | nul
     saveFolder,
     isSaveFolderInsideStarNote: starNoteFolder !== null && isInside(saveFolder, starNoteFolder),
     isSaveFolderDefault: stored.saveFolder === undefined,
+    exportFolder: stored.exportFolder ?? app.getPath('documents'),
+    isExportFolderDefault: stored.exportFolder === undefined,
     remembersRecent: stored.remembersRecent ?? true,
   };
 }

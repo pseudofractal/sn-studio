@@ -13,11 +13,12 @@
     Undo2,
   } from '@lucide/svelte';
   import { studio, type Workspace } from './lib/studio.svelte';
+  import { appearance } from './lib/appearance.svelte';
   import { desktop } from './lib/desktop/api';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
   import { userFonts } from './lib/userFonts.svelte';
-  import { APP_NAME, APP_SLUG } from './lib/brand';
+  import { APP_NAME } from './lib/brand';
   import PageList from './components/PageList.svelte';
   import PageView from './components/PageView.svelte';
   import SidePanel from './components/SidePanel.svelte';
@@ -36,14 +37,11 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ArchiveDialog from './components/ArchiveDialog.svelte';
 
-  type Theme = 'mocha' | 'latte';
-  const THEME_STORAGE_KEY = `${APP_SLUG}.theme`;
   const WORKSPACES: { id: Workspace; label: string }[] = [
     { id: 'edit', label: 'Edit' },
     { id: 'print', label: 'Print' },
   ];
 
-  let theme = $state<Theme>('mocha');
   let dragging = $state(false);
   let isSettingsOpen = $state(false);
   let isArchiveOpen = $state(false);
@@ -53,17 +51,10 @@
     void userFonts.load();
     desktop().onBeforeClose(() => journal.flush());
     desktop().onOpenRequest((files) => void notebooks.openRequested(files));
-    try {
-      const stored = localStorage.getItem(THEME_STORAGE_KEY);
-      if (stored === 'mocha' || stored === 'latte') theme = stored;
-      else theme = matchMedia('(prefers-color-scheme: light)').matches ? 'latte' : 'mocha';
-    } catch {
-      theme = 'mocha';
-    }
   });
 
   $effect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = appearance.theme;
   });
 
   // Every edit is kept in the notebook's journal a moment after it is made.
@@ -76,15 +67,6 @@
   $effect(() => {
     if (studio.tool === 'pen') untrack(() => (studio.sidePanelSection = 'write'));
   });
-
-  function toggleTheme() {
-    theme = theme === 'mocha' ? 'latte' : 'mocha';
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Only the remembered choice is lost.
-    }
-  }
 
   async function openFiles(files: FileList | null | undefined) {
     if (!files?.length) return;
@@ -172,7 +154,7 @@
 
   /** The menu everywhere without a menu of its own. */
   function appMenu(): MenuEntry[] {
-    const themeName = theme === 'mocha' ? 'light' : 'dark';
+    const themeName = appearance.theme === 'mocha' ? 'light' : 'dark';
     return [
       { label: 'Open notes…', icon: FileUp, action: () => void notebooks.choose() },
       'separator',
@@ -202,8 +184,8 @@
       'separator',
       {
         label: `Switch to the ${themeName} theme`,
-        icon: theme === 'mocha' ? Sun : Moon,
-        action: toggleTheme,
+        icon: appearance.theme === 'mocha' ? Sun : Moon,
+        action: () => appearance.toggle(),
       },
     ];
   }
@@ -235,7 +217,7 @@
 
 <div class="flex h-full flex-col">
   <header class="flex items-center gap-2 border-b border-[var(--line)] bg-base-200 px-3 py-2">
-    <Logo {theme} class="h-7 w-7 shrink-0" />
+    <Logo theme={appearance.theme} class="h-7 w-7 shrink-0" />
     <h1 class="mr-2 text-base font-semibold">{APP_NAME}</h1>
     {#if hasNotes}
       <!-- Before anything is open, the welcome page has its own button. -->
@@ -292,11 +274,11 @@
     </button>
     <button
       class="btn btn-sm btn-ghost btn-square"
-      onclick={toggleTheme}
-      aria-label={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
-      title={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
+      onclick={() => appearance.toggle()}
+      aria-label={appearance.theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
+      title={appearance.theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
     >
-      {#if theme === 'mocha'}<Sun size={18} />{:else}<Moon size={18} />{/if}
+      {#if appearance.theme === 'mocha'}<Sun size={18} />{:else}<Moon size={18} />{/if}
     </button>
   </header>
 
