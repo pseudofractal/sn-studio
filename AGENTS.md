@@ -59,7 +59,8 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   `tsc -p desktop` builds them into `dist-desktop/`. `src/lib/desktop/` is the page's side: the
   shared types, `desktop()`, settings state, and `syncLibrary.svelte.ts`, which opens synced
   notebooks and applies new change sets as they arrive.
-- `src/lib/geometry/` — pen engines, stroke outlines, tape outlines (`tapes.ts`), polygon union,
+- `src/lib/geometry/` — pen engines, stroke outlines, tape outlines (`tapes.ts`), every shape
+  geometry the app stores (`shapes.ts`, with the measured arrowhead and bracket sizes), polygon union,
   the worker pool and cache. The engines and path smoothing are streams (`push`, `finish`,
   `clone`); `liveOutline` in `pens.ts` builds a stroke being written piece by piece, and
   `tests/liveOutline.test.ts` checks the pieces make the finished outline.
@@ -106,7 +107,7 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   export (`pdfImport.test.ts`), settings migration, sync folder replay and its `.note` writer
   (`syncFolder.test.ts`; `syncParity.test.ts` checks both against real backups), and
   parity with the Python reference. `noteFixture.ts` builds
-  small synthetic notes. `desktop.test.ts` covers the main process (path guards, the journal,
+  small synthetic notes. `shapes.test.ts` covers every shape geometry. `desktop.test.ts` covers the main process (path guards, the journal,
   reading plain, wrapped, library and zip64 backups) through the compiled modules:
   `buildDesktop.ts` runs `tsc -p desktop` before the tests and `desktopModules.ts` loads
   `dist-desktop/`, because Vite cannot load `.cts` files.

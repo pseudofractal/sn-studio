@@ -105,9 +105,18 @@ export interface Brush {
   [key: string]: unknown;
 }
 
+/** A feature's dash pattern, in local units. Type 0 is solid, 1 dashed and 2 dotted. */
+export interface ShapeLineStyle {
+  type: number;
+  dashLineIntervals?: number[];
+  phase?: number;
+}
+
 export interface ShapeFeature {
   /** Format marker; see `formatVersion.ts`. */
   version?: number;
+  /** A feature kept for the shape's frame but not drawn. */
+  isHidden?: boolean;
   geometry: {
     type: string;
     coordinates: unknown;
@@ -118,6 +127,9 @@ export interface ShapeFeature {
     subType?: string;
     fillAttr?: { color: number; enableColor?: boolean };
     strokeAttr?: { color: number };
+    lineStyle?: ShapeLineStyle;
+    /** Wave lines: wavelength and amplitude in local units, and the phase along the line. */
+    waveAttr?: { wavyLength: number; wavyPeak: number; wavyOffset?: number };
   };
 }
 

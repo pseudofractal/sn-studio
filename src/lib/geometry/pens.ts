@@ -25,7 +25,7 @@ import {
   vectorPenOutline,
   VectorPenStroke,
 } from './neopen';
-import { shapePageOutline } from './shapes';
+import { shapePageOutline, type ShapeDash } from './shapes';
 import {
   emptyOutline,
   extendOutline,
@@ -42,6 +42,8 @@ export const MIN_STROKE_WIDTH = 0.3; // page units
 /** Pressure pens draw this much thinner than their nominal width at full pressure. */
 const PEN_WIDTH_REDUCTION = 0.2; // page units
 const PENCIL_WIDTH_FACTOR = 0.8;
+/** A dash too short for its own round caps is drawn as a dot this long (page units). */
+const DOT_LENGTH = 1e-3;
 /** Pens drawn along the smoothed path with a width set by pressure. */
 const PRESSURE_PENS = new Set<number>([
   ObjectKind.Fountain,
@@ -267,15 +269,52 @@ export function liveOutline(object: PageObject, widthScale = 1): LiveOutline {
 export interface ShapeGeometry {
   /** Filled interiors, each with the fill colour the feature was created with. */
   fills: { outline: Outline; argb: number }[];
-  /** The line work: round-joined edges plus arrowheads, drawn in the object's colour. */
+  /** The line work: round-capped, round-joined paths and arrowheads, in the object's colour. */
   stroke: Outline;
+}
+
+/** `points` with `amount` of arc length removed from each end; a dot at the middle when shorter. */
+function trimEnds(points: Point[], amount: number): Point[] {
+  const lengths = [0];
+  for (let index = 1; index < points.length; index++) {
+    const [x0, y0] = points[index - 1];
+    const [x1, y1] = points[index];
+    lengths.push(lengths[index - 1] + Math.hypot(x1 - x0, y1 - y0));
+  }
+  const total = lengths[lengths.length - 1];
+  const pointAt = (target: number): Point => {
+    let index = 1;
+    while (index < points.length - 1 && lengths[index] < target) index++;
+    const span = lengths[index] - lengths[index - 1];
+    const t = span > 0 ? (target - lengths[index - 1]) / span : 0;
+    const [x0, y0] = points[index - 1];
+    const [x1, y1] = points[index];
+    return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+  };
+  if (total <= 2 * amount) {
+    const middle = pointAt(total / 2);
+    return [middle, [middle[0] + DOT_LENGTH, middle[1]]];
+  }
+  const start = amount;
+  const end = total - amount;
+  const inside = points.filter((_, index) => lengths[index] > start && lengths[index] < end);
+  return [pointAt(start), ...inside, pointAt(end)];
+}
+
+/**
+ * Round-capped dashes of a shape's line. The app's PDF export draws a dotted line of stored
+ * pattern [on, off] at width w as dashes on + w long (the round caps included) with gaps off long,
+ * starting at the line's start, so each dash's centreline is `on` long.
+ */
+function dashedPieces(points: Point[], dash: ShapeDash, width: number): Point[][] {
+  return splitDashes(points, dash.on + width, dash.off).map((piece) => trimEnds(piece, width / 2));
 }
 
 /** Fills first, then the outline: stroke width x the transform's stroke scale, round joins. */
 export function shapeGeometry(object: PageObject, widthScale = 1): ShapeGeometry {
   const outline = shapePageOutline(object);
   const width = Math.max(pageWidth(object) * widthScale, MIN_STROKE_WIDTH);
-  const stroke: Outline = { chains: [], polygons: [...outline.arrowheads], hulls: [] };
+  const stroke = emptyOutline();
   const fills: ShapeGeometry['fills'] = [];
   for (const path of outline.paths) {
     if (path.fillArgb !== null) {
@@ -284,14 +323,17 @@ export function shapeGeometry(object: PageObject, widthScale = 1): ShapeGeometry
         argb: path.fillArgb,
       });
     }
-    const ring = path.closed ? [...path.points, path.points[0]] : path.points;
-    extendOutline(
-      stroke,
-      roundStroke(
-        ring,
-        ring.map(() => width),
-      ),
-    );
+    const line = path.closed ? [...path.points, path.points[0]] : path.points;
+    const pieces = path.dash ? dashedPieces(line, path.dash, width) : [line];
+    for (const piece of pieces) {
+      extendOutline(
+        stroke,
+        roundStroke(
+          piece,
+          piece.map(() => width),
+        ),
+      );
+    }
   }
   return { fills, stroke };
 }

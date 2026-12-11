@@ -9,8 +9,6 @@
  * Entries are keyed by the notebook's UUID, which a `.note` file and the sync folder share, so
  * edits made to a notebook from either show up in the other.
  */
-/* eslint-disable svelte/prefer-svelte-reactivity --
-   the sets and maps here are bookkeeping for writing entries; no view reads them. */
 import { desktop } from './desktop/api';
 import {
   JOURNAL_VERSION,
