@@ -1,7 +1,7 @@
 <script lang="ts">
   import { FileDown, FileUp, Trash2, X } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
-  import { download, safeFileName } from '../lib/export';
+  import { safeFileName, saveToDisk } from '../lib/export';
   import { BUILT_IN_THEMES, parseTheme, ThemeError, type Theme } from '../lib/edit/themes';
 
   const {
@@ -62,7 +62,10 @@
 
   function exportTheme() {
     const name = 'theme' in parsed ? parsed.theme.name : 'theme';
-    download(new Blob([text], { type: 'application/toml' }), `${safeFileName(name)}.toml`);
+    void saveToDisk(new Blob([text]), `${safeFileName(name)}.toml`, {
+      extension: 'toml',
+      description: 'Colour theme',
+    });
   }
 
   async function importFile(file: File | undefined) {

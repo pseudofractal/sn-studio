@@ -1,7 +1,9 @@
 # AGENTS.md
 
-SN Studio (see `src/lib/brand.ts`) is an unofficial, static, browser-only web app that recolours,
-filters, prints and exports StarNote `.note` notebooks. Read `README.md` before changing code.
+SN Studio (see `src/lib/brand.ts`) is an unofficial desktop app (Electron) that recolours,
+filters, prints and exports StarNote `.note` notebooks and follows StarNote's Drive sync folder.
+There is no browser build: the page always runs inside the desktop shell, so code calls
+`desktop()` directly and never branches on where it runs. Read `README.md` before changing code.
 
 ## Working rules
 
@@ -11,6 +13,9 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
 - Never commit `.note` files, reference dumps or exports: they contain private writing.
 - The app must not send note content anywhere. Do not add network requests, analytics or remote
   fonts.
+- Launch a packaged build with a scratch `--user-data-dir` after changing the main process, and
+  check that nothing was downloaded into it (for example `Dictionaries/`): requests from
+  Electron's browser process skip the `webRequest` block.
 - Pictures embedded in notes are never recoloured; every other colour goes through
   `resolveColor` with its role.
 - Update `package-lock.json` through npm, never by hand.
@@ -37,6 +42,23 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
   (`richText.ts`), the file format markers and the versions known to work (`formatVersion.ts`),
   and writing edits back (`noteWriter.ts`, with in-place protobuf, JSON and zip
   edits; `strokeWriter.ts` encodes strokes written here).
+- `src/lib/format/syncFolder.ts` — replays a notebook's change sets from StarNote's Drive sync
+  folder into a `Note` (see `assembleNote` in `note.ts`); `SyncChange.objects` lists what each
+  change set touched, so the page view redraws only that. `syncNoteWriter.ts` writes the replay
+  as a `.note` laid out like a backup, with the library record of the newest backup, so edits
+  are saved into it by `noteWriter.ts` like any other note.
+- `desktop/` — the Electron main process (`main.cts`: `app://` scheme that streams files, network
+  block, IPC, flushing edits before the window closes), its preload (`preload.cts`), the sync
+  folder's listing, reading and watching (`syncFolder.cts`), backups found by reading only zip
+  directories (`backups.cts`; a library backup counts as a backup of every notebook in it),
+  exporting a StarNote folder's backups as PDFs (`pdfArchive.cts`, with `src/lib/pdfArchive.svelte.ts`,
+  `archivePaths.ts` and `ArchiveDialog.svelte` on the page's side), settings (`settings.cts`), the recent shelf, local files and user
+  fonts (`library.cts`), the edit journal and dated copies on disk (`journal.cts`), and shared
+  helpers: path guards (`paths.cts`), version-7 UUIDs (`uuid7.cts`) and the app's name
+  (`brand.cts`, which repeats `src/lib/brand.ts` because the main process cannot import `src/`);
+  `tsc -p desktop` builds them into `dist-desktop/`. `src/lib/desktop/` is the page's side: the
+  shared types, `desktop()`, settings state, and `syncLibrary.svelte.ts`, which opens synced
+  notebooks and applies new change sets as they arrive.
 - `src/lib/geometry/` — pen engines, stroke outlines, tape outlines (`tapes.ts`), polygon union,
   the worker pool and cache. The engines and path smoothing are streams (`push`, `finish`,
   `clone`); `liveOutline` in `pens.ts` builds a stroke being written piece by piece, and
@@ -61,37 +83,51 @@ filters, prints and exports StarNote `.note` notebooks. Read `README.md` before 
   PNG images. `vite.config.ts` serves pdf.js's helper files at `pdfjs/` and copies them into the
   build, so no file comes from another site.
 - `src/lib/studio.svelte.ts` — application state, with undo and redo and per-note edit
-  revisions; `src/lib/autosave.svelte.ts` — per-notebook autosave, to a file or into the
-  browser; `src/lib/recent.svelte.ts` — recent notebooks, covers and autosave's kept copies in
-  IndexedDB; `src/lib/userFonts.svelte.ts` — user-supplied `.ttf`/`.otf` fonts in IndexedDB;
-  `src/lib/saveFile.ts` — downloads and the save dialog; `src/lib/layout.ts` — panel widths;
+  revisions; `src/lib/notebooks.svelte.ts` — opening, the recent shelf, saving dated `.note`
+  copies and closing; `src/lib/journal.svelte.ts` — the edit journal: small dated gzip entries
+  per notebook in the save folder, replayed when the notebook opens again (the entry format and
+  replay are in `src/lib/journalEntries.ts`);
+  `src/lib/userFonts.svelte.ts` — user-supplied `.ttf`/`.otf` fonts kept by the desktop app;
+  `src/lib/saveFile.ts` — the save dialog; `src/lib/layout.ts` — panel widths;
   `src/lib/pageRange.ts` — page range text; `src/lib/storageMigration.ts` — copies settings
   saved under the old name (Inkstar).
 - `src/components/` — Svelte 5 components (runes). `SidePanel.svelte` holds the sections
   (`ColourPanel`, `WritePanel`, `ExportPanel` and others); `Logo` draws the header mark in
   Mocha or Latte (kept in sync with `public/icon.svg`, which stays Mocha for the browser icon);
-  `PenSample` draws a pen's sample stroke; `AutosaveControls` is shared by the Write and Export
-  sections; `Welcome` is the start page with the recent notebooks. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
+  `PenSample` draws a pen's sample stroke; `EditsStatus` (journal state and "Save .note copy") is
+  shared by the Write and Export sections; `SettingsDialog` holds the sync folder, save folder and
+  recent shelf settings; `Welcome` is the start page with the recent and synced notebooks. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
   the `menu()` attachment), `ContextMenu.svelte` (mounted once in `App.svelte`, which also has the
   general menu), and `pageActions.svelte.ts` for actions several menus share.
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape
   (`items.test.ts`), themes, print layout, panel layout and page ranges, `.note`
   writing, writing strokes (`drawing.test.ts`), what the page view redraws
   (`sceneChange.test.ts`), the continuous page column (`pageLayout.test.ts`), format markers (`formatVersion.test.ts`), PDF import and its vector
-  export (`pdfImport.test.ts`), settings migration, and
+  export (`pdfImport.test.ts`), settings migration, sync folder replay and its `.note` writer
+  (`syncFolder.test.ts`; `syncParity.test.ts` checks both against real backups), and
   parity with the Python reference. `noteFixture.ts` builds
-  small synthetic notes.
+  small synthetic notes. `desktop.test.ts` covers the main process (path guards, the journal,
+  reading plain, wrapped, library and zip64 backups) through the compiled modules:
+  `buildDesktop.ts` runs `tsc -p desktop` before the tests and `desktopModules.ts` loads
+  `dist-desktop/`, because Vite cannot load `.cts` files.
 - `scripts/parity/` — dumps reference outlines for the parity test.
+- `build/` — packaging resources: the icons (`npm run icons` redraws them from `public/icon.svg`
+  and `build/icon-mac.svg`) and `linux/install-desktop-entry.sh`, which adds the menu entry and
+  the `.note` file type for the AppImage and `.tar.gz` builds. The electron-builder settings are
+  under `build` in `package.json`; `.github/workflows/release.yml` builds every platform from a
+  `v<version>` tag and drafts a release.
 
 ## Commands
 
 ```sh
 npm ci
-npm run dev
+npm run desktop:dev  # with `npm run dev` running: the window loads the dev server
 npm run check
 npm run lint     # ESLint and Prettier; run `npx prettier --write <files>` on changed files
 npm test         # set NOTE_PARITY_DIR to include the parity test
 npm run build
+npm run desktop  # the Electron window; set SYNC_PARITY_DIR for the sync parity test
+npm run package  # installers in release/: only dist/ and dist-desktop/ in an asar, en-US locale
 ```
 
 ## Commits

@@ -123,6 +123,18 @@ export class GeometryService {
     this.cache.set(this.key(noteKey, geometry.uuid, widthScale, quality), geometry);
   }
 
+  /** Forget what was computed for these objects of a note, because they changed. */
+  forgetObjects(noteKey: string, uuids: ReadonlySet<string>): void {
+    if (!uuids.size) return;
+    const prefix = `${noteKey}/`;
+    for (const map of [this.cache, this.failures] as Map<string, unknown>[]) {
+      for (const key of [...map.keys()]) {
+        if (!key.startsWith(prefix)) continue;
+        if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) map.delete(key);
+      }
+    }
+  }
+
   /** Forget everything computed for a note (when it is closed). */
   forget(noteKey: string): void {
     for (const map of [this.cache, this.failures] as Map<string, unknown>[]) {

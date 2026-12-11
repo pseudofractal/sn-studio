@@ -111,7 +111,7 @@ function writeId(view: DataView, at: number, id: string): void {
 export function encodePointsFile(
   pageId: string,
   pointsFileId: string,
-  strokes: readonly PageObject[],
+  strokes: readonly Pick<PageObject, 'uuid' | 'points'>[],
 ): Uint8Array {
   const segmentLengths = strokes.map(
     (stroke) => SEGMENT_PREFIX_BYTES + (stroke.points?.length ?? 0) * POINT_RECORD_BYTES,

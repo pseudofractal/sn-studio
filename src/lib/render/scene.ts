@@ -3,6 +3,7 @@
  * template choice and cropping have been applied. The canvas, PDF and SVG back ends all draw
  * from this list, so every output shows the same thing.
  */
+import type { NotebookOrigin } from '../desktop/types';
 import {
   ObjectKind,
   paintOrder,
@@ -92,8 +93,18 @@ export interface OpenNote {
   key: string;
   fileName: string;
   note: Note;
-  /** The file as opened, kept so edits can be written back into it. */
-  source: Uint8Array;
+  /**
+   * The notebook as a `.note` file, for writing edits into: the file as opened, or one written
+   * from the sync folder as it is now.
+   */
+  noteFile: () => Promise<Uint8Array>;
+  /** Where the notebook came from: a `.note` file, or the StarNote sync folder. */
+  origin: NotebookOrigin;
+}
+
+/** Whether edits can be saved back into a `.note` file. */
+export function savesAsNote(open: OpenNote): boolean {
+  return open.note.format.canSave;
 }
 
 export const KIND_NAMES: Record<number, string> = {

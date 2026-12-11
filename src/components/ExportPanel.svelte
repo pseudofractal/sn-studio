@@ -26,7 +26,7 @@
 </script>
 
 <script lang="ts">
-  import { Download, FolderDown, TriangleAlert } from '@lucide/svelte';
+  import { FolderDown, TriangleAlert } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import {
     exportFileKind,
@@ -35,18 +35,12 @@
     type ExportPage,
     type ExportResult,
   } from '../lib/export';
-  import {
-    askWhereToSaveHint,
-    canChooseSaveLocation,
-    chooseSaveLocation,
-    download,
-    writeToFile,
-  } from '../lib/saveFile';
+  import { saveToDisk } from '../lib/saveFile';
   import { planNoteEdits } from '../lib/edit/noteEdits';
   import { formatPageRange, PageRangeError, parsePageRange } from '../lib/pageRange';
   import { APP_NAME, APP_SLUG } from '../lib/brand';
   import { KNOWN_APP_VERSION } from '../lib/format/formatVersion';
-  import AutosaveControls from './AutosaveControls.svelte';
+  import EditsStatus from './EditsStatus.svelte';
 
   const FORMATS: { format: PanelFormat; label: string; description: string }[] = [
     {
@@ -103,6 +97,8 @@
   const writesNotes = $derived(choices.format === 'note');
   /** Notebooks from a StarNote version whose format the writer has not been checked against. */
   const unsupportedNotes = $derived(studio.notes.filter((open) => !open.note.format.canSave));
+  /** Notebooks read from a sync folder, written as a new .note when saved. */
+  const syncedNotes = $derived(studio.notes.filter((open) => open.origin.kind === 'sync'));
 
   // What a .note export would write, previewed as the editor changes.
   const notePreview = $derived.by(() => {
@@ -223,7 +219,6 @@
     );
   }
 
-  const canSaveAs = canChooseSaveLocation();
   /** Files the export makes: pages, or whole notebooks for .note. */
   const fileCount = $derived(writesNotes ? studio.notes.length : pages.length);
   const outputKind = $derived(exportFileKind(choices.format, fileCount));
@@ -232,24 +227,10 @@
       (writesNotes ? studio.notes.length > 0 && unsupportedNotes.length === 0 : pages.length > 0),
   );
 
-  /**
-   * Export, then download the file or, with `saveAs`, write it where the save dialog said. The
-   * dialog comes first: browsers show it only straight after a click, not once the export is done.
-   * Browsers without a save dialog for pages (Firefox, Safari) download in both cases.
-   */
-  async function run(saveAs: boolean) {
+  /** Export, then ask where to save the file and write it there. */
+  async function run() {
     const format = choices.format;
     const kind = exportFileKind(format, fileCount);
-    let target: FileSystemFileHandle | null = null;
-    if (saveAs && canSaveAs) {
-      try {
-        target = await chooseSaveLocation(`${baseName}.${kind.extension}`, kind);
-      } catch (error) {
-        problems = [`Could not open the save dialog: ${(error as Error).message}`];
-        return;
-      }
-      if (!target) return;
-    }
     busy = true;
     problems = [];
     finished = '';
@@ -265,20 +246,15 @@
         format === 'note' ? await saveNotes(settings) : await exportSelectedPages(settings, format);
       problems = result.problems;
       const size = `${(result.blob.size / 1e6).toFixed(1)} MB`;
-      if (target) {
-        stage = `Saving ${target.name}`;
-        await writeToFile(target, result.blob);
-        finished = `Saved ${target.name} (${size}).`;
-      } else {
-        download(result.blob, result.fileName);
-        finished = `Downloaded ${result.fileName} (${size}).`;
-      }
+      stage = 'Choosing where to save';
+      const path = await saveToDisk(result.blob, result.fileName, kind);
+      if (!path) return;
+      finished = `Saved ${path} (${size}).`;
       if (format === 'note') {
         for (const [noteKey, revision] of savedRevisions) studio.markSaved(noteKey, revision);
       }
     } catch (error) {
-      const left = target ? ` ${target.name} may have been left empty.` : '';
-      problems = [`Export failed: ${(error as Error).message}.${left}`];
+      problems = [`Export failed: ${(error as Error).message}.`];
     } finally {
       busy = false;
     }
@@ -315,6 +291,14 @@
             {KNOWN_APP_VERSION}. Saving as .note is turned off until {APP_NAME} has been checked against
             that version; Info lists what changed. Other formats still work.
           </span>
+        </p>
+      {/if}
+      {#if syncedNotes.length}
+        <p class="muted mb-3">
+          {syncedNotes.map((open) => open.fileName).join(', ')}
+          {syncedNotes.length === 1 ? 'comes' : 'come'} from the StarNote sync folder. The saved .note
+          is written from the folder as it is now, with the title and page order of the newest backup
+          in your StarNote folder; the sync folder itself is not changed.
         </p>
       {/if}
       {#if notePreview.chosen.added + notePreview.chosen.deleted + notePreview.chosen.recoloured + notePreview.chosen.pagesRecoloured === 0}
@@ -380,8 +364,8 @@
 
   {#if writesNotes && studio.notes.length}
     <fieldset>
-      <legend class="panel-heading">Autosave</legend>
-      <AutosaveControls noteKeys={studio.notes.map((open) => open.key)} />
+      <legend class="panel-heading">Your edits</legend>
+      <EditsStatus noteKeys={studio.notes.map((open) => open.key)} />
     </fieldset>
   {/if}
 
@@ -517,35 +501,19 @@
       </details>
     {/if}
     <div class="flex gap-1.5">
-      <button class="btn btn-primary min-w-0 flex-1" onclick={() => run(false)} disabled={!canRun}>
-        <Download size={18} />
+      <button class="btn btn-primary min-w-0 flex-1" onclick={run} disabled={!canRun}>
+        <FolderDown size={18} />
         <span class="truncate">
           {#if writesNotes}
-            Download {plural(studio.notes.length, 'notebook')}
+            Save {plural(studio.notes.length, 'notebook')}…
           {:else}
-            Download {plural(pages.length, 'page')}
+            Save {plural(pages.length, 'page')}…
           {/if}
         </span>
       </button>
-      <button
-        class="btn"
-        onclick={() => run(true)}
-        disabled={!canRun}
-        title={canSaveAs
-          ? 'Choose the folder and file name'
-          : 'Download, letting the browser ask where if its settings say to'}
-      >
-        <FolderDown size={18} /> Save as…
-      </button>
     </div>
     <p class="muted">
-      Makes one {outputKind.description} (.{outputKind.extension}).
-      {#if canSaveAs}
-        Download puts it in your downloads folder; Save as asks where.
-      {:else}
-        This browser cannot open a save dialog for a page, so Save as downloads it too.
-        {askWhereToSaveHint()}
-      {/if}
+      Makes one {outputKind.description} (.{outputKind.extension}), then asks where to save it.
     </p>
   </div>
 </section>

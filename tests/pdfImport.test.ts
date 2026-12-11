@@ -159,6 +159,48 @@ describe('PDF export of imported pages', () => {
     expect(contentOf(document, pages[2])).toContain('0 7 7 0 0 0 cm');
   });
 
+  it.each([
+    ['listed in the page', false],
+    ['listed in an array the page refers to', true],
+  ])(
+    'joins a PDF page drawn by several content streams into one form (%s)',
+    async (_, isIndirect) => {
+      const source = await PDFDocument.create();
+      const page = source.addPage([300, 400]);
+      page.drawRectangle({ x: 10, y: 10, width: 50, height: 50 });
+      const second = source.context.flateStream('0 0 1 rg 100 100 20 20 re f');
+      page.node.addContentStream(source.context.register(second));
+      if (isIndirect) {
+        const contents = page.node.get(PDFName.of('Contents'));
+        page.node.set(PDFName.of('Contents'), source.context.register(contents!));
+      }
+      const note = { title: 'book', files: new Map([[PDF_PATH, await source.save()]]) } as Note;
+      const bytes = await scenesToPdf(
+        [{ scene: sceneOf(0, 2100, 2800), note, noteKey: 'n' }],
+        'test',
+      );
+      const document = await PDFDocument.load(bytes);
+      const [form] = formsOf(document.getPage(0));
+      const formStream = document.context
+        .enumerateIndirectObjects()
+        .map(([, object]) => object)
+        .find((object) => object instanceof PDFRawStream && object.dict === form) as PDFRawStream;
+      const drawn = new TextDecoder().decode(unzlibSync(formStream.contents));
+      expect(drawn).toContain(' re');
+      expect(drawn).toContain('100 100 20 20 re f');
+      // The copied streams are not also kept on their own.
+      const holdingSecond = document.context
+        .enumerateIndirectObjects()
+        .map(([, object]) => object)
+        .filter((object): object is PDFRawStream => object instanceof PDFRawStream)
+        .filter((stream) => {
+          const text = new TextDecoder('latin1').decode(unzlibSync(stream.contents));
+          return text.includes('100 100 20 20 re f');
+        });
+      expect(holdingSecond).toEqual([formStream]);
+    },
+  );
+
   it('fails when the PDF is missing from the note', async () => {
     const note = { title: 'book', files: new Map() } as unknown as Note;
     await expect(

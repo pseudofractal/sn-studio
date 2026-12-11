@@ -2,7 +2,8 @@
   import { Download, Link, Printer, RotateCcw, Unlink } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import type { PrintMode } from '../lib/edit/color';
-  import { download, exportPrintPdf, type ExportPage } from '../lib/export';
+  import { exportPrintPdf, saveToDisk, type ExportPage } from '../lib/export';
+  import { desktop } from '../lib/desktop/api';
   import type { Margins, Orientation, PaperSize, Scaling } from '../lib/print/layout';
   import { APP_SLUG } from '../lib/brand';
   import PanelExpandButton from './PanelExpandButton.svelte';
@@ -39,8 +40,6 @@
     { side: 'right', label: 'Right' },
   ];
   const MAX_MARGIN = 60;
-  /** Long enough for the PDF tab to load and stay printable. */
-  const PDF_URL_LIFETIME_MS = 10 * 60_000;
 
   const initialMargins = Object.values(studio.print.margins);
   let linkMargins = $state(initialMargins.every((margin) => margin === initialMargins[0]));
@@ -95,23 +94,22 @@
   }
 
   async function run(action: 'save' | 'open') {
-    // Opened now, while the click still counts as a user action, so pop-up blockers allow it.
-    const tab = action === 'open' ? window.open('', '_blank') : null;
     busy = true;
     problems = [];
     progress = 0;
     try {
       const result = await makePdf();
       problems = result.problems;
-      if (tab) {
-        const url = URL.createObjectURL(result.blob);
-        tab.location.href = url;
-        setTimeout(() => URL.revokeObjectURL(url), PDF_URL_LIFETIME_MS);
+      if (action === 'open') {
+        const bytes = new Uint8Array(await result.blob.arrayBuffer());
+        await desktop().openWithSystem(result.fileName, bytes);
       } else {
-        download(result.blob, result.fileName);
+        await saveToDisk(result.blob, result.fileName, {
+          extension: 'pdf',
+          description: 'PDF document',
+        });
       }
     } catch (error) {
-      tab?.close();
       problems = [`Could not make the PDF: ${(error as Error).message}`];
     } finally {
       busy = false;
@@ -323,7 +321,7 @@
       </button>
       <button
         class="btn btn-sm flex-1"
-        title="Open the PDF in a new tab to print it"
+        title="Open the PDF in your PDF viewer to print it"
         onclick={() => run('open')}
         disabled={busy || pages.length === 0}
       >

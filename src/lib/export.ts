@@ -6,13 +6,14 @@
 import { zipSync } from 'fflate';
 import type { FileKind } from './saveFile';
 import { applyAffine, pageWidth, type Note, type PageObject } from './format/note';
+import { CONTAINER_MARKERS } from './format/syncNoteWriter';
 import { argbHex } from './edit/color';
 import { PAGE_UNITS_PER_MM, type ViewSettings } from './edit/settings';
 import type { GeometryService } from './geometry/service';
 import { pdfPictureKey, sceneToPng } from './render/canvas';
 import { pdfPagePng, pdfPagesOf } from './render/pdfPages';
 import { preparePdfPages, prepareScene, picturesFor } from './render/pipeline';
-import { KIND_NAMES, type OpenNote, type PageScene } from './render/scene';
+import { KIND_NAMES, savesAsNote, type OpenNote, type PageScene } from './render/scene';
 import { APP_NAME, APP_SLUG } from './brand';
 import {
   pageLabel,
@@ -347,12 +348,12 @@ function uniqueName(name: string, taken: Set<string>): string {
  * `planNoteEdits`). Every written file is decoded again and checked before it is offered. One
  * notebook gives `<baseName>.note`; several give a zip of their own file names.
  */
-export function exportNoteFiles(
+export async function exportNoteFiles(
   notes: NoteExport[],
   settings: ViewSettings,
   options: NoteWriteOptions & { baseName: string },
   nowMs = Date.now(),
-): ExportResult & { summary: NoteEditSummary } {
+): Promise<ExportResult & { summary: NoteEditSummary }> {
   const baseName = safeFileName(options.baseName);
   const summary: NoteEditSummary = {
     added: 0,
@@ -365,7 +366,7 @@ export function exportNoteFiles(
   const problems: string[] = [];
   const files: Record<string, Uint8Array> = {};
   const taken = new Set<string>();
-  const unsupported = notes.filter(({ open }) => !open.note.format.canSave);
+  const unsupported = notes.filter(({ open }) => !savesAsNote(open));
   if (unsupported.length) {
     const details = unsupported
       .map(({ open }) => `${open.fileName} (${describeChanges(open.note.format)})`)
@@ -376,8 +377,11 @@ export function exportNoteFiles(
   }
   for (const { open, removed, drawn = NOTHING_DRAWN } of notes) {
     const planned = planNoteEdits(open.note, settings, removed, options, drawn);
-    const written = writeEditedNote(open.source, planned.plan, nowMs);
-    verifyEditedNote(asInFile(open.note, drawn), written, planned.plan);
+    const source = await open.noteFile();
+    const written = writeEditedNote(source, planned.plan, nowMs);
+    // A note written from the sync folder has container markers the replay lacks.
+    const unchecked = open.origin.kind === 'sync' ? CONTAINER_MARKERS : undefined;
+    verifyEditedNote(asInFile(open.note, drawn), written, planned.plan, unchecked);
     for (const key of Object.keys(summary) as (keyof NoteEditSummary)[]) {
       summary[key] += planned.summary[key];
     }
@@ -416,7 +420,7 @@ export function exportNoteFiles(
   };
 }
 
-export { download } from './saveFile';
+export { saveToDisk } from './saveFile';
 
 const FILE_KINDS: Record<ExportFormat | 'note' | 'zip', FileKind> = {
   pdf: { extension: 'pdf', mime: 'application/pdf', description: 'PDF document' },

@@ -1,8 +1,10 @@
 /**
- * User-supplied `.ttf`/`.otf` font files, stored in this browser's IndexedDB so notes that name
- * custom font files render in those fonts across sessions without bundling any font files.
+ * User-supplied `.ttf`/`.otf` font files, kept by the desktop app (`userData/fonts/`) so notes
+ * that name custom font files render in those fonts across sessions without bundling any fonts.
+ * A file is kept under the name it is registered as, so `<name>.ttf` loads as `name` again.
  */
-import { APP_SLUG } from './brand';
+import { APP_NAME } from './brand';
+import { desktop } from './desktop/api';
 import {
   clearUserFonts,
   fontStem,
@@ -14,9 +16,9 @@ import {
 } from './render/fonts';
 import { studio } from './studio.svelte';
 
-const DATABASE_NAME = `${APP_SLUG}-fonts`;
-const DATABASE_VERSION = 1;
-const STORE = 'fonts';
+/** Characters no common file system allows in a name, besides control characters. */
+const UNSAFE_NAME_CHARACTERS = /[<>:"/\\|?*]/g;
+const FIRST_PRINTABLE_CODE = 0x20;
 
 export interface StoredFontRecord {
   key: string;
@@ -33,44 +35,23 @@ export interface UserFontEntry {
   addedAt: number;
 }
 
-let database: Promise<IDBDatabase> | null = null;
 let faceGeneration = 0;
 
-function openDatabase(): Promise<IDBDatabase> {
-  database ??= new Promise((resolve, reject) => {
-    const opening = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
-    opening.onupgradeneeded = () => {
-      opening.result.createObjectStore(STORE, { keyPath: 'key' });
-    };
-    opening.onsuccess = () => resolve(opening.result);
-    opening.onerror = () => reject(opening.error ?? new Error('IndexedDB could not be opened'));
-  });
-  return database;
-}
-
-async function transact<T>(
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest<T> | void,
-): Promise<T | undefined> {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction([STORE], mode);
-    const request = work(transaction.objectStore(STORE));
-    transaction.oncomplete = () => resolve(request ? request.result : undefined);
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB request failed'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB request aborted'));
-  });
+/** The name a font is kept under: `<name>.<extension of the original file>`. */
+function storedFileName(name: string, originalFileName: string): string {
+  const extension = /\.otf$/i.test(originalFileName) ? 'otf' : 'ttf';
+  const printable = [...name]
+    .map((character) => (character.charCodeAt(0) < FIRST_PRINTABLE_CODE ? '_' : character))
+    .join('');
+  return `${printable.replace(UNSAFE_NAME_CHARACTERS, '_')}.${extension}`;
 }
 
 async function activateRecord(record: StoredFontRecord): Promise<void> {
   const parsed = parseFontFile(record.bytes);
-  const cssFamily = `SN Studio User ${record.key} ${++faceGeneration}`;
-  let face: FontFace | undefined;
-  if (typeof FontFace !== 'undefined' && typeof document !== 'undefined') {
-    face = new FontFace(cssFamily, record.bytes);
-    await face.load();
-    document.fonts.add(face);
-  }
+  const cssFamily = `${APP_NAME} User ${record.key} ${++faceGeneration}`;
+  const face = new FontFace(cssFamily, record.bytes);
+  await face.load();
+  document.fonts.add(face);
   const font: UserFont = {
     key: record.key,
     name: record.name,
@@ -87,37 +68,39 @@ class UserFonts {
   entries = $state.raw<UserFontEntry[]>([]);
   /** Bumped whenever stored fonts load, change or are removed, so views redraw. */
   revision = $state(0);
-  readonly isAvailable = typeof indexedDB !== 'undefined';
 
   has(key: string): boolean {
     return this.entries.some((entry) => entry.key === key);
   }
 
-  /** Load saved font files from IndexedDB; call once at start. */
+  /** Load the kept font files; call once at start. */
   async load(): Promise<void> {
-    if (!this.isAvailable) return;
+    let files;
     try {
-      const records =
-        (await transact<StoredFontRecord[]>('readonly', (store) => store.getAll())) ?? [];
-      const loaded: UserFontEntry[] = [];
-      for (const record of records) {
-        try {
-          await activateRecord(record);
-          loaded.push({
-            key: record.key,
-            name: record.name,
-            fileName: record.fileName,
-            addedAt: record.addedAt,
-          });
-        } catch (error) {
-          this.fail(`load saved font ${record.fileName}`, error);
-        }
-      }
-      this.entries = loaded.sort((first, second) => first.name.localeCompare(second.name));
-      if (loaded.length) this.revision++;
+      files = await desktop().userFonts();
     } catch (error) {
       this.fail('read saved fonts', error);
+      return;
     }
+    const loaded: UserFontEntry[] = [];
+    for (const file of files) {
+      const name = fontStem(file.fileName);
+      const record: StoredFontRecord = {
+        key: normaliseFontKey(name),
+        name,
+        fileName: file.fileName,
+        bytes: new Uint8Array(file.bytes),
+        addedAt: file.addedAt,
+      };
+      try {
+        await activateRecord(record);
+        loaded.push({ key: record.key, name, fileName: file.fileName, addedAt: file.addedAt });
+      } catch (error) {
+        this.fail(`load saved font ${file.fileName}`, error);
+      }
+    }
+    this.entries = loaded.sort((first, second) => first.name.localeCompare(second.name));
+    if (loaded.length) this.revision++;
   }
 
   /**
@@ -138,16 +121,16 @@ class UserFonts {
         const record: StoredFontRecord = {
           key,
           name,
-          fileName: file.name,
+          fileName: storedFileName(name, file.name),
           bytes,
           addedAt: Date.now(),
         };
         await activateRecord(record);
-        if (this.isAvailable) {
-          await transact('readwrite', (store) => {
-            store.put(record);
-          });
+        const replaced = this.entries.find((existing) => existing.key === key);
+        if (replaced && replaced.fileName !== record.fileName) {
+          await desktop().removeUserFont(replaced.fileName);
         }
+        await desktop().addUserFont(record.fileName, bytes);
         const entry: UserFontEntry = {
           key: record.key,
           name: record.name,
@@ -167,28 +150,25 @@ class UserFonts {
   }
 
   async remove(key: string): Promise<void> {
+    const entry = this.entries.find((existing) => existing.key === key);
     unregisterUserFont(key);
-    this.entries = this.entries.filter((entry) => entry.key !== key);
+    this.entries = this.entries.filter((existing) => existing.key !== key);
     this.revision++;
-    if (!this.isAvailable) return;
+    if (!entry) return;
     try {
-      await transact('readwrite', (store) => {
-        store.delete(key);
-      });
+      await desktop().removeUserFont(entry.fileName);
     } catch (error) {
       this.fail('remove the saved font', error);
     }
   }
 
   async clear(): Promise<void> {
+    const removed = this.entries;
     clearUserFonts();
     this.entries = [];
     this.revision++;
-    if (!this.isAvailable) return;
     try {
-      await transact('readwrite', (store) => {
-        store.clear();
-      });
+      for (const entry of removed) await desktop().removeUserFont(entry.fileName);
     } catch (error) {
       this.fail('clear saved fonts', error);
     }

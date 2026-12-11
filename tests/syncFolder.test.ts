@@ -2,7 +2,9 @@
  * Replaying a notebook from synthetic sync-folder change sets (see `syncFolder.ts`). Real sync
  * folders are private; `syncParity.test.ts` compares them with backups when one is available.
  */
-import { zipSync } from 'fflate';
+import { unzipSync, zipSync } from 'fflate';
+import { readNote } from '../src/lib/format/note';
+import { verifyEditedNote, writeEditedNote } from '../src/lib/format/noteWriter';
 import { describe, expect, it } from 'vitest';
 import { FormatError } from '../src/lib/format/protobuf';
 import {
@@ -18,6 +20,7 @@ import {
   readSyncNote,
   type SyncNotebook,
 } from '../src/lib/format/syncFolder';
+import { CONTAINER_MARKERS, writeSyncNote } from '../src/lib/format/syncNoteWriter';
 import { concat, utf8 } from './noteFixture';
 
 const NOTEBOOK = '0a000000-0000-4000-8000-000000000001';
@@ -169,6 +172,7 @@ describe('sync folder replay', () => {
       }),
     );
     expect([...change.pages]).toEqual([PAGE_A]);
+    expect(change.objects).toEqual(new Set([STROKE, OTHER_STROKE]));
     expect(change.records.size).toBe(0);
     const objects = readSyncNote(notebook, new Map(), '').pages[0].objects;
     expect(objects.map((item) => [item.uuid, item.argb])).toEqual([
@@ -176,6 +180,23 @@ describe('sync folder replay', () => {
       [OTHER_STROKE, BLACK],
     ]);
     expect(applyChangeSet(notebook, id, new Uint8Array()).pages.size).toBe(0);
+  });
+
+  it('keeps unchanged objects identical, so views redraw only what changed', () => {
+    const notebook = startedNotebook();
+    const first = '01a00000-0000-7000-8000-000000000002';
+    const second = '01a00000-0000-7000-8000-000000000003';
+    applyChangeSet(
+      notebook,
+      first,
+      changeSet(first, { chunks: [[PAGE_A, 'c', [object(STROKE, 3000)]]] }),
+    );
+    const before = readSyncNote(notebook, new Map(), '').pages[0].objects[0];
+    const added = object(OTHER_STROKE, 4000);
+    applyChangeSet(notebook, second, changeSet(second, { chunks: [[PAGE_A, 'c', [added]]] }));
+    const after = readSyncNote(notebook, new Map(), '').pages[0].objects;
+    expect(after[0]).toBe(before);
+    expect(after.map((item) => item.uuid)).toEqual([STROKE, OTHER_STROKE]);
   });
 
   it('keeps erased objects flagged deleted', () => {
@@ -204,5 +225,100 @@ describe('sync folder replay', () => {
     expect(() => applyChangeSet(startedNotebook(), id, unknownKind)).toThrow(FormatError);
     const outside = zipSync({ [`other/docData/doc/x`]: documentRecord(1) });
     expect(() => applyChangeSet(startedNotebook(), id, outside)).toThrow(FormatError);
+  });
+});
+
+describe('sync folder written as .note', () => {
+  function writtenNotebook(): SyncNotebook {
+    const notebook = startedNotebook();
+    const id = '01a00000-0000-7000-8000-000000000002';
+    const stroke = object(STROKE, 3000, BLACK, [embeddedPoints([[10, 20, 1500, 30]])]);
+    const picture = object(OTHER_STROKE, 3000, BLACK, [
+      bytesField(14, utf8.encode('{"uniqueId":"r1","title":""}')),
+    ]);
+    const resource = concat([
+      bytesField(1, utf8.encode('r1')),
+      varintField(3, 3000n),
+      bytesField(8, utf8.encode('/photo.png')),
+    ]);
+    const entries: Parameters<typeof zipSync>[0] = {
+      [`${id}/shape/${PAGE_A}#c.zip`]: zipSync({
+        [`${PAGE_A}#c`]: joinRepeatedMessages([stroke, picture]),
+      }),
+      [`${id}/docData/resource/r`]: joinRepeatedMessages([resource]),
+    };
+    applyChangeSet(notebook, id, zipSync(entries));
+    return notebook;
+  }
+
+  const files = new Map([
+    [`template/${PAGE_A}.template_json`, utf8.encode('{"version":2}')],
+    ['template/cover_pet.webp', new Uint8Array([1, 2, 3])],
+  ]);
+
+  it('reads back as the replayed notebook, with points and picture paths in place', () => {
+    const notebook = writtenNotebook();
+    const replayed = readSyncNote(notebook, files, 'Lecture');
+    const written = writeSyncNote(notebook, files, { title: 'Lecture', library: null, nowMs: 1 });
+    const note = readNote(written);
+    expect(note.uuid).toBe(NOTEBOOK);
+    expect(note.title).toBe('Lecture');
+    expect(note.pages.map((page) => page.uuid)).toEqual([PAGE_A, PAGE_B]);
+    const withoutFile = (objects: (typeof note.pages)[0]['objects']) =>
+      objects.map((item) => ({ ...item, pointsFileId: null }));
+    expect(withoutFile(note.pages[0].objects)).toEqual(withoutFile(replayed.pages[0].objects));
+    expect(note.pages[0].objects[1].resource?.relativePath).toBe('/photo.png');
+    expect(note.pages[0].template).toEqual({ version: 2 });
+    expect(note.files.get('note/templateRes/cover_pet.webp')).toEqual(new Uint8Array([1, 2, 3]));
+    const members = Object.keys(unzipSync(written));
+    expect(members).toContain(
+      `${NOTEBOOK}/document/${NOTEBOOK}/template/json/${PAGE_A}.template_json`,
+    );
+  });
+
+  it('keeps the backup page order and puts newer pages after their neighbour', () => {
+    const PAGE_C = 'cccc0000000000000000000000000003';
+    const notebook = writtenNotebook();
+    const id = '01a00000-0000-7000-8000-000000000003';
+    applyChangeSet(notebook, id, changeSet(id, { pages: [pageRecord(PAGE_C, 1.5)] }));
+    // The backup lists B before A; C was added after the backup, just after A.
+    const backupInfo = joinRepeatedMessages([
+      concat([
+        bytesField(1, utf8.encode(NOTEBOOK)),
+        bytesField(6, utf8.encode('Old title')),
+        bytesField(12, utf8.encode('{"pageInfoMap":{}}')),
+        varintField(16, 5n),
+        bytesField(20, utf8.encode(JSON.stringify({ pageNameList: [PAGE_B, PAGE_A] }))),
+      ]),
+      bytesField(6, utf8.encode('Folder')),
+    ]);
+    const written = writeSyncNote(notebook, files, {
+      title: 'New title',
+      library: { noteInfo: backupInfo, extra: null },
+      nowMs: 1,
+    });
+    const note = readNote(written);
+    expect(note.title).toBe('New title');
+    expect(note.pages.map((page) => page.uuid)).toEqual([PAGE_B, PAGE_A, PAGE_C]);
+  });
+
+  it('takes edits like any other .note', () => {
+    const notebook = writtenNotebook();
+    const source = writeSyncNote(notebook, files, { title: 'Lecture', library: null, nowMs: 1 });
+    const plan = { objects: new Map([[STROKE, { delete: true }]]), pages: new Map() };
+    const edited = writeEditedNote(source, plan, 5000);
+    verifyEditedNote(readSyncNote(notebook, files, 'Lecture'), edited, plan, CONTAINER_MARKERS);
+    expect(readNote(edited).pages[0].objects[0].deleted).toBe(true);
+  });
+
+  it('refuses library records of another notebook', () => {
+    const noteInfo = joinRepeatedMessages([bytesField(1, utf8.encode('someone-else'))]);
+    expect(() =>
+      writeSyncNote(writtenNotebook(), files, {
+        title: '',
+        library: { noteInfo, extra: null },
+        nowMs: 1,
+      }),
+    ).toThrow(FormatError);
   });
 });

@@ -49,6 +49,8 @@ import { exportFileKind, exportNoteFiles } from '../src/lib/export';
 import { isPenStroke } from '../src/lib/render/scene';
 import { noteArchive, objectMessage, pointsFile, utf8 } from './noteFixture';
 
+const FILE_ORIGIN = { kind: 'file', path: 'Synthetic.note' } as const;
+
 const NOW_MS = 1_800_000_000_000;
 const DOC = 'd0c00000-0000-4000-8000-000000000001';
 const PAGE_1 = 'aa00000000000000000000000000000a';
@@ -496,7 +498,7 @@ describe('saving written strokes', () => {
     expect(findObject(reread, stroke.uuid)?.points).toHaveLength(6);
   });
 
-  it('saves strokes in the colour the editor shows, and not the ones erased', () => {
+  it('saves strokes in the colour the editor shows, and not the ones erased', async () => {
     const source = noteArchive(DOC, [penPage(PAGE_1)]);
     const original = readNote(source);
     const kept = newStroke({ rgb: 0x1e66f5 });
@@ -524,23 +526,22 @@ describe('saving written strokes', () => {
       [kept.uuid, 0xffd20f39],
     ]);
 
-    const result = exportNoteFiles(
+    const result = await exportNoteFiles(
       [{ open: openNote(source, withStrokes), removed: new Set([erased.uuid]), drawn }],
       settings,
       { baseName: 'notes', deleteHidden: false },
       NOW_MS,
     );
     expect(result.summary.added).toBe(1);
-    return result.blob.arrayBuffer().then((buffer) => {
-      const saved = readNote(new Uint8Array(buffer));
-      expect(findObject(saved, kept.uuid)?.argb).toBe(0xffd20f39);
-      expect(findObject(saved, erased.uuid)).toBeUndefined();
-    });
+    const saved = readNote(new Uint8Array(await result.blob.arrayBuffer()));
+    expect(findObject(saved, kept.uuid)?.argb).toBe(0xffd20f39);
+    expect(findObject(saved, erased.uuid)).toBeUndefined();
   });
 });
 
 function openNote(source: Uint8Array, note: Note) {
-  return { key: 'note', fileName: 'Synthetic.note', note, source };
+  const noteFile = async () => source;
+  return { key: 'note', fileName: 'Synthetic.note', note, noteFile, origin: FILE_ORIGIN };
 }
 
 const parityDir = process.env.NOTE_PARITY_DIR;

@@ -28,7 +28,8 @@ async function openNote(id: string, pageCount: number): Promise<string> {
     objects: [],
   }));
   const bytes = new Uint8Array(noteArchive(id, pages));
-  const [open] = await studio.open([new File([bytes], `${id}.note`)]);
+  const file = new File([bytes], `${id}.note`);
+  const [open] = await studio.open([{ file, origin: { kind: 'file', path: file.name } }]);
   return open.key;
 }
 

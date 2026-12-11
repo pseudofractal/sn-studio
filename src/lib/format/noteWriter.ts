@@ -21,6 +21,7 @@ import {
   type PageObject,
   type Template,
 } from './note';
+import type { FormatMarkerId } from './formatVersion';
 import { encodePointsFile, encodeStrokeRecord, WRITTEN_SHAPE_VERSION } from './strokeWriter';
 import { FormatError, parseMessage, textField, uint32Field } from './protobuf';
 import {
@@ -467,12 +468,14 @@ function strokeDifference(read: PageObject, written: PageObject): string | null 
 /**
  * Read the written file back and confirm the edits are there and nothing else was lost. Throws
  * when the file does not decode or differs from what the plan asked for. `original` is the note
- * as read from the source file, without strokes written here.
+ * as read from the source file, without strokes written here. Markers in `unchecked` are left out
+ * of the comparison: those of the container, which a note replayed from the sync folder lacks.
  */
 export function verifyEditedNote(
   original: ReturnType<typeof readNote>,
   written: Uint8Array,
   plan: NoteEditPlan,
+  unchecked: ReadonlySet<FormatMarkerId> = new Set(),
 ): void {
   const reread = readNote(written);
   const fail = (message: string): never => {
@@ -482,15 +485,21 @@ export function verifyEditedNote(
   const added = plan.added ?? [];
   const introduced = introducedMarkers(added);
   const markerValues = (note: ReturnType<typeof readNote>, extra: Map<string, string[]>) =>
-    note.format.markers.map((marker) => {
-      const values = new Set([...marker.values, ...(extra.get(marker.id) ?? [])]);
-      return `${marker.id}=${[...values].sort().join(',')}`;
-    });
+    note.format.markers
+      .filter((marker) => !unchecked.has(marker.id))
+      .map((marker) => {
+        const values = new Set([...marker.values, ...(extra.get(marker.id) ?? [])]);
+        return `${marker.id}=${[...values].sort().join(',')}`;
+      });
   const expectedMarkers = markerValues(original, introduced);
   const changedMarkers = markerValues(reread, new Map()).filter(
     (value, index) => value !== expectedMarkers[index],
   );
   if (changedMarkers.length) fail(`format markers changed: ${changedMarkers.join('; ')}`);
+  const unknownUnchecked = reread.format.changed.filter((marker) => unchecked.has(marker.id));
+  if (unknownUnchecked.length) {
+    fail(`unknown ${unknownUnchecked.map((marker) => marker.label.toLowerCase()).join(', ')}`);
+  }
   if (reread.pages.length !== original.pages.length) fail('the page count changed');
   const byUuid = (note: ReturnType<typeof readNote>) =>
     new Map(note.pages.flatMap((page) => page.objects).map((object) => [object.uuid, object]));

@@ -13,6 +13,8 @@ import { exportNoteFiles } from '../src/lib/export';
 import { defaultSettings } from '../src/lib/edit/settings';
 import { attributesField, noteArchive, objectMessage, pointsFile, utf8 } from './noteFixture';
 
+const FILE_ORIGIN = { kind: 'file', path: 'Synthetic.note' } as const;
+
 const DOC = 'd0c00000-0000-4000-8000-000000000003';
 const PAGE = 'cc00000000000000000000000000000c';
 const PEN = 'a0000000-0000-4000-8000-0000000000a1';
@@ -74,7 +76,13 @@ function wrapped(inner: Uint8Array, version: number): Uint8Array {
 }
 
 function saveAsNote(source: Uint8Array) {
-  const open = { key: 'a', fileName: 'Sample.note', note: readNote(source), source };
+  const open = {
+    key: 'a',
+    fileName: 'Sample.note',
+    note: readNote(source),
+    noteFile: async () => source,
+    origin: FILE_ORIGIN,
+  };
   return exportNoteFiles([{ open, removed: new Set([PEN]) }], defaultSettings(), {
     baseName: 'sample',
     deleteHidden: false,
@@ -82,7 +90,7 @@ function saveAsNote(source: Uint8Array) {
 }
 
 describe('format markers', () => {
-  it('recognises the known format and saves it', () => {
+  it('recognises the known format and saves it', async () => {
     const { format } = readNote(wrapped(sampleNote(), 2));
     expect(format.changed).toEqual([]);
     expect(format.canSave).toBe(true);
@@ -95,7 +103,7 @@ describe('format markers', () => {
       textBox: ['android 2'],
       objectKind: [String(ObjectKind.Ballpoint), String(ObjectKind.Text)],
     });
-    expect(saveAsNote(wrapped(sampleNote(), 2)).summary.deleted).toBe(1);
+    expect((await saveAsNote(wrapped(sampleNote(), 2))).summary.deleted).toBe(1);
   });
 
   it('records an export without the wrapper as "none"', () => {
@@ -108,25 +116,25 @@ describe('format markers', () => {
     ['a new wrapper version', wrapped(sampleNote(), 3), 'wrapper', '3'],
     ['new object attributes', sampleNote({ shapeVersion: 3 }), 'shapeAttributes', '3'],
     ['a new notebook record', sampleNote({ notebookMarker: 6 }), 'notebookRecord', '6'],
-  ])('opens a note with %s but refuses to save it', (_, source, id, value) => {
+  ])('opens a note with %s but refuses to save it', async (_, source, id, value) => {
     const { format } = readNote(source);
     expect(format.changed.map((marker) => [marker.id, marker.unknownValues])).toEqual([
       [id, [value]],
     ]);
     expect(format.canSave).toBe(false);
-    expect(() => saveAsNote(source)).toThrow(/turned off/);
+    await expect(saveAsNote(source)).rejects.toThrow(/turned off/);
   });
 
   it.each([
     ['a new text box version', sampleNote({ textVersion: '3' }), 'textBox', 'android 3'],
     ['a new object kind', sampleNote({ extraKind: 999 }), 'objectKind', '999'],
-  ])('reports %s and still saves, leaving those parts unchanged', (_, source, id, value) => {
+  ])('reports %s and still saves, leaving those parts unchanged', async (_, source, id, value) => {
     const { format } = readNote(source);
     expect(format.changed.map((marker) => [marker.id, marker.unknownValues])).toEqual([
       [id, [value]],
     ]);
     expect(format.canSave).toBe(true);
-    expect(saveAsNote(source).summary.deleted).toBe(1);
+    expect((await saveAsNote(source)).summary.deleted).toBe(1);
   });
 
   it('explains a points file it cannot read', () => {

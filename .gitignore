@@ -6,3 +6,5 @@ result*
 coverage/
 # Notes and reference dumps hold private writing: never commit them.
 *.reference.json
+dist-desktop/
+release/

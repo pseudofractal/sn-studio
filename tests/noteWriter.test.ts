@@ -25,6 +25,8 @@ import { argbHex } from '../src/lib/edit/color';
 import { exportNoteFiles } from '../src/lib/export';
 import { isPenStroke, storedGridColor, storedPageColor } from '../src/lib/render/scene';
 import { attributesField, concat, objectMessage, pointsFile, utf8 } from './noteFixture';
+
+const FILE_ORIGIN = { kind: 'file', path: 'Synthetic.note' } as const;
 const NOW_MS = 1_800_000_000_000;
 
 const DOC = 'd0c00000-0000-4000-8000-000000000001';
@@ -430,10 +432,16 @@ describe('writing an edited note', () => {
   it('exports several notebooks as a zip with unique names', async () => {
     const source = syntheticNote();
     const open = (key: string) => ({
-      open: { key, fileName: 'Synthetic.note', note: readNote(source), source },
+      open: {
+        key,
+        fileName: 'Synthetic.note',
+        note: readNote(source),
+        noteFile: async () => source,
+        origin: FILE_ORIGIN,
+      },
       removed: new Set([PEN_A]),
     });
-    const result = exportNoteFiles([open('a'), open('b')], defaultSettings(), {
+    const result = await exportNoteFiles([open('a'), open('b')], defaultSettings(), {
       baseName: 'notes',
       deleteHidden: false,
     });

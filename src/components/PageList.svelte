@@ -17,6 +17,7 @@
     Trash2,
     X,
   } from '@lucide/svelte';
+  import { notebooks } from '../lib/notebooks.svelte';
   import { pageKey, studio, type PageRef } from '../lib/studio.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { copyPageImage, exportOnly, printOnly, replay, saveNotebook } from './pageActions.svelte';
@@ -165,7 +166,7 @@
         action: () => studio.restoreDeletedPages(noteKey),
       },
       'separator',
-      { label: `Close ${fileName}`, icon: X, action: () => studio.close(noteKey) },
+      { label: `Close ${fileName}`, icon: X, action: () => void notebooks.close(noteKey) },
     ];
   }
 
@@ -210,7 +211,7 @@
             class="btn btn-ghost btn-xs btn-square"
             aria-label={`Close ${open.fileName}`}
             title="Close"
-            onclick={() => studio.close(open.key)}
+            onclick={() => notebooks.close(open.key)}
           >
             <X size={14} />
           </button>

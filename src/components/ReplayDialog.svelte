@@ -2,7 +2,7 @@
   import { Circle, Pause, Play, Square, X } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
   import type { ObjectGeometry } from '../lib/geometry/objects';
-  import { download, safeFileName } from '../lib/export';
+  import { safeFileName, saveToDisk } from '../lib/export';
   import { drawScene, loadPictures, picturePaths, type PictureMap } from '../lib/render/canvas';
   import { picturesFor, preparePdfPages } from '../lib/render/pipeline';
   import { buildTimeline, MAX_PAUSE_MS, sceneAt, type Timeline } from '../lib/render/replay';
@@ -16,7 +16,8 @@
   const VIDEO_FPS = 30;
   const VIDEO_BITS_PER_SECOND = 8_000_000;
   const PREVIEW_MAX_HEIGHT = 0.7; // of the window height
-  const VIDEO_TYPES = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4'];
+  /** Chromium records VP9 in WebM; the app ships no H.264 encoder. */
+  const VIDEO_TYPE = 'video/webm;codecs=vp9';
 
   let dialog: HTMLDialogElement;
   let preview: HTMLCanvasElement;
@@ -39,10 +40,6 @@
   let pictures: PictureMap = new Map();
   let frame = 0;
   let recorder: MediaRecorder | null = null;
-
-  const supportedVideoType = VIDEO_TYPES.find(
-    (type) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(type),
-  );
 
   $effect(() => {
     dialog.showModal();
@@ -143,7 +140,7 @@
   }
 
   function record() {
-    if (!supportedVideoType || !current) return;
+    if (!current) return;
     pause();
     videoCanvas.height = videoHeight;
     time = 0;
@@ -151,7 +148,7 @@
     const stream = videoCanvas.captureStream(VIDEO_FPS);
     const chunks: Blob[] = [];
     recorder = new MediaRecorder(stream, {
-      mimeType: supportedVideoType,
+      mimeType: VIDEO_TYPE,
       videoBitsPerSecond: VIDEO_BITS_PER_SECOND,
     });
     recorder.ondataavailable = (event) => {
@@ -161,9 +158,8 @@
       recording = false;
       stream.getTracks().forEach((track) => track.stop());
       if (!chunks.length) return;
-      const extension = supportedVideoType.startsWith('video/mp4') ? 'mp4' : 'webm';
-      const name = `${safeFileName(current.open.fileName.replace(/\.note$/i, ''))}-p${current.page.number}-replay.${extension}`;
-      download(new Blob(chunks, { type: supportedVideoType }), name);
+      const name = `${safeFileName(current.open.fileName.replace(/\.note$/i, ''))}-p${current.page.number}-replay.webm`;
+      void saveToDisk(new Blob(chunks), name, { extension: 'webm', description: 'WebM video' });
     };
     recording = true;
     recorder.start();
@@ -279,26 +275,19 @@
       </p>
 
       <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
-        {#if supportedVideoType}
-          <span>Video</span>
-          <select class="select select-sm w-24" bind:value={videoHeight} disabled={recording}>
-            {#each VIDEO_HEIGHTS as height (height)}
-              <option value={height}>{height}p</option>
-            {/each}
-          </select>
-          <span class="muted">{videoLength} at {speed}×, recorded in real time</span>
-          <div class="flex-1"></div>
-          {#if recording}
-            <progress class="progress progress-error w-24" value={recordProgress} max="1"
-            ></progress>
-            <button class="btn btn-sm" onclick={stopRecording}><Square size={16} /> Stop</button>
-          {:else}
-            <button class="btn btn-sm btn-error" onclick={record}
-              ><Circle size={16} /> Record</button
-            >
-          {/if}
+        <span>Video</span>
+        <select class="select select-sm w-24" bind:value={videoHeight} disabled={recording}>
+          {#each VIDEO_HEIGHTS as height (height)}
+            <option value={height}>{height}p</option>
+          {/each}
+        </select>
+        <span class="muted">{videoLength} at {speed}×, recorded in real time</span>
+        <div class="flex-1"></div>
+        {#if recording}
+          <progress class="progress progress-error w-24" value={recordProgress} max="1"></progress>
+          <button class="btn btn-sm" onclick={stopRecording}><Square size={16} /> Stop</button>
         {:else}
-          <span class="muted">This browser cannot record video from a canvas.</span>
+          <button class="btn btn-sm btn-error" onclick={record}><Circle size={16} /> Record</button>
         {/if}
       </div>
     {/if}

@@ -3,15 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "An unofficial studio for StarNote notebooks: recolour, filter, print and export .note files in the browser",
+  "description": "An unofficial desktop studio for StarNote notebooks: recolour, filter, print and export .note files and follow the Drive sync folder",
+  "productName": "SN Studio",
+  "desktopName": "io.github.pseudofractal.SNStudio",
+  "author": {
+    "name": "pseudofractal"
+  },
+  "homepage": "https://github.com/pseudofractal/sn-studio",
+  "license": "MIT",
+  "main": "dist-desktop/main.cjs",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json",
+    "desktop": "vite build && tsc -p desktop && electron .",
+    "desktop:dev": "tsc -p desktop && SN_STUDIO_DEV_URL=http://127.0.0.1:5173 electron .",
+    "package": "vite build && tsc -p desktop && electron-builder --publish never",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json && tsc -p desktop --noEmit",
     "test": "vitest run",
     "lint": "eslint . && prettier --check .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "icons": "rsvg-convert -w 1024 -h 1024 public/icon.svg -o build/icon.png && rsvg-convert -w 1024 -h 1024 build/icon-mac.svg -o build/icon-mac.png && rsvg-convert -w 512 -h 512 public/icon.svg -o public/icon.png && for size in 16 24 32 48 64 128 256 512 1024; do rsvg-convert -w $size -h $size public/icon.svg -o build/icons/${size}x${size}.png; done",
+    "package:dir": "vite build && tsc -p desktop && electron-builder --dir --publish never"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
@@ -30,6 +43,8 @@
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "26.6.5",
     "daisyui": "5.7.50",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "eslint": "10.13.0",
     "eslint-plugin-svelte": "3.23.1",
     "globals": "17.13.0",
@@ -42,5 +57,105 @@
     "vite": "8.3.5",
     "vitest": "5.0.5"
   },
-  "license": "MIT"
+  "build": {
+    "appId": "io.github.pseudofractal.SNStudio",
+    "productName": "SN Studio",
+    "copyright": "Copyright © 2026 pseudofractal",
+    "artifactName": "sn-studio-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "electronLanguages": [
+      "en-US",
+      "en"
+    ],
+    "files": [
+      "dist/**/*",
+      "dist-desktop/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "asar": true,
+    "fileAssociations": [
+      {
+        "ext": "note",
+        "name": "StarNote notebook",
+        "description": "StarNote notebook",
+        "mimeType": "application/x-starnote-notebook",
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "executableName": "sn-studio",
+      "syncDesktopName": true,
+      "icon": "build/icons",
+      "category": "Office",
+      "synopsis": "Recolour, print and export StarNote notebooks (unofficial)",
+      "description": "Recolour, print and export StarNote notebooks (unofficial)",
+      "desktop": {
+        "entry": {
+          "Name": "SN Studio",
+          "GenericName": "Notebook studio",
+          "Keywords": "StarNote;note;notebook;handwriting;PDF;"
+        }
+      },
+      "extraFiles": [
+        {
+          "from": "build/icons/512x512.png",
+          "to": "sn-studio.png"
+        },
+        {
+          "from": "build/linux/install-desktop-entry.sh",
+          "to": "install-desktop-entry.sh"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "SN Studio",
+      "artifactName": "sn-studio-${version}-windows-${arch}-setup.${ext}",
+      "buildUniversalInstaller": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon-mac.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "sn-studio-${version}-macos-${arch}.${ext}"
+    },
+    "publish": null
+  }
 }

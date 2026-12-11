@@ -1,7 +1,8 @@
 /**
- * Saving exports: to the downloads folder, or, where the browser offers it (the File System
- * Access API in Chromium browsers), to a place and name chosen in the system's save dialog.
+ * Saving files the user asks for (exports, themes, presets, videos): the system's save dialog,
+ * then the file written by the desktop app.
  */
+import { desktop } from './desktop/api';
 
 /** What an export will produce, known before it runs so the save dialog can filter for it. */
 export interface FileKind {
@@ -10,74 +11,28 @@ export interface FileKind {
   description: string;
 }
 
-interface SaveFilePickerOptions {
-  suggestedName?: string;
-  types?: { description: string; accept: Record<string, string[]> }[];
-}
-
-type SaveFilePicker = (options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
-
-function saveFilePicker(): SaveFilePicker | null {
-  const picker = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
-  return typeof picker === 'function' ? picker.bind(globalThis) : null;
-}
-
-/** Whether this browser can ask where to save a file. */
-export function canChooseSaveLocation(): boolean {
-  return saveFilePicker() !== null;
-}
-
 /**
- * Ask where to save a file named like `suggestedName`. Returns null when the dialog is closed.
- * Must be called straight from a click: browsers show the dialog only in answer to one.
+ * Ask where to save `blob`, suggesting `fileName`, and write it there. Returns the path, or null
+ * when the dialog was closed.
  */
-export async function chooseSaveLocation(
-  suggestedName: string,
-  kind: FileKind,
-): Promise<FileSystemFileHandle | null> {
-  const picker = saveFilePicker();
-  if (!picker) throw new Error('this browser cannot ask where to save files');
-  try {
-    return await picker({
-      suggestedName,
-      types: [{ description: kind.description, accept: { [kind.mime]: [`.${kind.extension}`] } }],
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') return null;
-    throw error;
-  }
+export async function saveToDisk(
+  blob: Blob,
+  fileName: string,
+  kind: Pick<FileKind, 'extension' | 'description'>,
+): Promise<string | null> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return desktop().saveAs(
+    fileName,
+    { extension: kind.extension, description: kind.description },
+    bytes,
+  );
 }
 
-/** Write `blob` into the chosen file, replacing what it held. */
-export async function writeToFile(handle: FileSystemFileHandle, blob: Blob): Promise<void> {
-  const writable = await handle.createWritable();
-  try {
-    await writable.write(blob);
-    await writable.close();
-  } catch (error) {
-    await writable.abort().catch(() => undefined);
-    throw error;
-  }
-}
-
-/**
- * How to make this browser ask where to save downloads, for browsers without a save dialog for
- * pages. Firefox has no File System Access API, so its own download setting is the only way.
- */
-export function askWhereToSaveHint(): string {
-  const isFirefox = /\bFirefox\//.test(navigator.userAgent);
-  return isFirefox
-    ? 'Firefox asks where to save it only when "Always ask you where to save files" is on, in Settings, General, Downloads.'
-    : 'The browser asks where to save it only when its download settings say to.';
-}
-
-/** Save `blob` to the browser's downloads. */
-export function download(blob: Blob, fileName: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  // Give the browser time to start the download before the URL is revoked.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+/** The kind of a file named `fileName`, for files whose kind is plain from the name. */
+export function kindOfName(
+  fileName: string,
+  description: string,
+): Pick<FileKind, 'extension' | 'description'> {
+  const extension = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase();
+  return { extension, description };
 }

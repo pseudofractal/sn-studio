@@ -117,6 +117,15 @@ export function replaceFields(
   return concat(parts);
 }
 
+/** `message` without any value of the given fields; the others keep their bytes and order. */
+export function removeFields(message: Uint8Array, numbers: ReadonlySet<number>): Uint8Array {
+  return concat(
+    splitFields(message)
+      .filter((field) => !numbers.has(field.number))
+      .map((field) => field.bytes),
+  );
+}
+
 /** The payloads of a file made of repeated field-1 messages (note_info, shape lists). */
 export function splitRepeatedMessages(data: Uint8Array): Uint8Array[] {
   return splitFields(data).map((field) => {

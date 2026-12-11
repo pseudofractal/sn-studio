@@ -20,7 +20,7 @@
   import { CSS_PIXELS_PER_PAGE_UNIT } from '../lib/render/view';
   import { chooseExportFormat } from './ExportPanel.svelte';
   import PenSample from './PenSample.svelte';
-  import AutosaveControls from './AutosaveControls.svelte';
+  import EditsStatus from './EditsStatus.svelte';
 
   const SWATCH_COUNT = 10;
   const RGB_MASK = 0xffffff;
@@ -49,8 +49,7 @@
     current ? pagePainter(current.page, studio.settings) : (argb) => argbToRgba(argb as number),
   );
   const paper = $derived(current ? pageColour(current.page, studio.settings) : WHITE);
-  const brushOf = (kind: number) =>
-    current ? noteBrush(current.open.source, current.open.note, kind) : null;
+  const brushOf = (kind: number) => (current ? noteBrush(current.open, kind) : null);
 
   const previewBrush = $derived(brushOf(pen.kind));
   /**
@@ -424,13 +423,13 @@
   <section class="mt-auto space-y-3 border-t border-[var(--line)] pt-4">
     <p class="muted">
       {#if drawnHere}
-        {plural(drawnHere, 'new stroke')} in this notebook. They are kept when you save it as .note.
+        {plural(drawnHere, 'new stroke')} in this notebook, kept in the save folder as you write.
       {:else}
-        New strokes are kept when you save the notebook as .note.
+        New strokes are kept in the save folder as you write.
       {/if}
     </p>
     {#if current}
-      <AutosaveControls noteKeys={[current.ref.noteKey]} />
+      <EditsStatus noteKeys={[current.ref.noteKey]} />
     {/if}
     <button class="btn btn-sm w-full" onclick={saveNotebook}>
       <Save size={16} /> Save notebook…

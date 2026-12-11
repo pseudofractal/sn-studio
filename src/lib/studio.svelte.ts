@@ -9,6 +9,7 @@ import {
   FormatError,
   ObjectKind,
   readUnpackedNote,
+  type Note,
   type Page,
   type PageObject,
 } from './format/note';
@@ -30,7 +31,9 @@ import {
 import { GeometryService } from './geometry/service';
 import type { OpenNote } from './render/scene';
 import { pdfPages } from './render/pdfPages';
+import { forgetPictures } from './render/pipeline';
 import { APP_SLUG } from './brand';
+import type { NotebookOrigin } from './desktop/types';
 import { migrateLegacyStorage } from './storageMigration';
 import { BUILT_IN_THEMES, parseTheme, themeToToml, type Theme } from './edit/themes';
 import { defaultPrintSettings, normalisePrintSettings, type PrintSettings } from './print/layout';
@@ -260,11 +263,10 @@ export class Studio {
   }
 
   /** Open `.note` files; returns the notes that opened. Problems are reported as messages. */
-  async open(files: Iterable<File>): Promise<OpenNote[]> {
+  async open(files: Iterable<{ file: File; origin: NotebookOrigin }>): Promise<OpenNote[]> {
     const opened: OpenNote[] = [];
-    for (const file of files) {
+    for (const { file, origin } of files) {
       try {
-        const source = new Uint8Array(await file.arrayBuffer());
         const note = readUnpackedNote(await unpackNoteInWorker(file));
         if (note.format.changed.length) {
           const saving = note.format.canSave
@@ -276,14 +278,11 @@ export class Studio {
           );
         }
         const key = `note${nextNoteNumber++}`;
-        const open: OpenNote = { key, fileName: file.name, note, source };
-        this.notes = [...this.notes, open];
+        // The file's bytes are read again only to save, so they are not held twice meanwhile.
+        const noteFile = async () => new Uint8Array(await file.arrayBuffer());
+        const open: OpenNote = { key, fileName: file.name, note, noteFile, origin };
+        this.addNote(open);
         opened.push(open);
-        const firstNewPage = this.pages.length;
-        this.pages.push(
-          ...note.pages.map((_, pageIndex) => ({ noteKey: key, pageIndex, included: true })),
-        );
-        if (this.notes.length === 1) this.currentPage = firstNewPage;
       } catch (error) {
         const reason =
           error instanceof FormatError
@@ -293,6 +292,110 @@ export class Studio {
       }
     }
     return opened;
+  }
+
+  /** Add an opened note's pages to the page list; the first note opened is shown at its start. */
+  private addNote(open: OpenNote): void {
+    this.notes = [...this.notes, open];
+    const firstNewPage = this.pages.length;
+    this.pages.push(
+      ...open.note.pages.map((_, pageIndex) => ({ noteKey: open.key, pageIndex, included: true })),
+    );
+    if (this.notes.length === 1) this.currentPage = firstNewPage;
+  }
+
+  /**
+   * Show a notebook read from a StarNote sync folder. `updateSynced` replaces it as the folder
+   * changes; `noteFile` writes it as a `.note` as it is then.
+   */
+  openSynced(
+    fileName: string,
+    note: Note,
+    notebookId: string,
+    noteFile: () => Promise<Uint8Array>,
+  ): OpenNote {
+    const open: OpenNote = {
+      key: `note${nextNoteNumber++}`,
+      fileName,
+      note,
+      noteFile,
+      origin: { kind: 'sync', notebookId },
+    };
+    this.addNote(open);
+    return open;
+  }
+
+  /**
+   * Replace a synced note with its newer state from the folder. `changedObjects` are the objects
+   * the folder added or changed. Strokes written here stay on their pages, pages keep whether they
+   * are included, and the page in view stays in view.
+   */
+  updateSynced(noteKey: string, note: Note, changedObjects: ReadonlySet<string>): void {
+    const open = this.note(noteKey);
+    if (!open) return;
+    const drawn = this.drawnFor(noteKey);
+    const writtenByPage = new Map(
+      open.note.pages.map((page) => [
+        page.uuid,
+        page.objects.filter((object) => drawn.has(object.uuid)),
+      ]),
+    );
+    const next: Note = {
+      ...note,
+      pages: note.pages.map((page) => {
+        const written = writtenByPage.get(page.uuid) ?? [];
+        return written.length ? { ...page, objects: [...page.objects, ...written] } : page;
+      }),
+    };
+    const stillThere = new Set(note.pages.map((page) => page.uuid));
+    const hiddenCount = [...writtenByPage]
+      .filter(([pageUuid]) => !stillThere.has(pageUuid))
+      .reduce((sum, [, written]) => sum + written.length, 0);
+    this.reportHiddenStrokes(open.fileName, hiddenCount);
+    this.geometry.forgetObjects(noteKey, changedObjects);
+    this.notes = this.notes.map((other) =>
+      other.key === noteKey ? { ...open, note: next } : other,
+    );
+    const pageIds = (pages: Page[]) => pages.map((page) => page.uuid).join();
+    if (pageIds(open.note.pages) !== pageIds(next.pages))
+      this.relistPages(noteKey, open.note, next);
+  }
+
+  /** Rebuild a note's part of the page list after its pages were added to or moved. */
+  private relistPages(noteKey: string, before: Note, after: Note): void {
+    const ownRefs = this.pages.filter((ref) => ref.noteKey === noteKey);
+    const included = new Map(
+      ownRefs.map((ref) => [before.pages[ref.pageIndex]?.uuid, ref.included] as const),
+    );
+    const currentRef = this.pages[this.currentPage];
+    const currentPageId =
+      currentRef?.noteKey === noteKey ? before.pages[currentRef.pageIndex]?.uuid : undefined;
+    const firstOwn = this.pages.findIndex((ref) => ref.noteKey === noteKey);
+    const others = this.pages.filter((ref) => ref.noteKey !== noteKey);
+    const insertAt =
+      firstOwn < 0
+        ? others.length
+        : this.pages.slice(0, firstOwn).filter((ref) => ref.noteKey !== noteKey).length;
+    const fresh = after.pages.map((page, pageIndex) => ({
+      noteKey,
+      pageIndex,
+      included: included.get(page.uuid) ?? true,
+    }));
+    this.pages = [...others.slice(0, insertAt), ...fresh, ...others.slice(insertAt)];
+    // The page that was in view, found again: by its UUID if it was this note's, else as is.
+    const shownPage = (): number => {
+      if (currentPageId !== undefined) {
+        return insertAt + after.pages.findIndex((page) => page.uuid === currentPageId);
+      }
+      return currentRef ? this.pages.indexOf(currentRef) : 0;
+    };
+    this.currentPage = Math.max(0, Math.min(shownPage(), this.pages.length - 1));
+    // Undo steps name pages by their index, which may now point elsewhere.
+    this.undoStack = withoutNote(this.undoStack, noteKey);
+    this.redoStack = withoutNote(this.redoStack, noteKey);
+    this.pageSelection = new Set(
+      [...this.pageSelection].filter((key) => !key.startsWith(`${noteKey}/`)),
+    );
   }
 
   close(noteKey: string): void {
@@ -318,6 +421,7 @@ export class Studio {
     );
     this.geometry.forget(noteKey);
     pdfPages.forget(noteKey);
+    forgetPictures(noteKey);
     const stillOpen = currentRef ? this.pages.indexOf(currentRef) : -1;
     this.currentPage = Math.max(0, Math.min(stillOpen, this.pages.length - 1));
   }
@@ -399,6 +503,49 @@ export class Studio {
     if (uuids.length === 0) return;
     this.record({ kind: 'erase', noteKey, uuids });
     this.selection = new Set();
+  }
+
+  /** Say so when strokes written here are not shown because their page is not in the notebook. */
+  private reportHiddenStrokes(fileName: string, count: number): void {
+    if (count === 0) return;
+    const strokes = count === 1 ? '1 stroke' : `${count} strokes`;
+    this.report(
+      'info',
+      `${strokes} written here in ${fileName} belong to a page the notebook no longer has, so they are not shown. They stay in the journal and come back with the page the next time the notebook opens.`,
+    );
+  }
+
+  /**
+   * Bring back edits kept in the notebook's journal: objects erased and strokes written, each on
+   * its page by UUID. They count as edits the `.note` file does not hold, but cannot be undone.
+   */
+  restoreEdits(
+    noteKey: string,
+    removed: Iterable<string>,
+    strokes: { pageUuid: string; stroke: PageObject }[],
+  ): void {
+    const open = this.note(noteKey);
+    if (!open) return;
+    const pageIds = new Set(open.note.pages.map((page) => page.uuid));
+    const kept = strokes.filter(({ pageUuid }) => pageIds.has(pageUuid));
+    this.reportHiddenStrokes(open.fileName, strokes.length - kept.length);
+    const strokesByPage = Map.groupBy(kept, ({ pageUuid }) => pageUuid);
+    const pages = open.note.pages.map((page) => {
+      const added = strokesByPage.get(page.uuid);
+      return added
+        ? { ...page, objects: [...page.objects, ...added.map(({ stroke }) => stroke)] }
+        : page;
+    });
+    this.notes = this.notes.map((other) =>
+      other.key === noteKey ? { ...other, note: { ...other.note, pages } } : other,
+    );
+    this.removed = {
+      ...this.removed,
+      [noteKey]: new Set([...this.removedFor(noteKey), ...removed]),
+    };
+    const drawnUuids = kept.map(({ stroke }) => stroke.uuid);
+    this.drawn = { ...this.drawn, [noteKey]: new Set([...this.drawnFor(noteKey), ...drawnUuids]) };
+    this.bumpRevision(noteKey);
   }
 
   drawnFor(noteKey: string): ReadonlySet<string> {

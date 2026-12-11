@@ -13,6 +13,8 @@ const PDFJS_FOLDERS = ['wasm', 'standard_fonts', 'cmaps', 'iccs'];
 const PDFJS_ROOT = new URL('./node_modules/pdfjs-dist/', import.meta.url).pathname;
 /** The JavaScript engine for PDF form scripts; scripting stays off, so it is never loaded. */
 const isPdfjsScripting = (name: string) => name.startsWith('quickjs');
+/** Decoders for browsers without WebAssembly; Chromium always has it. */
+const isPdfjsWasmFallback = (name: string) => name.endsWith('_nowasm_fallback.js');
 const PDFJS_TYPES: Record<string, string> = {
   '.wasm': 'application/wasm',
   '.js': 'text/javascript',
@@ -23,7 +25,7 @@ const PDFJS_TYPES: Record<string, string> = {
 function pdfjsFiles(): { fileName: string; path: string }[] {
   return PDFJS_FOLDERS.flatMap((folder) =>
     readdirSync(join(PDFJS_ROOT, folder))
-      .filter((name) => !isPdfjsScripting(name))
+      .filter((name) => !isPdfjsScripting(name) && !isPdfjsWasmFallback(name))
       .map((name) => ({
         fileName: `pdfjs/${folder}/${name}`,
         path: join(PDFJS_ROOT, folder, name),
@@ -59,11 +61,13 @@ function pdfjsAssets(): Plugin {
 }
 
 export default defineConfig({
-  // Relative asset paths let the same build run from GitHub Pages, any sub-path, or a local folder.
+  // Relative asset paths: the desktop app serves the build from app://studio/.
   base: './',
   define: { __APP_VERSION__: JSON.stringify(manifest.version) },
   plugins: [svelte(), tailwindcss(), pdfjsAssets()],
   worker: { format: 'es' },
-  test: { include: ['tests/**/*.test.ts'] },
-  build: { target: 'es2022' },
+  // The desktop tests load the compiled main-process modules; the setup compiles them first.
+  test: { include: ['tests/**/*.test.ts'], globalSetup: ['tests/buildDesktop.ts'] },
+  // The Chromium inside Electron 45; nothing older runs the app, so nothing is rewritten for it.
+  build: { target: 'chrome156' },
 });

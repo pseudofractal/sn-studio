@@ -7,13 +7,24 @@
  * What a page shows is compared: its live objects with their points, its PDF page and template.
  * Page order, size and theme come from the tablet's library in a backup and from page records in
  * the sync folder, which can differ (see `syncFolder.ts`), so they are not compared.
+ *
+ * The replayed notebook is also written as a `.note` (`syncNoteWriter.ts`), with and without the
+ * backup's library records, and read back: it must show what the replay shows, in the backup's
+ * page order.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FormatError } from '../src/lib/format/protobuf';
 import { ObjectKind, readNote, type Note, type PageObject } from '../src/lib/format/note';
-import { applyChangeSet, emptySyncNotebook, readSyncNote } from '../src/lib/format/syncFolder';
+import { unzipSync } from 'fflate';
+import {
+  applyChangeSet,
+  emptySyncNotebook,
+  readSyncNote,
+  type SyncNotebook,
+} from '../src/lib/format/syncFolder';
+import { writeSyncNote } from '../src/lib/format/syncNoteWriter';
 
 const parityDir = process.env.SYNC_PARITY_DIR;
 const SYNC_SUFFIX = '.sync';
@@ -29,8 +40,15 @@ function filesBelow(folder: string): string[] {
   });
 }
 
-/** The replayed notebook and the time of its last change set. */
-function readSyncFolder(folder: string): { note: Note; lastChangeMs: number } {
+interface Replayed {
+  notebook: SyncNotebook;
+  files: Map<string, Uint8Array>;
+  note: Note;
+  lastChangeMs: number;
+}
+
+/** The replayed notebook, its plain files, and the time of its last change set. */
+function readSyncFolder(folder: string): Replayed {
   const notebookId = readdirSync(folder)
     .find((name) => name.endsWith('.png'))
     ?.slice(0, -4);
@@ -47,7 +65,7 @@ function readSyncFolder(folder: string): { note: Note; lastChangeMs: number } {
   for (const [id, path] of changeSets) applyChangeSet(notebook, id, readFileSync(path));
   const lastId = changeSets.at(-1)![0];
   const lastChangeMs = parseInt(lastId.replace('-', '').slice(0, UUID7_TIME_DIGITS), 16);
-  return { note: readSyncNote(notebook, files, 'From sync'), lastChangeMs };
+  return { notebook, files, note: readSyncNote(notebook, files, 'From sync'), lastChangeMs };
 }
 
 /** Objects edited after `cutoffMs` in either copy: they are in the backup but not uploaded yet. */
@@ -86,6 +104,23 @@ function liveObjects(objects: PageObject[], skipped: Set<string>): Map<string, u
   );
 }
 
+/** Every object as the page shows it, deleted ones included; points files are named anew. */
+function allObjects(note: Note): Map<string, unknown> {
+  return new Map(
+    note.pages.flatMap((page) =>
+      page.objects.map((object) => [object.uuid, { ...object, pointsFileId: null }] as const),
+    ),
+  );
+}
+
+/** The backup's members, below its root, unwrapped when an export wrapper holds it. */
+function backupMember(data: Uint8Array, root: string, path: string): Uint8Array | null {
+  let archive = unzipSync(data);
+  const inner = Object.keys(archive).find((name) => !name.includes('/') && name.endsWith('.note'));
+  if (archive.extraInfo && inner) archive = unzipSync(archive[inner]);
+  return archive[`${root}/${path}`] ?? null;
+}
+
 describe.skipIf(!parityDir)('sync folder parity with backups', () => {
   const names = parityDir
     ? readdirSync(parityDir)
@@ -105,8 +140,10 @@ describe.skipIf(!parityDir)('sync folder parity with backups', () => {
           throw error;
         }
         const { note, lastChangeMs } = readSyncFolder(join(parityDir!, `${name}${SYNC_SUFFIX}`));
+        expect(new Set(note.pages.map((page) => page.uuid))).toEqual(
+          new Set(backup.pages.map((page) => page.uuid)),
+        );
         const backupPages = new Map(backup.pages.map((page) => [page.uuid, page]));
-        expect(new Set(note.pages.map((page) => page.uuid))).toEqual(new Set(backupPages.keys()));
         for (const page of note.pages) {
           const expected = backupPages.get(page.uuid)!;
           expect(page.pdf, page.uuid).toEqual(expected.pdf);
@@ -114,6 +151,59 @@ describe.skipIf(!parityDir)('sync folder parity with backups', () => {
           const skipped = editedAfter(lastChangeMs, page.objects, expected.objects);
           expect(liveObjects(page.objects, skipped), page.uuid).toEqual(
             liveObjects(expected.objects, skipped),
+          );
+        }
+      },
+      NOTEBOOK_TIMEOUT_MS,
+    );
+  }
+
+  for (const name of names) {
+    it(
+      `${name} written as .note`,
+      () => {
+        const replayed = readSyncFolder(join(parityDir!, `${name}${SYNC_SUFFIX}`));
+        const backupBytes = readFileSync(join(parityDir!, `${name}.note`));
+        const noteInfo = backupMember(backupBytes, replayed.notebook.id, 'note/pb/note_info');
+        const extra = backupMember(backupBytes, replayed.notebook.id, 'extra/pb/extra');
+        // One backup does not decode (see above); its library records are still usable.
+        let backupOrder: string[] | null = null;
+        try {
+          backupOrder = readNote(backupBytes).pages.map((page) => page.uuid);
+        } catch (error) {
+          if (!(error instanceof FormatError)) throw error;
+        }
+        const libraries = noteInfo ? [{ noteInfo, extra }, null] : [null];
+        for (const library of libraries) {
+          const written = readNote(
+            writeSyncNote(replayed.notebook, replayed.files, {
+              title: 'Written',
+              library,
+              nowMs: 1,
+            }),
+          );
+          expect(written.title).toBe('Written');
+          expect(written.uuid).toBe(replayed.notebook.id);
+          const pages = new Map(written.pages.map((page) => [page.uuid, page]));
+          for (const page of replayed.note.pages) {
+            const read = pages.get(page.uuid)!;
+            expect(read.pdf, page.uuid).toEqual(page.pdf);
+            expect(read.template, page.uuid).toEqual(page.template);
+            if (!library)
+              expect([read.width, read.height, read.colorTheme]).toEqual([
+                page.width,
+                page.height,
+                page.colorTheme,
+              ]);
+          }
+          expect(allObjects(written)).toEqual(allObjects(replayed.note));
+          expect(written.notebookObjects.length).toBe(replayed.note.notebookObjects.length);
+          const order = written.pages.map((page) => page.uuid);
+          const expectedOrder = library
+            ? (backupOrder ?? order)
+            : replayed.note.pages.map((page) => page.uuid);
+          expect(order.filter((id) => expectedOrder.includes(id))).toEqual(
+            expectedOrder.filter((id) => order.includes(id)),
           );
         }
       },

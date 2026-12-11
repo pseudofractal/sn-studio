@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Bookmark, FileDown, FileUp, Trash2 } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
-  import { download } from '../lib/export';
+  import { saveToDisk } from '../lib/export';
   import { APP_SLUG } from '../lib/brand';
 
   let name = $state('');
@@ -19,7 +19,10 @@
 
   function exportPresets() {
     const json = JSON.stringify($state.snapshot(studio.presets), null, 2);
-    download(new Blob([json], { type: 'application/json' }), `${APP_SLUG}-presets.json`);
+    void saveToDisk(new Blob([json]), `${APP_SLUG}-presets.json`, {
+      extension: 'json',
+      description: 'Presets',
+    });
   }
 
   async function importPresets(file: File | undefined) {

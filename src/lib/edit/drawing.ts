@@ -14,6 +14,7 @@ import {
   type Rect,
 } from '../format/note';
 import { PAGE_UNITS_PER_WIDTH_MM } from './settings';
+import type { OpenNote } from '../render/scene';
 
 export interface PenKind {
   kind: number;
@@ -182,22 +183,22 @@ export function brushFor(note: Note, kind: number): Brush {
   return { ...DEFAULT_BRUSH, ...screen, alphaFactor };
 }
 
-/** Brushes by note (its source bytes, which edits keep) and pen kind. */
-const noteBrushes = new WeakMap<Uint8Array, Map<number, Brush>>();
+/** Brushes by opened note (its `noteFile`, which edits and sync updates keep) and pen kind. */
+const noteBrushes = new WeakMap<OpenNote['noteFile'], Map<number, Brush>>();
 
 /**
  * `brushFor`, looked up once per note and pen: it reads every stroke of the note, and strokes
  * written here copy the brush they were given, so the answer does not change.
  */
-export function noteBrush(source: Uint8Array, note: Note, kind: number): Brush {
-  let byKind = noteBrushes.get(source);
+export function noteBrush(open: OpenNote, kind: number): Brush {
+  let byKind = noteBrushes.get(open.noteFile);
   if (!byKind) {
     byKind = new Map();
-    noteBrushes.set(source, byKind);
+    noteBrushes.set(open.noteFile, byKind);
   }
   let brush = byKind.get(kind);
   if (!brush) {
-    brush = brushFor(note, kind);
+    brush = brushFor(open.note, kind);
     byKind.set(kind, brush);
   }
   return brush;

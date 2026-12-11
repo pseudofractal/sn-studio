@@ -1,10 +1,17 @@
 <script lang="ts">
-  import { FolderOpen, History, Trash2, Undo2, X } from '@lucide/svelte';
+  import { FolderOpen, Trash2, X } from '@lucide/svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
-  import { APP_NAME } from '../lib/brand';
-  import { recent, type RecentNotebook } from '../lib/recent.svelte';
+  import { DISCLAIMER } from '../lib/brand';
+  import type { RecentNotebook } from '../lib/desktop/api';
+  import { notebooks } from '../lib/notebooks.svelte';
+  import { notebookTitle, syncLibrary } from '../lib/desktop/syncLibrary.svelte';
+  import { onMount } from 'svelte';
 
-  let { onOpen, dragging }: { onOpen: () => void; dragging: boolean } = $props();
+  let {
+    onOpen,
+    onExportPdfs,
+    dragging,
+  }: { onOpen: () => void; onExportPdfs: () => void; dragging: boolean } = $props();
 
   const STAR_COUNT = 170;
   const SPARKLE_SHARE = 0.22;
@@ -91,58 +98,47 @@
     });
   }
 
-  function title(notebook: RecentNotebook): string {
-    return notebook.fileName.replace(/\.note$/i, '');
-  }
-
-  /** Once the switch has been used, it stays in view even when the list is empty. */
-  let hasChangedRemember = $state(false);
   function bookMenu(notebook: RecentNotebook): MenuEntry[] {
-    const hasKept = notebook.keptAt !== null;
     return [
       {
         label: 'Open',
         icon: FolderOpen,
-        disabled: !notebook.hasOpenedFile,
-        action: () => void recent.open(notebook.id, 'opened'),
-      },
-      {
-        label: hasKept ? `Open with edits from ${when(notebook.keptAt ?? 0)}` : 'No kept edits',
-        icon: History,
-        disabled: !hasKept,
-        action: () => void recent.open(notebook.id, 'kept'),
-      },
-      {
-        label: 'Discard kept edits',
-        icon: Undo2,
-        disabled: !hasKept,
-        action: () => void recent.discardKept(notebook.id),
+        disabled: notebook.isMissing,
+        action: () => void notebooks.openRecent(notebook),
       },
       'separator',
       {
         label: 'Forget',
         icon: Trash2,
         danger: true,
-        action: () => void recent.forget(notebook.id),
+        action: () => void notebooks.forget(notebook.id),
       },
     ];
   }
 
-  const showsRecent = $derived(
-    recent.isAvailable && (recent.notebooks.length > 0 || !recent.remember || hasChangedRemember),
-  );
-  const hasShelf = $derived(recent.isAvailable && recent.notebooks.length > 0);
+  const hasShelf = $derived(notebooks.recent.length > 0);
 
   /** Two rows of three: enough to find a recent notebook without the shelf outgrowing the sheet. */
   const SHELF_PREVIEW_COUNT = 6;
   let showsAllBooks = $state(false);
-  const hasHiddenBooks = $derived(recent.notebooks.length > SHELF_PREVIEW_COUNT);
+  const hasHiddenBooks = $derived(notebooks.recent.length > SHELF_PREVIEW_COUNT);
   const shelfBooks = $derived(
-    showsAllBooks ? recent.notebooks : recent.notebooks.slice(0, SHELF_PREVIEW_COUNT),
+    showsAllBooks ? notebooks.recent : notebooks.recent.slice(0, SHELF_PREVIEW_COUNT),
   );
 
   function pages(notebook: RecentNotebook): string {
     return `${notebook.pageCount} page${notebook.pageCount === 1 ? '' : 's'}`;
+  }
+
+  onMount(() => void syncLibrary.restore());
+
+  let showsAllSynced = $state(false);
+  const syncedBooks = $derived(
+    showsAllSynced ? syncLibrary.notebooks : syncLibrary.notebooks.slice(0, SHELF_PREVIEW_COUNT),
+  );
+
+  function changeCount(count: number): string {
+    return `${count} change${count === 1 ? '' : 's'}`;
   }
 
   const abilityGroups = [
@@ -210,11 +206,62 @@
       <div class="intro">
         <h2>An unofficial studio for your StarNote notebooks</h2>
         <p class="muted">
-          Export a notebook from StarNote as a .note file and drop it on this page. Your notes stay
-          in this browser: nothing is uploaded, and after one visit the app works offline.
+          Open a notebook from your StarNote sync folder, or drop an exported .note file on this
+          window. Your notes stay on this computer: the app makes no network requests.
         </p>
       </div>
       <div class="library">
+        <section class="synced" aria-labelledby="sync-heading">
+          <div class="shelf-heading">
+            <h3 id="sync-heading">StarNote sync folder</h3>
+            <span class="shelf-actions">
+              {#if syncLibrary.notebooks.length > SHELF_PREVIEW_COUNT}
+                <button
+                  class="btn btn-ghost btn-sm"
+                  onclick={() => (showsAllSynced = !showsAllSynced)}
+                >
+                  {showsAllSynced ? 'Show fewer' : `Show all ${syncLibrary.notebooks.length}`}
+                </button>
+              {/if}
+              <button class="btn btn-ghost btn-sm" onclick={() => syncLibrary.choose()}>
+                {syncLibrary.folder ? 'Change folder' : 'Choose folder'}
+              </button>
+              <button class="btn btn-ghost btn-sm" onclick={onExportPdfs}>Export as PDFs</button>
+            </span>
+          </div>
+          {#if syncLibrary.folder}
+            <p class="muted folder" title={syncLibrary.folder}>{syncLibrary.folder}</p>
+            {#if syncLibrary.notebooks.length}
+              <ul class="shelf">
+                {#each syncedBooks as notebook (notebook.id)}
+                  <li class="book">
+                    <button
+                      class="book-open"
+                      title={`Open ${notebookTitle(notebook)}, ${changeCount(notebook.changeSetCount)}; it updates as the folder syncs`}
+                      onclick={() => syncLibrary.open(notebook)}
+                    >
+                      <span class="cover">
+                        {#if notebook.thumbnailUrl}
+                          <img src={notebook.thumbnailUrl} alt="" loading="lazy" />
+                        {/if}
+                      </span>
+                      <span class="name">{notebookTitle(notebook)}</span>
+                      <span class="meta muted">{when(notebook.lastChangeMs)}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="muted">No notebooks in this folder yet.</p>
+            {/if}
+          {:else}
+            <p class="muted">
+              Choose the StarNote folder from your Google Drive copy, made with Drive for desktop,
+              rclone or a similar tool. Notebooks update as the folder syncs; your edits are kept in
+              the folder chosen in Settings.
+            </p>
+          {/if}
+        </section>
         {#if hasShelf}
           <section aria-labelledby="recent-heading">
             <div class="shelf-heading">
@@ -225,66 +272,47 @@
                     class="btn btn-ghost btn-sm"
                     onclick={() => (showsAllBooks = !showsAllBooks)}
                   >
-                    {showsAllBooks ? 'Show fewer' : `Show all ${recent.notebooks.length}`}
+                    {showsAllBooks ? 'Show fewer' : `Show all ${notebooks.recent.length}`}
                   </button>
                 {/if}
-                <button class="btn btn-ghost btn-sm" onclick={() => recent.forgetAll()}>
+                <button class="btn btn-ghost btn-sm" onclick={() => notebooks.forgetAll()}>
                   Forget all
                 </button>
               </span>
             </div>
             <ul class="shelf">
               {#each shelfBooks as notebook (notebook.id)}
-                {@const cover = recent.coverUrl(notebook)}
-                {@const hasKeptEdits = notebook.keptAt !== null && notebook.hasOpenedFile}
                 <li class="book" {@attach menu(() => bookMenu(notebook))}>
                   <button
                     class="book-open"
-                    title={`Open ${notebook.fileName}, ${pages(notebook)}`}
-                    onclick={() =>
-                      recent.open(notebook.id, notebook.hasOpenedFile ? 'opened' : 'kept')}
+                    title={notebook.isMissing
+                      ? `${notebook.title} is no longer at ${notebook.origin.kind === 'file' ? notebook.origin.path : ''}`
+                      : `Open ${notebook.title}, ${pages(notebook)}`}
+                    disabled={notebook.isMissing}
+                    onclick={() => notebooks.openRecent(notebook)}
                   >
                     <span class="cover">
-                      {#if cover}<img src={cover} alt="" />{/if}
+                      {#if notebook.coverUrl}<img
+                          src={notebook.coverUrl}
+                          alt=""
+                          loading="lazy"
+                        />{/if}
                     </span>
-                    <span class="name">{title(notebook)}</span>
-                    {#if notebook.hasOpenedFile}
-                      <span class="meta muted">{when(notebook.openedAt)}</span>
-                    {:else}
-                      <span class="meta muted" title="Autosaved in this browser">
-                        Saved {when(notebook.keptAt ?? notebook.openedAt)}
-                      </span>
-                    {/if}
+                    <span class="name">{notebook.title}</span>
+                    <span class="meta muted">
+                      {notebook.isMissing ? 'File moved or deleted' : when(notebook.openedAt)}
+                    </span>
                   </button>
                   <!-- Controls sit on the cover, so every book on the shelf is the same height. -->
                   <span class="cover-controls">
                     <button
                       class="forget btn btn-circle btn-xs"
                       title="Forget this notebook"
-                      aria-label={`Forget ${notebook.fileName}`}
-                      onclick={() => recent.forget(notebook.id)}
+                      aria-label={`Forget ${notebook.title}`}
+                      onclick={() => notebooks.forget(notebook.id)}
                     >
                       <X size={12} />
                     </button>
-                    {#if hasKeptEdits}
-                      <span class="kept">
-                        <button
-                          class="btn btn-primary btn-sm"
-                          title={`Open the copy autosave kept in this browser, ${when(notebook.keptAt ?? 0)}`}
-                          onclick={() => recent.open(notebook.id, 'kept')}
-                        >
-                          With edits
-                        </button>
-                        <button
-                          class="btn btn-square btn-sm"
-                          title="Discard the copy with edits; the notebook stays in the list"
-                          aria-label={`Discard the copy of ${notebook.fileName} with edits`}
-                          onclick={() => recent.discardKept(notebook.id)}
-                        >
-                          <Undo2 size={14} />
-                        </button>
-                      </span>
-                    {/if}
                   </span>
                 </li>
               {/each}
@@ -293,7 +321,7 @@
           <button class="btn btn-primary open" onclick={onOpen}>Choose .note files</button>
         {:else}
           <div class="drop">
-            <p class="muted">Drop .note files anywhere on this page, or</p>
+            <p class="muted">Drop .note files anywhere on this window, or</p>
             <button class="btn btn-primary open" onclick={onOpen}>Choose .note files</button>
           </div>
         {/if}
@@ -311,24 +339,10 @@
             </div>
           {/each}
         </section>
-        {#if showsRecent}
-          <label class="remember">
-            <input
-              type="checkbox"
-              class="checkbox checkbox-primary checkbox-xs"
-              checked={recent.remember}
-              onchange={(event) => {
-                hasChangedRemember = true;
-                void recent.setRemember(event.currentTarget.checked);
-              }}
-            />
-            <span class="muted">Remember notebooks opened here</span>
-          </label>
-        {/if}
       </div>
     </div>
     <p class="muted disclaimer">
-      <span>{APP_NAME} is not made by or affiliated with the makers of StarNote.</span>
+      <span>{DISCLAIMER}</span>
     </p>
   </div>
 </section>
@@ -425,6 +439,7 @@
 
   .library {
     grid-area: library;
+    min-width: 0;
     align-self: stretch;
     display: flex;
     flex-direction: column;
@@ -469,6 +484,17 @@
     height: calc(var(--row) * 2);
     padding-inline: 1.5rem;
     font-size: 1.125rem;
+  }
+
+  .synced + section,
+  .synced + .drop {
+    margin-top: calc(var(--row) * 2);
+  }
+
+  .folder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .shelf + .open,
@@ -643,23 +669,6 @@
     pointer-events: auto;
   }
 
-  .kept {
-    display: flex;
-    gap: 0.25rem;
-    align-self: stretch;
-  }
-
-  /* The sheet's tall line height would wrap a label this narrow. */
-  .kept .btn {
-    line-height: 1.25rem;
-    white-space: nowrap;
-  }
-
-  .kept .btn-primary {
-    flex: 1;
-    padding-inline: 0.5rem;
-  }
-
   .forget {
     opacity: 0;
     transition: opacity 150ms ease-out;
@@ -675,14 +684,6 @@
     .forget {
       opacity: 1;
     }
-  }
-
-  .remember {
-    display: flex;
-    margin-top: calc(var(--row) * 2);
-    align-items: center;
-    gap: 0.5rem;
-    cursor: pointer;
   }
 
   .disclaimer {

@@ -642,18 +642,47 @@ function membersUnder(files: Map<string, Uint8Array>, prefix: string): string[] 
   return [...files.keys()].filter((name) => name.startsWith(prefix)).sort();
 }
 
+/** When a shape list was written, from `shape/<pageId>#<listId>#<ms>.zip`. */
+function shapeListMs(member: string): number {
+  return Number(
+    member
+      .split('#')
+      .pop()!
+      .replace(/\.zip$/i, ''),
+  );
+}
+
+/**
+ * Every page's objects, in list order. Erasing a stroke can write a newer copy of it, marked
+ * deleted, into a newer list while the older list keeps the live copy; only the newest copy of
+ * each object (latest modification, then latest list) is kept, where it stands in its list.
+ */
 function readPageObjects(
   objectLists: Map<string, Uint8Array>,
   markers: FormatMarkers,
 ): Map<string, PageObject[]> {
-  const objectsByPage = new Map<string, PageObject[]>();
-  for (const member of [...objectLists.keys()].sort()) {
-    const pageId = member.split('/').pop()!.split('#')[0];
-    const payload = objectLists.get(member)!;
-    const objects = parseRepeatedMessages(payload).map((fields) =>
+  const lists = [...objectLists.keys()].sort().map((member) => ({
+    pageId: member.split('/').pop()!.split('#')[0],
+    listMs: shapeListMs(member),
+    objects: parseRepeatedMessages(objectLists.get(member)!).map((fields) =>
       parsePageObject(fields, markers),
-    );
-    objectsByPage.set(pageId, [...(objectsByPage.get(pageId) ?? []), ...objects]);
+    ),
+  }));
+  const newest = new Map<string, { object: PageObject; listMs: number }>();
+  for (const { listMs, objects } of lists) {
+    for (const object of objects) {
+      const known = newest.get(object.uuid);
+      const isNewer =
+        !known ||
+        object.modifiedMs > known.object.modifiedMs ||
+        (object.modifiedMs === known.object.modifiedMs && listMs >= known.listMs);
+      if (isNewer) newest.set(object.uuid, { object, listMs });
+    }
+  }
+  const objectsByPage = new Map<string, PageObject[]>();
+  for (const { pageId, objects } of lists) {
+    const kept = objects.filter((object) => newest.get(object.uuid)!.object === object);
+    objectsByPage.set(pageId, [...(objectsByPage.get(pageId) ?? []), ...kept]);
   }
   return objectsByPage;
 }
@@ -698,7 +727,9 @@ function readSegments(files: Map<string, Uint8Array>, markers: FormatMarkers): S
 /**
  * An object's points. The app can leave copies of a segment in several points files, and they
  * can differ (a text box moved after it was written keeps an old copy). A live object names its
- * own file in field 16, so that copy is used; otherwise the copies must agree.
+ * own file in field 16, so that copy is used; otherwise the copies must agree. An erased stroke
+ * that names no file and has differing copies (seen after erasing part of a stroke) takes the
+ * longest, the stroke as first written; erased strokes are drawn only when asked for.
  */
 function objectSegment(
   object: PageObject,
@@ -710,10 +741,11 @@ function objectSegment(
   const own = object.pointsFileId ? byFile.get(`${pageId}#${object.pointsFileId}`) : undefined;
   if (own) return own;
   const [first, ...others] = byFile.values();
-  if (others.some((points) => !samePoints(first, points))) {
-    throw new FormatError(`object ${object.uuid} has conflicting segments`);
-  }
-  return first;
+  if (!others.some((points) => !samePoints(first, points))) return first;
+  if (!object.deleted) throw new FormatError(`object ${object.uuid} has conflicting segments`);
+  return [first, ...others].reduce((longest, points) =>
+    points.length > longest.length ? points : longest,
+  );
 }
 
 function composeAffine(outer: Affine, inner: Affine): Affine {
@@ -872,6 +904,18 @@ export function readNote(data: Uint8Array): Note {
   return readUnpackedNote(unpackNote(data));
 }
 
+/**
+ * The name of the library folder a backup's notebook sits in, from the second `note_info` record
+ * (the folder's own record); null for a notebook at the top of the library.
+ */
+export function libraryFolderTitle(files: Map<string, Uint8Array>): string | null {
+  const noteInfoBytes = files.get('note/pb/note_info');
+  if (!noteInfoBytes) return null;
+  const folderRecord = parseRepeatedMessages(noteInfoBytes)[1];
+  const title = folderRecord ? textField(folderRecord, 6)?.trim() : undefined;
+  return title || null;
+}
+
 /** Decode a `.note` file that `unpackNote` has unzipped; see `readNote`. */
 export function readUnpackedNote({ root, files, objectLists, wrapper }: UnpackedNote): Note {
   const markers = new FormatMarkers();
@@ -891,11 +935,7 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
 
   const objectsByPage = readPageObjects(objectLists, markers);
   const segments = readSegments(files, markers);
-  const allUuids = [...objectsByPage.values()].flat().map((object) => object.uuid);
-  const uuidSet = new Set(allUuids);
-  if (uuidSet.size !== allUuids.length) {
-    throw new FormatError('an object UUID appears more than once across the shape lists');
-  }
+  const uuidSet = new Set([...objectsByPage.values()].flat().map((object) => object.uuid));
   const orphanCount = [...segments.keys()].filter((uuid) => !uuidSet.has(uuid)).length;
   if (orphanCount) throw new FormatError(`${orphanCount} point segments belong to no object`);
   for (const [pageId, objects] of objectsByPage) {

@@ -1126,7 +1126,7 @@
     if (isInkHandoverPending) paint();
     const settings = $state.snapshot(studio.settings);
     const pen = $state.snapshot(studio.pen);
-    const brush = noteBrush(target.open.source, target.open.note, pen.kind);
+    const brush = noteBrush(target.open, pen.kind);
     const colour = pagePainter(target.page, settings)(strokeArgb(pen), 'ink');
     const isPencil = pen.kind === ObjectKind.Pencil;
     writing = {

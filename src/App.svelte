@@ -1,8 +1,21 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { FileUp, Film, Download, Moon, Redo2, Save, Sun, Undo2 } from '@lucide/svelte';
+  import {
+    FileUp,
+    Film,
+    Download,
+    FolderOutput,
+    Moon,
+    Redo2,
+    Save,
+    Settings,
+    Sun,
+    Undo2,
+  } from '@lucide/svelte';
   import { studio, type Workspace } from './lib/studio.svelte';
-  import { recent } from './lib/recent.svelte';
+  import { desktop } from './lib/desktop/api';
+  import { journal } from './lib/journal.svelte';
+  import { notebooks } from './lib/notebooks.svelte';
   import { userFonts } from './lib/userFonts.svelte';
   import { APP_NAME, APP_SLUG } from './lib/brand';
   import PageList from './components/PageList.svelte';
@@ -20,6 +33,8 @@
   import ContextMenu from './components/ContextMenu.svelte';
   import Logo from './components/Logo.svelte';
   import StarSpinner from './components/StarSpinner.svelte';
+  import SettingsDialog from './components/SettingsDialog.svelte';
+  import ArchiveDialog from './components/ArchiveDialog.svelte';
 
   type Theme = 'mocha' | 'latte';
   const THEME_STORAGE_KEY = `${APP_SLUG}.theme`;
@@ -29,12 +44,15 @@
   ];
 
   let theme = $state<Theme>('mocha');
-  let fileInput: HTMLInputElement;
   let dragging = $state(false);
+  let isSettingsOpen = $state(false);
+  let isArchiveOpen = $state(false);
 
   onMount(() => {
-    void recent.load();
+    void notebooks.load();
     void userFonts.load();
+    desktop().onBeforeClose(() => journal.flush());
+    desktop().onOpenRequest((files) => void notebooks.openRequested(files));
     try {
       const stored = localStorage.getItem(THEME_STORAGE_KEY);
       if (stored === 'mocha' || stored === 'latte') theme = stored;
@@ -46,6 +64,12 @@
 
   $effect(() => {
     document.documentElement.dataset.theme = theme;
+  });
+
+  // Every edit is kept in the notebook's journal a moment after it is made.
+  $effect(() => {
+    void studio.revisions;
+    untrack(() => journal.editsChanged());
   });
 
   // Picking up the pen (P, the toolbar) shows the pen's settings in the side panel.
@@ -64,9 +88,8 @@
 
   async function openFiles(files: FileList | null | undefined) {
     if (!files?.length) return;
-    const all = [...files];
-    const fonts = all.filter((file) => /\.(ttf|otf)$/i.test(file.name));
-    const notes = all.filter((file) => !/\.(ttf|otf)$/i.test(file.name));
+    const others = await notebooks.openDropped([...files]);
+    const fonts = others.filter((file) => /\.(ttf|otf)$/i.test(file.name));
     if (fonts.length) {
       const added = await userFonts.addFiles(fonts);
       if (added.length) {
@@ -75,13 +98,6 @@
           `Added font${added.length === 1 ? '' : 's'}: ${added.map((font) => font.name).join(', ')}.`,
         );
       }
-    }
-    if (notes.length) {
-      const opened = await studio.showOpening(
-        notes.map((file) => file.name),
-        () => studio.open(notes),
-      );
-      await recent.add(opened);
     }
   }
 
@@ -158,7 +174,7 @@
   function appMenu(): MenuEntry[] {
     const themeName = theme === 'mocha' ? 'light' : 'dark';
     return [
-      { label: 'Open notes…', icon: FileUp, action: () => fileInput.click() },
+      { label: 'Open notes…', icon: FileUp, action: () => void notebooks.choose() },
       'separator',
       {
         label: 'Undo',
@@ -205,10 +221,6 @@
   bind:innerWidth={studio.windowWidth}
   onkeydown={onKeydown}
   oncontextmenu={onContextMenu}
-  onbeforeunload={(event) => {
-    // Strokes written or erased here live only in this page until a .note file holds them.
-    if (studio.hasAnyUnsavedEdits) event.preventDefault();
-  }}
   ondragover={(event) => {
     // Only files from outside; page reordering in the page list is a drag too.
     if (!event.dataTransfer?.types.includes('Files')) return;
@@ -227,21 +239,10 @@
     <h1 class="mr-2 text-base font-semibold">{APP_NAME}</h1>
     {#if hasNotes}
       <!-- Before anything is open, the welcome page has its own button. -->
-      <button class="btn btn-sm btn-primary" onclick={() => fileInput.click()}>
+      <button class="btn btn-sm btn-primary" onclick={() => notebooks.choose()}>
         <FileUp size={18} /> Open notes
       </button>
     {/if}
-    <input
-      bind:this={fileInput}
-      type="file"
-      accept=".note"
-      multiple
-      class="hidden"
-      onchange={(event) => {
-        openFiles(event.currentTarget.files);
-        event.currentTarget.value = '';
-      }}
-    />
     {#if hasNotes}
       <div class="join ml-2" role="tablist" aria-label="Workspace">
         {#each WORKSPACES as workspace (workspace.id)}
@@ -275,6 +276,22 @@
     {/if}
     <button
       class="btn btn-sm btn-ghost btn-square"
+      onclick={() => (isArchiveOpen = true)}
+      aria-label="Export notebooks as PDFs"
+      title="Export every notebook in a StarNote folder as PDFs"
+    >
+      <FolderOutput size={18} />
+    </button>
+    <button
+      class="btn btn-sm btn-ghost btn-square"
+      onclick={() => (isSettingsOpen = true)}
+      aria-label="Settings"
+      title="Settings"
+    >
+      <Settings size={18} />
+    </button>
+    <button
+      class="btn btn-sm btn-ghost btn-square"
       onclick={toggleTheme}
       aria-label={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
       title={theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
@@ -295,7 +312,19 @@
       {/if}
     </main>
   {:else}
-    <Welcome onOpen={() => fileInput.click()} {dragging} />
+    <Welcome
+      onOpen={() => notebooks.choose()}
+      onExportPdfs={() => (isArchiveOpen = true)}
+      {dragging}
+    />
+  {/if}
+
+  {#if isArchiveOpen}
+    <ArchiveDialog onClose={() => (isArchiveOpen = false)} />
+  {/if}
+
+  {#if isSettingsOpen}
+    <SettingsDialog onClose={() => (isSettingsOpen = false)} />
   {/if}
 
   {#if dragging && hasNotes}

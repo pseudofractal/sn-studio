@@ -27,6 +27,14 @@ export function picturesFor(noteKey: string): Map<string, Picture> {
   return pictures;
 }
 
+/** Drop a closed note's decoded pictures. */
+export function forgetPictures(noteKey: string): void {
+  for (const picture of pictureCache.get(noteKey)?.values() ?? []) {
+    if (picture instanceof ImageBitmap) picture.close();
+  }
+  pictureCache.delete(noteKey);
+}
+
 export interface SceneResult {
   scene: PageScene;
   failures: GeometryFailure[];

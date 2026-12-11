@@ -10,14 +10,20 @@
  * PDF), which is drawn with pdf.js at `PDF_FALLBACK_DPI`.
  */
 import {
+  ParseSpeeds,
+  PDFArray,
+  PDFContentStream,
   PDFDocument,
   PDFName,
+  PDFObjectCopier,
+  PDFRawStream,
+  PDFRef,
   StandardFonts,
+  decodePDFRawStream,
   type PDFEmbeddedPage,
   type PDFFont,
   type PDFImage,
   type PDFPage,
-  type PDFRef,
 } from 'pdf-lib';
 import { APP_NAME } from '../brand';
 import { PAGE_LABEL_SIZE_MM, type SheetLayout } from '../print/layout';
@@ -198,7 +204,7 @@ class PageWriter {
   }
 
   /** The page's resource name of an image or an embedded PDF page. */
-  xObject(object: PDFImage | PDFEmbeddedPage): string {
+  xObject(object: PDFImage | FormPage): string {
     const existing = this.xObjectNames.get(object.ref);
     if (existing) return existing;
     const name = this.page.node.newXObject('X', object.ref).asString();
@@ -219,9 +225,12 @@ class PageWriter {
   }
 }
 
+/** A PDF page as a form XObject spanning `width` × `height` points. */
+type FormPage = Pick<PDFEmbeddedPage, 'ref' | 'width' | 'height'>;
+
 /** A PDF page as embedded: its vectors, or an image when it could not be copied. */
 type EmbeddedPdfPage =
-  { kind: 'vector'; page: PDFEmbeddedPage; rotation: number } | { kind: 'raster'; image: PDFImage };
+  { kind: 'vector'; page: FormPage; rotation: number } | { kind: 'raster'; image: PDFImage };
 
 interface Resources {
   picture: (path: string) => Promise<PDFImage | null>;
@@ -294,6 +303,107 @@ function quarterTurns(angle: number): number {
  * images share them in the output too. A PDF that pdf-lib cannot copy is rendered with pdf.js
  * instead. Throws if a PDF is missing from its note or pdf.js cannot draw it either.
  */
+/** The longest the page's thread works on a PDF before letting the window lay out and paint. */
+const YIELD_AFTER_MS = 25;
+let lastYieldMs = 0;
+
+/**
+ * Hand the thread back to the window when the PDF has kept it busy for `YIELD_AFTER_MS`. Large
+ * notebooks take seconds to write; without this the window cannot resize or redraw meanwhile.
+ */
+async function yieldToWindow(): Promise<void> {
+  if (performance.now() - lastYieldMs < YIELD_AFTER_MS) return;
+  await new Promise((resolve) => setTimeout(resolve));
+  lastYieldMs = performance.now();
+}
+
+interface CropBox {
+  left: number;
+  bottom: number;
+  right: number;
+  top: number;
+}
+
+/** The content streams a copied page draws with, in order; `/Contents` may name an array. */
+function contentStreams(document: PDFDocument, page: PDFPage['node']): PDFRef[] {
+  const contents = page.get(PDFName.of('Contents'));
+  const resolved = contents instanceof PDFRef ? document.context.lookup(contents) : contents;
+  if (resolved instanceof PDFArray) {
+    return resolved.asArray().filter((item): item is PDFRef => item instanceof PDFRef);
+  }
+  return contents instanceof PDFRef ? [contents] : [];
+}
+
+/** Zlib-compress with the browser's own deflate, which also suits PDF's `FlateDecode`. */
+async function deflate(bytes: Uint8Array): Promise<Uint8Array> {
+  const compressed = new Blob([bytes as BlobPart])
+    .stream()
+    .pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(compressed).arrayBuffer());
+}
+
+function decodedContent(document: PDFDocument, ref: PDFRef): Uint8Array {
+  const stream = document.context.lookup(ref);
+  if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
+  if (stream instanceof PDFContentStream) return stream.getUnencodedContents();
+  throw new Error(`page content ${ref.toString()} is not a stream`);
+}
+
+/**
+ * Embed pages of another PDF as form XObjects cropped to `boxes`. pdf-lib's `embedPages` decodes
+ * every page's content and compresses it again with a JavaScript deflate when the PDF is saved,
+ * which takes minutes for a large PDF and holds the window all along. Here a page drawn by one
+ * content stream becomes a form around that stream as copied, still compressed; a page drawn by
+ * several has them joined and compressed with the browser's deflate, and the copies are dropped.
+ */
+async function embedPagesAsForms(
+  document: PDFDocument,
+  pages: PDFPage[],
+  boxes: CropBox[],
+): Promise<FormPage[]> {
+  const { context } = document;
+  const copy = PDFObjectCopier.for(pages[0].node.context, context).copy;
+  const forms: FormPage[] = [];
+  const keptStreams = new Set<PDFRef>();
+  const joinedStreams = new Set<PDFRef>();
+  const newline = Uint8Array.of(0x0a);
+  for (const [index, page] of pages.entries()) {
+    const copied = copy(page.node);
+    const streams = contentStreams(document, copied);
+    const { left, bottom, right, top } = boxes[index];
+    const formEntries = {
+      Type: 'XObject',
+      Subtype: 'Form',
+      FormType: 1,
+      BBox: [left, bottom, right, top],
+      Matrix: [1, 0, 0, 1, -left, -bottom],
+      Resources: copied.normalizedEntries().Resources,
+    };
+    const only = streams.length === 1 ? context.lookup(streams[0]) : null;
+    const canWrapStream =
+      only instanceof PDFRawStream &&
+      !keptStreams.has(streams[0]) &&
+      !joinedStreams.has(streams[0]);
+    let ref: PDFRef;
+    if (canWrapStream) {
+      ref = streams[0];
+      keptStreams.add(ref);
+      for (const [key, value] of context.obj(formEntries).entries()) only.dict.set(key, value);
+    } else {
+      const parts = streams.flatMap((stream) => [decodedContent(document, stream), newline]);
+      const joined = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+      parts.reduce((at, part) => (joined.set(part, at), at + part.length), 0);
+      const dict = context.obj({ ...formEntries, Filter: 'FlateDecode' });
+      ref = context.register(PDFRawStream.of(dict, await deflate(joined)));
+      for (const stream of streams) joinedStreams.add(stream);
+    }
+    forms.push({ ref, width: right - left, height: top - bottom });
+    await yieldToWindow();
+  }
+  for (const stream of joinedStreams) if (!keptStreams.has(stream)) context.delete(stream);
+  return forms;
+}
+
 async function embedPdfPages(
   document: PDFDocument,
   pages: PdfPage[],
@@ -320,7 +430,11 @@ async function embedPdfPages(
     if (!bytes) throw new Error(`PDF ${path} is missing from ${note.title}`);
     const keyOf = (op: PdfPageOp) => `${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`;
     try {
-      const sourceDocument = await PDFDocument.load(bytes, { updateMetadata: false });
+      // Fast rather than Fastest: parsing then pauses between batches of objects.
+      const sourceDocument = await PDFDocument.load(bytes, {
+        updateMetadata: false,
+        parseSpeed: ParseSpeeds.Fast,
+      });
       const sourcePages = ops.map((op) => sourceDocument.getPage(op.pageIndex));
       const boxes = sourcePages.map((page) => {
         const crop = page.getCropBox();
@@ -331,7 +445,7 @@ async function embedPdfPages(
           top: crop.y + crop.height,
         };
       });
-      const copies = await document.embedPages(sourcePages, boxes);
+      const copies = await embedPagesAsForms(document, sourcePages, boxes);
       ops.forEach((op, index) => {
         const rotation = quarterTurns(sourcePages[index].getRotation().angle);
         embedded.set(keyOf(op), { kind: 'vector', page: copies[index], rotation });
@@ -572,7 +686,10 @@ export async function scenesToPdf(
     const pdfPage = (op: PdfPageOp) =>
       embeddedPdfPages.get(`${noteKey}/${pdfPictureKey(op.path, op.pageIndex)}`)!;
     const resources: Resources = { picture, pdfPage, fonts, rasterText: rasterTextImage };
-    for (const op of scene.ops) await writeOp(writer, op, scene, resources);
+    for (const op of scene.ops) {
+      await writeOp(writer, op, scene, resources);
+      await yieldToWindow();
+    }
     writer.out.push('Q');
     if (sheet?.label) {
       labelFont ??= await document.embedFont(StandardFonts.Helvetica);
