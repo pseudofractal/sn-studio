@@ -45,7 +45,9 @@ function openArchive(data: Uint8Array): {
   if (innerNotes.length !== 1) {
     throw new FormatError(`export wrapper should hold one .note, found ${innerNotes.length}`);
   }
-  const inner = withoutDirectories(unzipSync(archive.get(innerNotes[0])!));
+  const innerBytes = archive.get(innerNotes[0])!;
+  archive.clear();
+  const inner = withoutDirectories(unzipSync(innerBytes));
   return { archive: inner, wrapper: version ?? 'missing' };
 }
 
@@ -68,6 +70,8 @@ export function unpackNote(data: Uint8Array): UnpackedNote {
     const inner = withoutDirectories(unzipSync(bytes));
     if (inner.size !== 1) throw new FormatError(`${name}: expected one object list`);
     objectLists.set(name, [...inner.values()][0]);
+    // Drop the zipped copy once unzipped so it is neither held twice nor sent across threads.
+    files.delete(name);
   }
   return { root, files, objectLists, wrapper };
 }

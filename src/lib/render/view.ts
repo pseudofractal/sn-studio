@@ -37,7 +37,7 @@ const FRAME_BUDGET_MS = 10;
 /** Tiles prepared around the visible ones, in tiles on each side. */
 const TILE_MARGIN = 1;
 /** Memory every page's tiles may take together before the least recently shown are dropped. */
-export const TILE_MEMORY_BYTES = 256 * 1024 * 1024;
+export const TILE_MEMORY_BYTES = 64 * 1024 * 1024;
 /** Dropping tiles goes this far below `TILE_MEMORY_BYTES`, so it does not run for every new tile. */
 const TILE_MEMORY_LOW_WATER = 0.9;
 const BYTES_PER_PIXEL = 4;
@@ -311,12 +311,23 @@ function storeTile(level: Level, key: string, tile: Tile): void {
   liveLevels.add(level);
 }
 
+function releaseTileCanvasIfIdle(): void {
+  if (liveLevels.size > 0 || !tileCanvas) return;
+  tileCanvas.width = 0;
+  tileCanvas.height = 0;
+  tileCanvas = null;
+}
+
 function dropTile(level: Level, key: string): void {
   const tile = level.tiles.get(key);
   if (!tile) return;
   tileBytes -= imageBytes(tile.image);
   tile.image.close();
   level.tiles.delete(key);
+  if (level.tiles.size === 0) {
+    liveLevels.delete(level);
+    releaseTileCanvasIfIdle();
+  }
 }
 
 /**
@@ -391,6 +402,7 @@ function releaseLevel(level: Level | null): void {
   for (const key of [...level.tiles.keys()]) dropTile(level, key);
   releaseJobs(level);
   liveLevels.delete(level);
+  releaseTileCanvasIfIdle();
 }
 
 function tileKey(column: number, row: number): string {

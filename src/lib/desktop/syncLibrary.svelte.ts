@@ -254,6 +254,15 @@ class SyncLibrary {
     }, RETRY_MS);
   }
 
+  /** Stop following a synced notebook once it is closed, freeing its change-set state and files. */
+  close(noteKey: string): void {
+    for (const [notebookId, followed] of this.followed) {
+      if (followed.noteKey !== noteKey) continue;
+      clearTimeout(followed.retryTimer);
+      this.followed.delete(notebookId);
+    }
+  }
+
   private async onChange(change: SyncFolderChange): Promise<void> {
     this.refreshListSoon();
     const followed = this.followed.get(change.notebookId);

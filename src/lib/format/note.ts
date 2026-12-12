@@ -931,6 +931,22 @@ export function libraryFolderTitle(files: Map<string, Uint8Array>): string | nul
   return title || null;
 }
 
+/**
+ * Archive folders consumed completely during decoding and never read while rendering or exporting
+ * (saving edits re-reads the original `.note` archive). Dropping them frees raw stroke points and
+ * protobuf records as soon as the note opens.
+ */
+const DECODE_ONLY_PREFIXES = ['shape/', 'point/', 'virtual/', 'note/pb/', 'extra/', 'document/'];
+
+function retainedNoteFiles(files: Map<string, Uint8Array>): Map<string, Uint8Array> {
+  const kept = new Map<string, Uint8Array>();
+  for (const [path, bytes] of files) {
+    if (DECODE_ONLY_PREFIXES.some((prefix) => path.startsWith(prefix))) continue;
+    kept.set(path, bytes);
+  }
+  return kept;
+}
+
 /** Decode a `.note` file that `unpackNote` has unzipped; see `readNote`. */
 export function readUnpackedNote({ root, files, objectLists, wrapper }: UnpackedNote): Note {
   const markers = new FormatMarkers();
@@ -968,7 +984,7 @@ export function readUnpackedNote({ root, files, objectLists, wrapper }: Unpacked
     objectsByPage,
     virtualPages: readVirtualPages(files),
     documentRecord: documentSettingsBytes ? parseMessage(documentSettingsBytes) : null,
-    files,
+    files: retainedNoteFiles(files),
     markers,
   });
 }

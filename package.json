@@ -68,9 +68,9 @@
       "output": "release",
       "buildResources": "build"
     },
+    "compression": "maximum",
     "electronLanguages": [
-      "en-US",
-      "en"
+      "en-US"
     ],
     "files": [
       "dist/**/*",

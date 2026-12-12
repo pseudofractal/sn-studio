@@ -31,12 +31,6 @@ function title(open: OpenNote): string {
   return open.fileName.replace(/\.note$/i, '').replace(BACKUP_STAMP, '');
 }
 
-async function readLocalFile(local: LocalFile): Promise<File> {
-  const response = await fetch(local.url);
-  if (!response.ok) throw new Error(`${local.name} could not be read`);
-  return new File([await response.blob()], local.name);
-}
-
 async function drawCover(open: OpenNote): Promise<Uint8Array | null> {
   const page = open.note.pages[0];
   if (!page || !studio.note(open.key)) return null;
@@ -102,15 +96,14 @@ class Notebooks {
     if (!files.length) return;
     const opened = await studio.showOpening(
       files.map((file) => file.name),
-      async () => {
-        const read = await Promise.all(
-          files.map(async (local) => ({
-            file: await readLocalFile(local),
+      () =>
+        studio.open(
+          files.map((local) => ({
+            url: local.url,
+            fileName: local.name,
             origin: { kind: 'file', path: local.path } satisfies NotebookOrigin,
           })),
-        );
-        return studio.open(read);
-      },
+        ),
     );
     for (const open of opened) await this.adopt(open);
   }
@@ -189,6 +182,7 @@ class Notebooks {
   async close(noteKey: string): Promise<void> {
     await journal.flush();
     studio.close(noteKey);
+    syncLibrary.close(noteKey);
     await journal.detach(noteKey);
   }
 

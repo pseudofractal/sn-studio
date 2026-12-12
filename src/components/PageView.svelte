@@ -116,11 +116,11 @@
    * Pages prepared and drawn ahead past the ones on screen in the direction the view last moved
    * (down the pages scrolling, or the way pages were turned), so they show finished.
    */
-  const PREPARED_PAGES_AHEAD = 4;
+  const PREPARED_PAGES_AHEAD = 2;
   /** Pages prepared and drawn ahead on the other side. */
   const PREPARED_PAGES_BEHIND = 1;
   /** Pages kept past the prepared ones, on each side, so going back does not prepare them again. */
-  const KEPT_MARGIN_PAGES = 4;
+  const KEPT_MARGIN_PAGES = 2;
   /** Share of the tile memory (`TILE_MEMORY_BYTES`) that pages off screen may take when drawn ahead. */
   const PRERENDER_MEMORY_SHARE = 0.5;
 

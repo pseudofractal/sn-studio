@@ -6,10 +6,8 @@
 import { unpackNote, unpackedBuffers, type UnpackedNote } from './noteArchive';
 import { FormatError } from './protobuf';
 
-export interface UnpackRequest {
-  id: number;
-  file: Blob;
-}
+export type UnpackRequest =
+  { id: number; file: Blob } | { id: number; bytes: Uint8Array } | { id: number; url: string };
 
 export type UnpackResponse =
   | { id: number; unpacked: UnpackedNote }
@@ -17,10 +15,20 @@ export type UnpackResponse =
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
+async function readRequestBytes(request: UnpackRequest): Promise<Uint8Array> {
+  if ('bytes' in request) return request.bytes;
+  if ('url' in request) {
+    const response = await fetch(request.url);
+    if (!response.ok) throw new Error(`could not be read (${response.status})`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return new Uint8Array(await request.file.arrayBuffer());
+}
+
 scope.onmessage = async (event: MessageEvent<UnpackRequest>) => {
-  const { id, file } = event.data;
+  const { id } = event.data;
   try {
-    const unpacked = unpackNote(new Uint8Array(await file.arrayBuffer()));
+    const unpacked = unpackNote(await readRequestBytes(event.data));
     const response: UnpackResponse = { id, unpacked };
     scope.postMessage(response, unpackedBuffers(unpacked));
   } catch (error) {

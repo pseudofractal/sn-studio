@@ -14,6 +14,22 @@ const pathCache = new WeakMap<FlatRings, Path2D>();
 /** Dot grid paths by their centres (shared between scenes) and radius. */
 const dotsPathCache = new WeakMap<Float32Array, Map<number, Path2D>>();
 
+function traceRingsInto(target: Path2D | Context2D, rings: FlatRings): void {
+  let offset = 0;
+  for (const length of rings.lengths) {
+    if (length > 0) {
+      const startX = rings.coords[offset];
+      const startY = rings.coords[offset + 1];
+      target.moveTo(startX, startY);
+      for (let vertex = 1; vertex < length; vertex++) {
+        target.lineTo(rings.coords[offset + 2 * vertex], rings.coords[offset + 2 * vertex + 1]);
+      }
+      target.lineTo(startX, startY);
+    }
+    offset += 2 * length;
+  }
+}
+
 /**
  * The rings as one path. Each ring is closed with a line back to its start rather than
  * `closePath`, which in Chromium takes time proportional to the path so far: a pen stroke of a few
@@ -23,19 +39,7 @@ export function ringsPath(rings: FlatRings): Path2D {
   const cached = pathCache.get(rings);
   if (cached) return cached;
   const path = new Path2D();
-  let offset = 0;
-  for (const length of rings.lengths) {
-    if (length > 0) {
-      const startX = rings.coords[offset];
-      const startY = rings.coords[offset + 1];
-      path.moveTo(startX, startY);
-      for (let vertex = 1; vertex < length; vertex++) {
-        path.lineTo(rings.coords[offset + 2 * vertex], rings.coords[offset + 2 * vertex + 1]);
-      }
-      path.lineTo(startX, startY);
-    }
-    offset += 2 * length;
-  }
+  traceRingsInto(path, rings);
   pathCache.set(rings, path);
   return path;
 }
@@ -126,12 +130,17 @@ function grainTile(): Float32Array {
   return grainOpacity;
 }
 
+const MAX_GRAIN_PATTERNS = 12;
 const grainPatterns = new Map<string, OffscreenCanvas>();
 
 function grainCanvas(color: Rgba): OffscreenCanvas {
   const key = cssColor(color);
   const cached = grainPatterns.get(key);
-  if (cached) return cached;
+  if (cached) {
+    grainPatterns.delete(key);
+    grainPatterns.set(key, cached);
+    return cached;
+  }
   const size = GRAIN_TILE_PIXELS;
   const canvas = new OffscreenCanvas(size, size);
   const context = canvas.getContext('2d')!;
@@ -145,6 +154,13 @@ function grainCanvas(color: Rgba): OffscreenCanvas {
   }
   context.putImageData(image, 0, 0);
   grainPatterns.set(key, canvas);
+  if (grainPatterns.size > MAX_GRAIN_PATTERNS) {
+    const oldestKey = grainPatterns.keys().next().value!;
+    const oldest = grainPatterns.get(oldestKey)!;
+    grainPatterns.delete(oldestKey);
+    oldest.width = 0;
+    oldest.height = 0;
+  }
   return canvas;
 }
 
@@ -160,10 +176,16 @@ function grainPattern(context: Context2D, color: Rgba): CanvasPattern {
   }
   const key = cssColor(color);
   let pattern = byColor.get(key);
-  if (!pattern) {
-    pattern = context.createPattern(grainCanvas(color), 'repeat')!;
-    pattern.setTransform(GRAIN_TRANSFORM ?? new DOMMatrix().scale(1 / GRAIN_PIXELS_PER_UNIT));
+  if (pattern) {
+    byColor.delete(key);
     byColor.set(key, pattern);
+    return pattern;
+  }
+  pattern = context.createPattern(grainCanvas(color), 'repeat')!;
+  pattern.setTransform(GRAIN_TRANSFORM ?? new DOMMatrix().scale(1 / GRAIN_PIXELS_PER_UNIT));
+  byColor.set(key, pattern);
+  if (byColor.size > MAX_GRAIN_PATTERNS) {
+    byColor.delete(byColor.keys().next().value!);
   }
   return pattern;
 }
@@ -267,6 +289,11 @@ export interface CanvasOptions {
   selected?: ReadonlySet<string>;
   /** Device pixel at which the viewport's top-left corner is drawn (default: the origin). */
   origin?: { x: number; y: number };
+  /**
+   * Cache `Path2D` instances per `FlatRings` (default true). Turn off for one-shot renders
+   * (thumbnails, PNG exports) so Skia `Path2D` allocations do not build up in native memory.
+   */
+  cachePaths?: boolean;
 }
 
 /** A dot grid's path, built once per grid: a page holds thousands of dots. */
@@ -360,11 +387,23 @@ export function drawOp(
     }
     case 'fill': {
       context.fillStyle = op.grain ? grainPattern(context, op.color) : cssColor(op.color);
-      context.fill(ringsPath(op.rings), 'nonzero');
+      if (options.cachePaths === false) {
+        context.beginPath();
+        traceRingsInto(context, op.rings);
+        context.fill('nonzero');
+        if (options.selected?.has(op.uuid)) {
+          context.lineWidth = 2 / options.scale;
+          context.strokeStyle = 'rgb(255 59 48)';
+          context.stroke();
+        }
+        return;
+      }
+      const path = ringsPath(op.rings);
+      context.fill(path, 'nonzero');
       if (options.selected?.has(op.uuid)) {
         context.lineWidth = 2 / options.scale;
         context.strokeStyle = 'rgb(255 59 48)';
-        context.stroke(ringsPath(op.rings));
+        context.stroke(path);
       }
       return;
     }
@@ -402,6 +441,9 @@ export async function sceneToPng(
     Math.round((right - left) * scale),
     Math.round((bottom - top) * scale),
   );
-  drawScene(canvas.getContext('2d')!, scene, { scale, pictures });
-  return canvas.convertToBlob({ type: 'image/png' });
+  drawScene(canvas.getContext('2d')!, scene, { scale, pictures, cachePaths: false });
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  canvas.width = 0;
+  canvas.height = 0;
+  return blob;
 }

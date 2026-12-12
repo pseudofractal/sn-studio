@@ -76,7 +76,11 @@
       const context = canvas.getContext('2d')!;
       context.fillStyle = '#fff';
       context.fillRect(0, 0, canvas.width, canvas.height);
-      drawScene(context, scene, { scale, pictures: picturesFor(pageRef.noteKey) });
+      drawScene(context, scene, {
+        scale,
+        pictures: picturesFor(pageRef.noteKey),
+        cachePaths: false,
+      });
       failed = false;
     }).catch(() => {
       if (run === generation) failed = true;

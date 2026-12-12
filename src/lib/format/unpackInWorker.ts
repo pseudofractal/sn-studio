@@ -7,18 +7,43 @@ import type { UnpackedNote } from './noteArchive';
 import type { UnpackRequest, UnpackResponse } from './noteArchive.worker';
 import { FormatError } from './protobuf';
 
+/** Stop the unpack worker once it sits idle so its unzip heap is returned to the OS. */
+const IDLE_TERMINATE_MS = 2_000;
+
+export type UnpackSource = Blob | Uint8Array | { url: string };
+
 interface Pending {
   resolve: (unpacked: UnpackedNote) => void;
   reject: (error: Error) => void;
 }
 
 let worker: Worker | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
 let nextRequest = 1;
 const pending = new Map<number, Pending>();
+
+function cancelIdleTermination(): void {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+}
+
+function scheduleIdleTermination(): void {
+  cancelIdleTermination();
+  if (pending.size > 0 || !worker) return;
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    if (pending.size > 0 || !worker) return;
+    worker.terminate();
+    worker = null;
+  }, IDLE_TERMINATE_MS);
+}
 
 function settle(response: UnpackResponse): void {
   const request = pending.get(response.id);
   pending.delete(response.id);
+  scheduleIdleTermination();
   if (!request) return;
   if ('unpacked' in response) {
     request.resolve(response.unpacked);
@@ -30,14 +55,16 @@ function settle(response: UnpackResponse): void {
 
 /** Reject every waiting request and drop the worker; the next notebook starts a fresh one. */
 function failAll(failed: Worker, error: Error): void {
+  cancelIdleTermination();
   for (const request of pending.values()) request.reject(error);
   pending.clear();
   failed.terminate();
   if (worker === failed) worker = null;
 }
 
-/** The worker, started on first use and kept for the next notebook. */
+/** The worker, started on first use and terminated once idle. */
 function unpackWorker(): Worker {
+  cancelIdleTermination();
   if (worker) return worker;
   const started = new Worker(new URL('./noteArchive.worker.ts', import.meta.url), {
     type: 'module',
@@ -56,11 +83,21 @@ function unpackWorker(): Worker {
 }
 
 /** Unzip a `.note` file off the main thread; see `unpackNote`. */
-export function unpackNoteInWorker(file: Blob): Promise<UnpackedNote> {
+export function unpackNoteInWorker(source: UnpackSource): Promise<UnpackedNote> {
   const id = nextRequest++;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    const request: UnpackRequest = { id, file };
-    unpackWorker().postMessage(request);
+    const active = unpackWorker();
+    if (source instanceof Uint8Array) {
+      const request: UnpackRequest = { id, bytes: source };
+      const transferable =
+        source.byteOffset === 0 && source.byteLength === source.buffer.byteLength
+          ? [source.buffer as ArrayBuffer]
+          : [];
+      active.postMessage(request, transferable);
+      return;
+    }
+    const request: UnpackRequest = 'url' in source ? { id, url: source.url } : { id, file: source };
+    active.postMessage(request);
   });
 }

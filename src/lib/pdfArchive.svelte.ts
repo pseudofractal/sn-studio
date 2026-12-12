@@ -116,8 +116,7 @@ class PdfArchive {
     const result: ArchiveResult = { title: backup.title, path: null, pageCount: 0, problems: [] };
     try {
       const bytes = await desktop().readArchiveNote(backup.id);
-      const file = new File([bytes as BlobPart], `${backup.title}.note`);
-      const unpacked = await unpackNoteInWorker(file);
+      const unpacked = await unpackNoteInWorker(bytes);
       const folder = libraryFolderTitle(unpacked.files);
       const note = readUnpackedNote(unpacked);
       if (!note.pages.length) {
@@ -128,7 +127,7 @@ class PdfArchive {
         key,
         fileName: `${backup.title}.note`,
         note,
-        noteFile: async () => new Uint8Array(await file.arrayBuffer()),
+        noteFile: () => desktop().readArchiveNote(backup.id),
         origin: { kind: 'file', path: backup.path },
       };
       const pages = note.pages.map((_, pageIndex) => ({

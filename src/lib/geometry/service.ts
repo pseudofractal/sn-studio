@@ -5,15 +5,33 @@
  */
 import type { PageObject } from '../format/note';
 import type { GeometryRequest, GeometryResponse } from './geometry.worker';
-import type { GeometryFailure, GeometryQuality, ObjectGeometry } from './objects';
+import type { FlatRings, GeometryFailure, GeometryQuality, ObjectGeometry } from './objects';
 
+/**
+ * Workers for exports, which the user waits on: halving them made a 78-page PDF export about 40%
+ * slower with no lower peak memory.
+ */
 const MAX_WORKERS = 4;
+/** Workers for on-screen geometry, fewer to keep memory low while reading. */
+const ON_SCREEN_WORKERS = 2;
 /** Objects per request: small enough to spread work, large enough to amortise messaging. */
 const OBJECTS_PER_REQUEST = 40;
+/**
+ * Maximum typed-array bytes held in the on-screen (`pieces`) geometry cache before the least
+ * recently used objects are dropped. `union` export geometry is never retained in this cache.
+ */
+export const GEOMETRY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+/** Stop idle geometry workers after this pause so their isolates return memory to the OS. */
+const IDLE_TERMINATE_MS = 8_000;
 
 interface Pending {
   resolve: (response: GeometryResponse) => void;
   reject: (error: Error) => void;
+}
+
+interface CacheEntry {
+  value: ObjectGeometry;
+  bytes: number;
 }
 
 export interface GeometryBatch {
@@ -21,22 +39,64 @@ export interface GeometryBatch {
   failures: GeometryFailure[];
 }
 
+function flatRingsBytes(rings: FlatRings): number {
+  return rings.coords.byteLength + rings.lengths.byteLength;
+}
+
+function geometryBytes(geometry: ObjectGeometry): number {
+  let bytes = flatRingsBytes(geometry.stroke);
+  for (const fill of geometry.fills) bytes += flatRingsBytes(fill.rings);
+  if (geometry.hatch) bytes += flatRingsBytes(geometry.hatch);
+  return bytes;
+}
+
 export class GeometryService {
   private workers: Worker[] = [];
   private readonly maxWorkers: number;
+  private readonly maxCacheBytes: number;
+  private readonly idleTerminateMs: number;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private nextWorker = 0;
   private nextRequest = 1;
   private pending = new Map<number, Pending>();
-  private cache = new Map<string, ObjectGeometry>();
+  private cache = new Map<string, CacheEntry>();
+  private cacheBytes = 0;
   private failures = new Map<string, GeometryFailure>();
 
-  constructor() {
+  constructor(options: { maxCacheBytes?: number; idleTerminateMs?: number } = {}) {
     const available = typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2;
     this.maxWorkers = Math.max(1, Math.min(MAX_WORKERS, available - 1));
+    this.maxCacheBytes = options.maxCacheBytes ?? GEOMETRY_CACHE_MAX_BYTES;
+    this.idleTerminateMs = options.idleTerminateMs ?? IDLE_TERMINATE_MS;
+  }
+
+  private cancelIdleTermination(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  private scheduleIdleTermination(): void {
+    this.cancelIdleTermination();
+    if (this.pending.size > 0 || this.workers.length === 0) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.pending.size === 0) this.terminateWorkers();
+    }, this.idleTerminateMs);
+  }
+
+  /** Terminate every worker isolate and clear the pool; the next request spawns fresh ones. */
+  terminateWorkers(): void {
+    this.cancelIdleTermination();
+    for (const worker of this.workers) worker.terminate();
+    this.workers = [];
+    this.nextWorker = 0;
   }
 
   /** Spawn geometry workers lazily on first use so startup does not pay for idle worker isolates. */
   private ensureWorkers(needed: number): void {
+    this.cancelIdleTermination();
     const target = Math.min(this.maxWorkers, Math.max(1, needed));
     while (this.workers.length < target) {
       const worker = new Worker(new URL('./geometry.worker.ts', import.meta.url), {
@@ -45,12 +105,14 @@ export class GeometryService {
       worker.onmessage = (event: MessageEvent<GeometryResponse>) => {
         const pending = this.pending.get(event.data.id);
         this.pending.delete(event.data.id);
+        this.scheduleIdleTermination();
         pending?.resolve(event.data);
       };
       worker.onerror = (event) => {
         const error = new Error(`geometry worker failed: ${event.message}`);
         for (const pending of this.pending.values()) pending.reject(error);
         this.pending.clear();
+        this.terminateWorkers();
       };
       this.workers.push(worker);
     }
@@ -58,6 +120,38 @@ export class GeometryService {
 
   private key(noteKey: string, uuid: string, widthScale: number, quality: GeometryQuality) {
     return `${noteKey}/${uuid}@${widthScale}/${quality}`;
+  }
+
+  private getCached(key: string): ObjectGeometry | undefined {
+    const entry = this.cache.get(key);
+    if (!entry) return undefined;
+    // Promote on hit so eviction drops the least recently used objects first.
+    this.cache.delete(key);
+    this.cache.set(key, entry);
+    return entry.value;
+  }
+
+  private setCached(key: string, value: ObjectGeometry): void {
+    const previous = this.cache.get(key);
+    if (previous) {
+      this.cacheBytes -= previous.bytes;
+      this.cache.delete(key);
+    }
+    const bytes = geometryBytes(value);
+    this.cache.set(key, { value, bytes });
+    this.cacheBytes += bytes;
+    for (const [oldestKey, oldest] of this.cache) {
+      if (this.cacheBytes <= this.maxCacheBytes || this.cache.size <= 1) break;
+      this.cache.delete(oldestKey);
+      this.cacheBytes -= oldest.bytes;
+    }
+  }
+
+  private deleteCached(key: string): void {
+    const entry = this.cache.get(key);
+    if (!entry) return;
+    this.cacheBytes -= entry.bytes;
+    this.cache.delete(key);
   }
 
   private request(objects: PageObject[], widthScale: number, quality: GeometryQuality) {
@@ -83,38 +177,56 @@ export class GeometryService {
     quality: GeometryQuality,
     onProgress?: (fraction: number) => void,
   ): Promise<GeometryBatch> {
-    const keys = objects.map((object) => this.key(noteKey, object.uuid, widthScale, quality));
-    const missing = objects.filter(
-      (_, index) => !this.cache.has(keys[index]) && !this.failures.has(keys[index]),
-    );
+    const cacheable = quality === 'pieces';
+    const geometry = new Map<string, ObjectGeometry>();
+    const failuresByUuid = new Map<string, GeometryFailure>();
+    const missing: PageObject[] = [];
+    for (const object of objects) {
+      if (cacheable) {
+        const key = this.key(noteKey, object.uuid, widthScale, quality);
+        const cached = this.getCached(key);
+        if (cached) {
+          geometry.set(object.uuid, cached);
+          continue;
+        }
+        const failure = this.failures.get(key);
+        if (failure) {
+          failuresByUuid.set(object.uuid, failure);
+          continue;
+        }
+      }
+      missing.push(object);
+    }
     let done = objects.length - missing.length;
     onProgress?.(objects.length ? done / objects.length : 1);
     const chunks: PageObject[][] = [];
     for (let start = 0; start < missing.length; start += OBJECTS_PER_REQUEST) {
       chunks.push(missing.slice(start, start + OBJECTS_PER_REQUEST));
     }
-    if (chunks.length > 0) this.ensureWorkers(chunks.length);
+    const workerLimit = cacheable ? ON_SCREEN_WORKERS : this.maxWorkers;
+    if (chunks.length > 0) this.ensureWorkers(Math.min(chunks.length, workerLimit));
     await Promise.all(
       chunks.map(async (chunk) => {
         const response = await this.request(chunk, widthScale, quality);
         for (const result of response.results) {
-          this.cache.set(this.key(noteKey, result.uuid, widthScale, quality), result);
+          geometry.set(result.uuid, result);
+          if (cacheable)
+            this.setCached(this.key(noteKey, result.uuid, widthScale, quality), result);
         }
         for (const failure of response.failures) {
-          this.failures.set(this.key(noteKey, failure.uuid, widthScale, quality), failure);
+          failuresByUuid.set(failure.uuid, failure);
+          if (cacheable)
+            this.failures.set(this.key(noteKey, failure.uuid, widthScale, quality), failure);
         }
         done += chunk.length;
         onProgress?.(done / objects.length);
       }),
     );
-    const geometry = new Map<string, ObjectGeometry>();
     const failures: GeometryFailure[] = [];
-    objects.forEach((object, index) => {
-      const cached = this.cache.get(keys[index]);
-      if (cached) geometry.set(object.uuid, cached);
-      const failure = this.failures.get(keys[index]);
+    for (const object of objects) {
+      const failure = failuresByUuid.get(object.uuid);
       if (failure) failures.push(failure);
-    });
+    }
     return { geometry, failures };
   }
 
@@ -128,25 +240,33 @@ export class GeometryService {
     widthScale: number,
     quality: GeometryQuality,
   ): void {
-    this.cache.set(this.key(noteKey, geometry.uuid, widthScale, quality), geometry);
+    if (quality !== 'pieces') return;
+    this.setCached(this.key(noteKey, geometry.uuid, widthScale, quality), geometry);
   }
 
   /** Forget what was computed for these objects of a note, because they changed. */
   forgetObjects(noteKey: string, uuids: ReadonlySet<string>): void {
     if (!uuids.size) return;
     const prefix = `${noteKey}/`;
-    for (const map of [this.cache, this.failures] as Map<string, unknown>[]) {
-      for (const key of [...map.keys()]) {
-        if (!key.startsWith(prefix)) continue;
-        if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) map.delete(key);
-      }
+    for (const key of [...this.cache.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) this.deleteCached(key);
+    }
+    for (const key of [...this.failures.keys()]) {
+      if (!key.startsWith(prefix)) continue;
+      if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) this.failures.delete(key);
     }
   }
 
   /** Forget everything computed for a note (when it is closed). */
   forget(noteKey: string): void {
-    for (const map of [this.cache, this.failures] as Map<string, unknown>[]) {
-      for (const key of [...map.keys()]) if (key.startsWith(`${noteKey}/`)) map.delete(key);
+    const prefix = `${noteKey}/`;
+    for (const key of [...this.cache.keys()]) {
+      if (key.startsWith(prefix)) this.deleteCached(key);
     }
+    for (const key of [...this.failures.keys()]) {
+      if (key.startsWith(prefix)) this.failures.delete(key);
+    }
+    if (this.cache.size === 0 && this.pending.size === 0) this.terminateWorkers();
   }
 }

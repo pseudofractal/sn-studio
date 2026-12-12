@@ -22,8 +22,8 @@ import type { PageScene, PdfPageOp } from './scene';
 
 /** Bitmap widths a PDF page is rendered at, in pixels. Requests round up to the next one. */
 const RASTER_WIDTHS = [256, 512, 1024, 2048, 3072];
-/** Pixels of PDF bitmaps kept across all notes (about 190 MB at 4 bytes a pixel). */
-const PIXEL_BUDGET = 48_000_000;
+/** Pixels of PDF bitmaps kept across all notes (about 64 MB at 4 bytes a pixel). */
+const PIXEL_BUDGET = 16_000_000;
 
 /** Pages a view waits for are rendered before pages for thumbnails and previews. */
 export type RenderPriority = 'view' | 'background';
@@ -354,5 +354,7 @@ export async function pdfPagePng(
   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
   const blob = await canvas.convertToBlob({ type: 'image/png' });
+  canvas.width = 0;
+  canvas.height = 0;
   return new Uint8Array(await blob.arrayBuffer());
 }

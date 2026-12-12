@@ -265,24 +265,40 @@ export class Studio {
   }
 
   /** Open `.note` files; returns the notes that opened. Problems are reported as messages. */
-  async open(files: Iterable<{ file: File; origin: NotebookOrigin }>): Promise<OpenNote[]> {
+  async open(
+    files: Iterable<
+      | { file: File; origin: NotebookOrigin }
+      | { url: string; fileName: string; origin: NotebookOrigin }
+    >,
+  ): Promise<OpenNote[]> {
     const opened: OpenNote[] = [];
-    for (const { file, origin } of files) {
+    for (const source of files) {
+      const fileName = 'url' in source ? source.fileName : source.file.name;
       try {
-        const note = readUnpackedNote(await unpackNoteInWorker(file));
+        const unpacked = await unpackNoteInWorker(
+          'url' in source ? { url: source.url } : source.file,
+        );
+        const note = readUnpackedNote(unpacked);
         if (note.format.changed.length) {
           const saving = note.format.canSave
             ? ''
             : ' Saving it back to .note is turned off so the notebook is not damaged.';
           this.report(
             'info',
-            `${file.name} was saved by a StarNote newer than ${KNOWN_APP_VERSION} (new: ${describeChanges(note.format)}). It is shown as well as possible; see Info for details.${saving}`,
+            `${fileName} was saved by a StarNote newer than ${KNOWN_APP_VERSION} (new: ${describeChanges(note.format)}). It is shown as well as possible; see Info for details.${saving}`,
           );
         }
         const key = `note${nextNoteNumber++}`;
-        // The file's bytes are read again only to save, so they are not held twice meanwhile.
-        const noteFile = async () => new Uint8Array(await file.arrayBuffer());
-        const open: OpenNote = { key, fileName: file.name, note, noteFile, origin };
+        // URL-backed notes re-read from disk only to save, so the raw archive is never pinned in RAM.
+        const noteFile =
+          'url' in source
+            ? async () => {
+                const response = await fetch(source.url);
+                if (!response.ok) throw new Error(`${fileName} could not be read`);
+                return new Uint8Array(await response.arrayBuffer());
+              }
+            : async () => new Uint8Array(await source.file.arrayBuffer());
+        const open: OpenNote = { key, fileName, note, noteFile, origin: source.origin };
         this.addNote(open);
         opened.push(open);
       } catch (error) {
@@ -290,7 +306,7 @@ export class Studio {
           error instanceof FormatError
             ? `it does not match the known .note layout (${error.message})`
             : (error as Error).message;
-        this.report('error', `Could not open ${file.name}: ${reason}`);
+        this.report('error', `Could not open ${fileName}: ${reason}`);
       }
     }
     return opened;
