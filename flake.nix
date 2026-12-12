@@ -35,12 +35,16 @@
 
       devShells = eachSystem (pkgs: {
         default = pkgs.mkShell {
-          # poppler-utils renders exported PDFs for visual checks; rclone tries the Linux sync guide.
-          packages = with pkgs; [
-            nodejs_24
-            poppler-utils
-            rclone
-          ];
+          # poppler-utils renders exported PDFs for visual checks; rclone tries the Linux sync guide;
+          # xvfb-run gives Electron checks a display that always draws (see AGENTS.md).
+          packages =
+            with pkgs;
+            [
+              nodejs_24
+              poppler-utils
+              rclone
+            ]
+            ++ lib.optionals stdenv.hostPlatform.isLinux [ xvfb-run ];
           shellHook = ''
             export PATH="$PWD/node_modules/.bin:$PATH"
             echo "sn-studio: npm ci; npm run dev"

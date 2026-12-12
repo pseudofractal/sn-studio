@@ -159,6 +159,18 @@ npm run package  # installers in release/: only dist/ and dist-desktop/ in an as
 nix build        # the Nix package in result/; `nix flake check` evaluates every output
 ```
 
+Electron checks (`bench:electron`, Playwright `_electron` runs) on a Linux desktop: run them on a
+virtual display from the dev shell. Wayland compositors such as niri send no frame callbacks to a
+window outside the visible view, so screenshots and `requestAnimationFrame` waits stall there, and
+benchmark numbers pick up compositor noise.
+
+```sh
+env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1920x1200x24" npm run bench:electron
+```
+
+Electron chooses Wayland from `XDG_SESSION_TYPE`, hence the override. `xvfb-run`'s default 640x480
+screen is too small for the page view.
+
 ## Commits
 
 Use `type(scope): concise description`, one primary type and scope per commit, with short factual
