@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { ObjectKind, type InkPoint } from '../src/lib/format/note';
 import { brushFor, strokeObject, WRITING_PENS } from '../src/lib/edit/drawing';
 import { liveOutline, penOutline, type LivePoint } from '../src/lib/geometry/pens';
-import { outlinePieces, signedArea } from '../src/lib/geometry/polygons';
-import { unionRings } from '../src/lib/geometry/union';
+import { signedArea, type Rings } from '../src/lib/geometry/polygons';
+import { outlineRings } from '../src/lib/geometry/union';
 import { extendOutline, type Outline } from '../src/lib/geometry/strokes';
 
 const EMPTY_NOTE = { pages: [] } as never;
@@ -64,29 +64,28 @@ function strokeOf(kind: number, points: InkPoint[]) {
   });
 }
 
-function rings(outline: Outline) {
-  return unionRings(outlinePieces(outline));
-}
-
-/** Area of `outline` further than `EDGE_TOLERANCE` from `other`. */
-function areaOutside(outline: Outline, other: Outline): number {
+/** Area of `rings` further than `EDGE_TOLERANCE` from `otherRings`. */
+function areaOutside(rings: Rings, otherRings: Rings): number {
   const widened = Clipper.inflatePathsD(
-    rings(other),
+    otherRings,
     EDGE_TOLERANCE,
     JoinType.Round,
     EndType.Polygon,
     MITER_LIMIT,
     UNION_PRECISION,
   );
-  return Clipper.differenceD(rings(outline), widened, FillRule.NonZero, UNION_PRECISION).reduce(
+  return Clipper.differenceD(rings, widened, FillRule.NonZero, UNION_PRECISION).reduce(
     (sum, ring) => sum + signedArea(ring),
     0,
   );
 }
 
+/** Each outline is unioned once: a union of a long highlighter stroke takes about half a second. */
 function expectSameShape(live: Outline, finished: Outline): void {
-  expect(areaOutside(live, finished)).toBeLessThanOrEqual(ROUNDING_AREA);
-  expect(areaOutside(finished, live)).toBeLessThanOrEqual(ROUNDING_AREA);
+  const liveRings = outlineRings(live);
+  const finishedRings = outlineRings(finished);
+  expect(areaOutside(liveRings, finishedRings)).toBeLessThanOrEqual(ROUNDING_AREA);
+  expect(areaOutside(finishedRings, liveRings)).toBeLessThanOrEqual(ROUNDING_AREA);
 }
 
 /** Feed the points one by one, taking settled pieces now and then, as the page view does. */
