@@ -13,6 +13,7 @@
  */
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { hasSyncedNotebooks } from './syncFolder.cjs';
 import type { GuideLink, SetupPlatform } from '../src/lib/desktop/types';
 
 export const STAR_NOTE_FOLDER_NAME = 'StarNote';
@@ -68,14 +69,18 @@ export async function driveRoots(
   return [];
 }
 
-/** Every StarNote folder that has synced, directly in a root or one level below it. */
+/**
+ * Every StarNote folder with a synced notebook, directly in a root or one level below it: the
+ * folders that following would accept, so one still being copied for the first time is left out.
+ */
 export async function findStarNoteFolders(roots: string[]): Promise<string[]> {
   const found = new Set<string>();
   for (const root of roots) {
     if (!(await isFolder(root))) continue;
     for (const parent of [root, ...(await subfolders(root))]) {
       const candidate = join(parent, STAR_NOTE_FOLDER_NAME);
-      if (await isFolder(join(candidate, SYNC_FOLDER_NAME))) found.add(candidate);
+      const hasSyncFolder = await isFolder(join(candidate, SYNC_FOLDER_NAME));
+      if (hasSyncFolder && (await hasSyncedNotebooks(candidate))) found.add(candidate);
     }
   }
   return [...found];

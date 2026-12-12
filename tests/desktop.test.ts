@@ -54,12 +54,19 @@ describe('driveSetup', () => {
     return path;
   }
 
+  /** A StarNote folder as a sync tool copies it, with one notebook unless `isEmpty`. */
+  function makeStarNote(isEmpty: boolean, ...parts: string[]): Promise<string> {
+    const documentFolder = [...parts, 'StarNote', 'sync', 'v1', 'account', 'document'];
+    return makeFolder(...documentFolder, ...(isEmpty ? [] : [NOTEBOOK_A]));
+  }
+
   it('finds synced StarNote folders in a Drive root or one level below, in any language', async () => {
-    await makeFolder('G', 'My Drive', 'StarNote', 'sync');
-    await makeFolder('G', 'Meine Ablage', 'StarNote', 'sync');
-    await makeFolder('H', 'StarNote', 'sync');
+    await makeStarNote(false, 'G', 'My Drive');
+    await makeStarNote(false, 'G', 'Meine Ablage');
+    await makeStarNote(false, 'H');
     await makeFolder('I', 'My Drive', 'StarNote');
-    const roots = ['G', 'H', 'I', 'missing'].map((name) => join(folder, name));
+    await makeStarNote(true, 'J');
+    const roots = ['G', 'H', 'I', 'J', 'missing'].map((name) => join(folder, name));
     const found = await driveSetup.findStarNoteFolders(roots);
     expect(found.sort()).toEqual(
       [
@@ -68,6 +75,18 @@ describe('driveSetup', () => {
         join(folder, 'H', 'StarNote'),
       ].sort(),
     );
+  });
+
+  it('says when a sync folder has no notebook yet, and when there is none', async () => {
+    const empty = await makeStarNote(true, 'copying');
+    const starNote = join(empty, '..', '..', '..', '..');
+    await expect(syncFolder.findDocumentFolder(starNote)).rejects.toThrow(
+      'no notebook has synced into it yet',
+    );
+    const other = await makeFolder('other');
+    await expect(syncFolder.findDocumentFolder(other)).rejects.toThrow('holds no StarNote sync');
+    await makeFolder('copying', 'StarNote', 'sync', 'v1', 'account', 'document', NOTEBOOK_A);
+    expect(await syncFolder.findDocumentFolder(starNote)).toBe(empty);
   });
 
   it('looks in every Google Drive account under macOS CloudStorage, not other providers', async () => {

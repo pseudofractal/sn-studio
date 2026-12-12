@@ -11,6 +11,7 @@
   const { canSearch, onFollowed }: { canSearch: boolean; onFollowed: () => void } = $props();
 
   const isMac = $derived(syncSetup.status?.platform === 'macos');
+  const isLinux = $derived(syncSetup.status?.platform === 'linux');
 
   async function follow(pick: () => Promise<boolean>) {
     if (await pick()) onFollowed();
@@ -54,7 +55,14 @@
   <div role="note" class="alert alert-warning alert-soft flex-col items-start gap-1">
     <p>No StarNote folder with synced notebooks was found yet. Check that:</p>
     <ul class="list-disc pl-5">
-      <li>Drive for desktop is running and signed in to the account StarNote syncs to.</li>
+      {#if isLinux}
+        <li>
+          The first rclone copy to <code>~/StarNote</code> has finished. With many notebooks it takes
+          a few minutes.
+        </li>
+      {:else}
+        <li>Drive for desktop is running and signed in to the account StarNote syncs to.</li>
+      {/if}
       <li>
         StarNote has synced at least once, so My Drive has a StarNote folder with sync inside.
       </li>

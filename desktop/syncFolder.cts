@@ -44,35 +44,58 @@ async function subfolders(path: string): Promise<string[]> {
   }
 }
 
-/** A folder holding notebook folders: `document/`, below `v1/<accountId>/`. */
-async function isDocumentFolder(path: string): Promise<boolean> {
-  if (basename(path) !== 'document') return false;
-  const notebooks = (await subfolders(path)).filter((folder) => isNotebookId(basename(folder)));
-  return notebooks.length > 0;
+const DOCUMENT_FOLDER_NAME = 'document';
+
+/** The notebook folders in a `document/` folder. */
+async function notebookFolders(documentFolder: string): Promise<string[]> {
+  const folders = await subfolders(documentFolder);
+  return folders.filter((folder) => isNotebookId(basename(folder)));
 }
 
 /**
  * The `document/` folder at or below `chosen`, which may be the `StarNote` folder or any folder on
- * the way down. With several accounts, the one with the most notebooks is used.
+ * the way down. With several accounts, the one with the most notebooks is used. A `document/`
+ * folder without notebooks yet, as during a sync tool's first copy, gets its own message.
  */
 export async function findDocumentFolder(chosen: string): Promise<string> {
   const found: string[] = [];
+  let hasEmptyDocumentFolder = false;
   let level = [chosen];
   for (let depth = 0; depth <= SEARCH_DEPTH && level.length; depth++) {
     const next: string[] = [];
     for (const folder of level) {
-      if (await isDocumentFolder(folder)) found.push(folder);
-      else next.push(...(await subfolders(folder)));
+      if (basename(folder) !== DOCUMENT_FOLDER_NAME) {
+        next.push(...(await subfolders(folder)));
+      } else if ((await notebookFolders(folder)).length) {
+        found.push(folder);
+      } else {
+        hasEmptyDocumentFolder = true;
+      }
     }
     level = next;
+  }
+  if (!found.length && hasEmptyDocumentFolder) {
+    throw new Error(
+      `${chosen} has a StarNote sync folder, but no notebook has synced into it yet. Wait until your Drive sync tool has copied the notebooks, then choose it again.`,
+    );
   }
   if (!found.length) {
     throw new Error(
       `${chosen} holds no StarNote sync folder (sync/v1/<account>/document). Choose the StarNote folder your Drive sync tool keeps.`,
     );
   }
-  const sizes = await Promise.all(found.map(async (folder) => (await subfolders(folder)).length));
+  const sizes = await Promise.all(
+    found.map(async (folder) => (await notebookFolders(folder)).length),
+  );
   return found[sizes.indexOf(Math.max(...sizes))];
+}
+
+/** Whether a notebook has synced into `folder`, so that following it would work. */
+export async function hasSyncedNotebooks(folder: string): Promise<boolean> {
+  return findDocumentFolder(folder).then(
+    () => true,
+    () => false,
+  );
 }
 
 /** Every file below `folder`, as paths relative to it with `/` separators. */
