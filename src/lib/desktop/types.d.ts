@@ -52,6 +52,71 @@ export interface SyncFolderChange {
   paths: string[];
 }
 
+/** The platforms the sync setup guide tells apart. */
+export type SetupPlatform = 'windows' | 'macos' | 'linux' | 'other';
+
+export interface DriveSetupStatus {
+  platform: SetupPlatform;
+  /** Whether Google Drive for desktop is installed; null on platforms it is not made for. */
+  isDriveInstalled: boolean | null;
+  /** What the Linux guide needs; null on other platforms. */
+  linux: LinuxSetupStatus | null;
+  /** The address of each page the guide links to, for copying the guide as text. */
+  guideLinks: Record<GuideLink, string>;
+}
+
+/** The distribution families the Linux guide has commands for. */
+export type LinuxDistro = 'arch' | 'ubuntu' | 'fedora' | 'nixos' | 'other';
+/** How this app was installed, which decides what it can see of the system. */
+export type LinuxPackaging = 'appimage' | 'flatpak' | 'other';
+
+export interface LinuxSetupStatus {
+  /** Found from `os-release`: `ID`, then `ID_LIKE`. */
+  distro: LinuxDistro;
+  /** The distribution's own name, for example "Arch Linux". */
+  distroName: string;
+  packaging: LinuxPackaging;
+  flatpakId: string | null;
+  /** Whether Nix is installed (`/nix/store` exists), on NixOS or beside another distribution. */
+  hasNix: boolean;
+  hasHomeManager: boolean;
+  /** Whether systemd runs this computer, so a user timer can repeat the copy. */
+  hasSystemd: boolean;
+  /** rclone's path outside the Nix store; null when not found (always in a Flatpak). */
+  rclonePath: string | null;
+  /** The rclone remote the guide creates. */
+  rcloneRemote: string;
+  /** The folder in My Drive StarNote syncs to. */
+  driveFolder: string;
+  /** Where the copy goes: `~/StarNote`. */
+  copyFolder: string;
+  /** How often the timer copies new changes. */
+  copyIntervalMinutes: number;
+  /** Name of the systemd service and timer, without the suffix. */
+  copyUnit: string;
+  /** The unit files' text, with the rclone path found (or `/usr/bin/rclone`). */
+  copyUnits: { service: string; timer: string };
+  /** The rclone package and the timer as a home-manager module and as a NixOS module. */
+  nixSnippets: { homeManager: string; nixos: string };
+  /** `enabled` once systemd starts the timer; `added` when its files are there only. */
+  copyTimer: 'missing' | 'added' | 'enabled' | 'different';
+}
+
+/** Pages the sync setup guide links to; the main process holds their addresses. */
+export type GuideLink =
+  | 'driveDownload'
+  | 'driveHelp'
+  | 'driveMacHelp'
+  | 'driveOffline'
+  | 'driveStreamMirror'
+  | 'myDrive'
+  | 'googleCloudDriveApi'
+  | 'googleCloudAuth'
+  | 'googleCloudClients'
+  | 'rcloneClientId'
+  | 'rcloneInstall'
+  | 'insync';
+
 /** A folder chosen in the settings; the StarNote folder follows from the sync folder instead. */
 export type ChoosableFolder = 'save' | 'export';
 
@@ -142,6 +207,16 @@ export interface DesktopApi {
 
   /** Ask for the sync folder; null when the dialog was cancelled. Throws when it is not one. */
   chooseSyncFolder(): Promise<SyncLibraryListing | null>;
+  /** Follow a StarNote folder that `findStarNoteFolders` found, as if chosen in the dialog. */
+  useFoundSyncFolder(folder: string): Promise<SyncLibraryListing>;
+  /** The platform and whether Google Drive for desktop is installed. */
+  driveSetupStatus(): Promise<DriveSetupStatus>;
+  /** StarNote folders that have synced, in the places Google Drive for desktop keeps My Drive. */
+  findStarNoteFolders(): Promise<string[]>;
+  /** Write the Linux copy timer's unit files to the user's systemd folder; the new status. */
+  addCopyTimer(): Promise<DriveSetupStatus>;
+  /** Open one of the setup guide's pages in the system's browser. */
+  openGuideLink(link: GuideLink): Promise<void>;
   /** The folder chosen last time, listed again; null when none was chosen. Throws when it cannot be opened. */
   restoreSyncFolder(): Promise<SyncLibraryListing | null>;
   listSyncFolder(): Promise<SyncLibraryListing | null>;

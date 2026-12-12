@@ -98,13 +98,25 @@ class SyncLibrary {
     }
   }
 
-  async choose(): Promise<void> {
+  /** Ask for the sync folder and follow it; false when cancelled or it could not be opened. */
+  choose(): Promise<boolean> {
+    return this.follow(() => desktop().chooseSyncFolder());
+  }
+
+  /** Follow a StarNote folder the setup guide found; false when it could not be opened. */
+  useFound(folder: string): Promise<boolean> {
+    return this.follow(() => desktop().useFoundSyncFolder(folder));
+  }
+
+  private async follow(pick: () => Promise<SyncLibraryListing | null>): Promise<boolean> {
     try {
-      const listing = await desktop().chooseSyncFolder();
+      const listing = await pick();
       if (listing) this.show(listing);
       await settings.load();
+      return listing !== null;
     } catch (error) {
       studio.report('error', mainProcessMessage(error));
+      return false;
     }
   }
 

@@ -10,7 +10,17 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as rendererBrand from '../src/lib/brand';
 import { uuid7 as newUuid7 } from '../src/lib/journalEntries';
-import { backups, brand, journal, paths, pdfArchive, syncFolder, uuid7 } from './desktopModules';
+import {
+  backups,
+  brand,
+  driveSetup,
+  journal,
+  linuxSetup,
+  paths,
+  pdfArchive,
+  syncFolder,
+  uuid7,
+} from './desktopModules';
 
 const encoder = new TextEncoder();
 const NOTEBOOK_A = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -34,6 +44,143 @@ describe('brand', () => {
   it('names the app in the main process as the page does', () => {
     expect(brand.APP_NAME).toBe(rendererBrand.APP_NAME);
     expect(brand.APP_SLUG).toBe(rendererBrand.APP_SLUG);
+  });
+});
+
+describe('driveSetup', () => {
+  async function makeFolder(...parts: string[]): Promise<string> {
+    const path = join(folder, ...parts);
+    await mkdir(path, { recursive: true });
+    return path;
+  }
+
+  it('finds synced StarNote folders in a Drive root or one level below, in any language', async () => {
+    await makeFolder('G', 'My Drive', 'StarNote', 'sync');
+    await makeFolder('G', 'Meine Ablage', 'StarNote', 'sync');
+    await makeFolder('H', 'StarNote', 'sync');
+    await makeFolder('I', 'My Drive', 'StarNote');
+    const roots = ['G', 'H', 'I', 'missing'].map((name) => join(folder, name));
+    const found = await driveSetup.findStarNoteFolders(roots);
+    expect(found.sort()).toEqual(
+      [
+        join(folder, 'G', 'Meine Ablage', 'StarNote'),
+        join(folder, 'G', 'My Drive', 'StarNote'),
+        join(folder, 'H', 'StarNote'),
+      ].sort(),
+    );
+  });
+
+  it('looks in every Google Drive account under macOS CloudStorage, not other providers', async () => {
+    await makeFolder('Library', 'CloudStorage', 'GoogleDrive-someone@example.com');
+    await makeFolder('Library', 'CloudStorage', 'OneDrive-Personal');
+    const roots = await driveSetup.driveRoots('macos', folder, {});
+    expect(roots).toContain(
+      join(folder, 'Library', 'CloudStorage', 'GoogleDrive-someone@example.com'),
+    );
+    expect(roots.some((root) => root.includes('OneDrive'))).toBe(false);
+  });
+
+  it('looks on every Windows drive letter and in the user folder', async () => {
+    const roots = await driveSetup.driveRoots('windows', folder, { USERPROFILE: 'C:\\Users\\me' });
+    expect(roots).toContain('G:\\');
+    expect(roots).toContain('C:\\Users\\me');
+  });
+
+  it('names the platforms and opens only its own guide pages', () => {
+    expect(driveSetup.setupPlatform('win32')).toBe('windows');
+    expect(driveSetup.setupPlatform('darwin')).toBe('macos');
+    expect(driveSetup.setupPlatform('freebsd')).toBe('other');
+    expect(driveSetup.isGuideLink('driveDownload')).toBe(true);
+    expect(driveSetup.isGuideLink('https://example.com')).toBe(false);
+    expect(driveSetup.isGuideLink('toString')).toBe(false);
+    for (const url of Object.values(driveSetup.GUIDE_LINKS)) expect(url).toMatch(/^https:\/\//);
+  });
+});
+
+describe('linuxSetup', () => {
+  const osRelease = (id: string, idLike?: string) =>
+    linuxSetup.parseOsRelease(`NAME="Test"\nID=${id}\n${idLike ? `ID_LIKE="${idLike}"\n` : ''}`);
+
+  it('reads os-release with and without quotes', () => {
+    const fields = linuxSetup.parseOsRelease(
+      'NAME="Arch Linux"\nPRETTY_NAME=\'Arch Linux\'\nID=arch\n# comment\n\nBUILD_ID=rolling\n',
+    );
+    expect(fields).toMatchObject({ NAME: 'Arch Linux', PRETTY_NAME: 'Arch Linux', ID: 'arch' });
+  });
+
+  it('gives derived distributions their parent family', () => {
+    expect(linuxSetup.distroFamily(osRelease('arch'))).toBe('arch');
+    expect(linuxSetup.distroFamily(osRelease('manjaro', 'arch'))).toBe('arch');
+    expect(linuxSetup.distroFamily(osRelease('endeavouros', 'arch'))).toBe('arch');
+    expect(linuxSetup.distroFamily(osRelease('ubuntu', 'debian'))).toBe('ubuntu');
+    expect(linuxSetup.distroFamily(osRelease('linuxmint', 'ubuntu debian'))).toBe('ubuntu');
+    expect(linuxSetup.distroFamily(osRelease('debian'))).toBe('ubuntu');
+    expect(linuxSetup.distroFamily(osRelease('fedora'))).toBe('fedora');
+    expect(linuxSetup.distroFamily(osRelease('nobara', 'fedora'))).toBe('fedora');
+    expect(linuxSetup.distroFamily(osRelease('nixos'))).toBe('nixos');
+    expect(linuxSetup.distroFamily(osRelease('rhel', 'centos fedora'))).toBe('fedora');
+    expect(linuxSetup.distroFamily(osRelease('opensuse-tumbleweed', 'opensuse suse'))).toBe(
+      'other',
+    );
+    expect(linuxSetup.distroFamily({})).toBe('other');
+  });
+
+  it('tells a Flatpak or an AppImage from other installs', () => {
+    expect(linuxSetup.linuxPackaging({}, true)).toBe('flatpak');
+    expect(linuxSetup.linuxPackaging({ APPIMAGE: '/apps/sn.AppImage' }, false)).toBe('appimage');
+    expect(linuxSetup.linuxPackaging({}, false)).toBe('other');
+  });
+
+  it('looks for rclone on PATH and in Nix profiles, never inside the Nix store', () => {
+    const candidates = linuxSetup.rcloneCandidates(
+      { PATH: '/nix/store/abc-rclone/bin:/usr/bin', USER: 'me' },
+      '/home/me',
+    );
+    expect(candidates.some((path) => path.startsWith('/nix/store/'))).toBe(false);
+    expect(candidates).toContain('/home/me/.nix-profile/bin/rclone');
+    expect(candidates).toContain('/etc/profiles/per-user/me/bin/rclone');
+    expect(candidates).toContain('/run/current-system/sw/bin/rclone');
+    expect(candidates.filter((path) => path === '/usr/bin/rclone')).toHaveLength(1);
+  });
+
+  it('copies read-only into ~/StarNote with the rclone found', () => {
+    const { service, timer } = linuxSetup.copyUnits('/home/me/.nix-profile/bin/rclone');
+    expect(service).toContain(
+      'ExecStart=/home/me/.nix-profile/bin/rclone copy starnote:StarNote %h/StarNote --fast-list',
+    );
+    expect(timer).toContain('WantedBy=timers.target');
+    const { homeManager, nixos } = linuxSetup.nixSnippets();
+    expect(homeManager).toContain('"${pkgs.rclone}/bin/rclone copy starnote:StarNote');
+    expect(nixos).toContain('wantedBy = [ "timers.target" ];');
+  });
+
+  it('adds the timer files, keeps identical ones and refuses to replace others', async () => {
+    const bin = await mkdir(join(folder, 'bin'), { recursive: true }).then(() =>
+      join(folder, 'bin'),
+    );
+    await writeFile(join(bin, 'rclone'), '');
+    const env = { PATH: bin, XDG_CONFIG_HOME: join(folder, 'config') };
+    const units = join(folder, 'config', 'systemd', 'user');
+    const servicePath = join(units, `${linuxSetup.COPY_UNIT}.service`);
+
+    let status = await linuxSetup.linuxSetupStatus(env, folder);
+    expect(status.rclonePath).toBe(join(bin, 'rclone'));
+    expect(status.copyTimer).toBe('missing');
+
+    await linuxSetup.addCopyTimer(env, folder);
+    expect(await readFile(servicePath, 'utf8')).toContain(`${join(bin, 'rclone')} copy`);
+    status = await linuxSetup.linuxSetupStatus(env, folder);
+    expect(status.copyTimer).toBe('added');
+    await linuxSetup.addCopyTimer(env, folder);
+
+    await writeFile(servicePath, '[Service]\nExecStart=/bin/true\n');
+    expect((await linuxSetup.linuxSetupStatus(env, folder)).copyTimer).toBe('different');
+    await expect(linuxSetup.addCopyTimer(env, folder)).rejects.toThrow('already exists');
+    expect(await readFile(servicePath, 'utf8')).toBe('[Service]\nExecStart=/bin/true\n');
+
+    await mkdir(join(units, 'timers.target.wants'), { recursive: true });
+    await writeFile(join(units, 'timers.target.wants', `${linuxSetup.COPY_UNIT}.timer`), '');
+    expect((await linuxSetup.linuxSetupStatus(env, folder)).copyTimer).toBe('enabled');
   });
 });
 

@@ -49,7 +49,23 @@ Several notebooks can be open at once.
 
 SN Studio can follow StarNote's Google Drive sync folder. Bring the folder to your computer
 yourself, with Google Drive for desktop, rclone, or a similar tool, then choose it on the start
-page (the `StarNote` folder, or any folder above `sync/v1/<account>/document`). Notebooks update as
+page (the `StarNote` folder, or any folder above `sync/v1/<account>/document`). **Set up Google
+Drive sync** on the start page walks through it:
+
+- **Windows and macOS:** turn on sync in StarNote, install Drive for desktop, make the `StarNote`
+  folder available offline, and find it on this computer.
+- **Linux:** Google makes no Drive for desktop for Linux, and GNOME 50 dropped its Drive
+  integration, so the guide sets up rclone. It reads `os-release` to show commands for Arch,
+  Ubuntu or Debian, Fedora, NixOS or Home Manager. The steps make a Google sign-in client of your
+  own (rclone's shared one is being retired), create a read-only `starnote` remote, copy the
+  folder to `~/StarNote` with `rclone copy`, and repeat the copy every 2 minutes with a systemd
+  user timer. The app can write the timer's two files, or you can use the Nix module it shows. It
+  uses a copy rather than `rclone mount`, because a FUSE mount reports no changes to the app's
+  file watcher.
+
+The guide's links open in your browser; the app itself still makes no requests. **Copy guide**
+copies the guide as shown, with its links and commands, as Markdown to paste into a chat or an
+AI agent. A pasted client secret is replaced by a placeholder. Notebooks update as
 soon as the copy on your computer changes, which depends on how often your sync tool pulls from
 Drive.
 

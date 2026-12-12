@@ -10,6 +10,11 @@ const api: DesktopApi = {
   showFolder: (path) => ipcRenderer.invoke('settings:showFolder', path),
 
   chooseSyncFolder: () => ipcRenderer.invoke('sync:choose'),
+  useFoundSyncFolder: (folder) => ipcRenderer.invoke('sync:useFound', folder),
+  driveSetupStatus: () => ipcRenderer.invoke('setup:status'),
+  findStarNoteFolders: () => ipcRenderer.invoke('setup:findStarNoteFolders'),
+  addCopyTimer: () => ipcRenderer.invoke('setup:addCopyTimer'),
+  openGuideLink: (link) => ipcRenderer.invoke('setup:openGuideLink', link),
   restoreSyncFolder: () => ipcRenderer.invoke('sync:restore'),
   listSyncFolder: () => ipcRenderer.invoke('sync:list'),
   readNotebook: (notebookId) => ipcRenderer.invoke('sync:readNotebook', notebookId),

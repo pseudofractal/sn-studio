@@ -2,7 +2,9 @@
 import { createRequire } from 'node:module';
 import type * as Backups from '../desktop/backups.cts';
 import type * as Brand from '../desktop/brand.cts';
+import type * as DriveSetup from '../desktop/driveSetup.cts';
 import type * as Journal from '../desktop/journal.cts';
+import type * as LinuxSetup from '../desktop/linuxSetup.cts';
 import type * as Paths from '../desktop/paths.cts';
 import type * as PdfArchive from '../desktop/pdfArchive.cts';
 import type * as SyncFolder from '../desktop/syncFolder.cts';
@@ -13,7 +15,9 @@ const load = <T>(name: string): T => require(`../dist-desktop/${name}.cjs`) as T
 
 export const backups = load<typeof Backups>('backups');
 export const brand = load<typeof Brand>('brand');
+export const driveSetup = load<typeof DriveSetup>('driveSetup');
 export const journal = load<typeof Journal>('journal');
+export const linuxSetup = load<typeof LinuxSetup>('linuxSetup');
 export const paths = load<typeof Paths>('paths');
 export const pdfArchive = load<typeof PdfArchive>('pdfArchive');
 export const syncFolder = load<typeof SyncFolder>('syncFolder');

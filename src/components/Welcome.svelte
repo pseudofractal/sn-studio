@@ -10,8 +10,15 @@
   let {
     onOpen,
     onExportPdfs,
+    onSetUpSync,
     dragging,
-  }: { onOpen: () => void; onExportPdfs: () => void; dragging: boolean } = $props();
+  }: {
+    onOpen: () => void;
+    onExportPdfs: () => void;
+    /** Open the guide to setting up Google Drive sync. */
+    onSetUpSync: () => void;
+    dragging: boolean;
+  } = $props();
 
   const STAR_COUNT = 170;
   const SPARKLE_SHARE = 0.22;
@@ -227,6 +234,9 @@
                 {syncLibrary.folder ? 'Change folder' : 'Choose folder'}
               </button>
               <button class="btn btn-ghost btn-sm" onclick={onExportPdfs}>Export as PDFs</button>
+              {#if syncLibrary.folder}
+                <button class="btn btn-ghost btn-sm" onclick={onSetUpSync}>Setup guide</button>
+              {/if}
             </span>
           </div>
           {#if syncLibrary.folder}
@@ -260,6 +270,11 @@
               rclone or a similar tool. Notebooks update as the folder syncs; your edits are kept in
               the folder chosen in Settings.
             </p>
+            <div>
+              <button class="btn btn-primary btn-sm" onclick={onSetUpSync}>
+                Set up Google Drive sync
+              </button>
+            </div>
           {/if}
         </section>
         {#if hasShelf}

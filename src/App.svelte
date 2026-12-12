@@ -36,6 +36,7 @@
   import StarSpinner from './components/StarSpinner.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import ArchiveDialog from './components/ArchiveDialog.svelte';
+  import SyncSetupDialog from './components/SyncSetupDialog.svelte';
 
   const WORKSPACES: { id: Workspace; label: string }[] = [
     { id: 'edit', label: 'Edit' },
@@ -45,6 +46,7 @@
   let dragging = $state(false);
   let isSettingsOpen = $state(false);
   let isArchiveOpen = $state(false);
+  let isSyncSetupOpen = $state(false);
 
   onMount(() => {
     void notebooks.load();
@@ -297,8 +299,13 @@
     <Welcome
       onOpen={() => notebooks.choose()}
       onExportPdfs={() => (isArchiveOpen = true)}
+      onSetUpSync={() => (isSyncSetupOpen = true)}
       {dragging}
     />
+  {/if}
+
+  {#if isSyncSetupOpen}
+    <SyncSetupDialog onClose={() => (isSyncSetupOpen = false)} />
   {/if}
 
   {#if isArchiveOpen}

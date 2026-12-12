@@ -9,15 +9,26 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } from 'electron';
 import { createReadStream, type FSWatcher } from 'node:fs';
 import { mkdir, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import type {
   AppSettings,
   ChoosableFolder,
+  DriveSetupStatus,
   SaveKind,
   SyncLibraryListing,
 } from '../src/lib/desktop/types';
 import { backupRecords, newestBackups } from './backups.cjs';
+import {
+  driveRoots,
+  findStarNoteFolders,
+  GUIDE_LINKS,
+  isDriveInstalled,
+  isGuideLink,
+  setupPlatform,
+} from './driveSetup.cjs';
+import { addCopyTimer, linuxSetupStatus } from './linuxSetup.cjs';
 import { appendJournal, readJournal, saveNoteCopy } from './journal.cjs';
 import { APP_NAME, APP_SLUG } from './brand.cjs';
 import { isInside, pathBelow } from './paths.cjs';
@@ -264,6 +275,41 @@ async function followSyncFolder(window: BrowserWindow, chosen: string) {
   return listFollowed();
 }
 
+/** Follow `chosen` and remember it for the next launch. */
+async function useSyncFolder(window: BrowserWindow, chosen: string): Promise<SyncLibraryListing> {
+  const listing = await followSyncFolder(window, chosen);
+  await updateStoredSettings({ syncFolder: listing.folder });
+  return listing;
+}
+
+/** The StarNote folders the setup guide found last; only these can be followed without a dialog. */
+let foundStarNoteFolders: string[] = [];
+
+function handleSetup(): void {
+  const platform = setupPlatform(process.platform);
+  const setupStatus = async (): Promise<DriveSetupStatus> => ({
+    platform,
+    isDriveInstalled: await isDriveInstalled(platform, process.env),
+    linux: platform === 'linux' ? await linuxSetupStatus(process.env, homedir()) : null,
+    guideLinks: GUIDE_LINKS,
+  });
+  ipcMain.handle('setup:status', setupStatus);
+  ipcMain.handle('setup:addCopyTimer', async () => {
+    if (platform !== 'linux') throw new Error('The copy timer is for Linux only.');
+    await addCopyTimer(process.env, homedir());
+    return setupStatus();
+  });
+  ipcMain.handle('setup:findStarNoteFolders', async () => {
+    const roots = await driveRoots(platform, homedir(), process.env);
+    foundStarNoteFolders = await findStarNoteFolders(roots);
+    return foundStarNoteFolders;
+  });
+  ipcMain.handle('setup:openGuideLink', async (_event, link: unknown) => {
+    if (!isGuideLink(link)) throw new Error(`not a page of the setup guide: ${String(link)}`);
+    await shell.openExternal(GUIDE_LINKS[link]);
+  });
+}
+
 function requireDocumentFolder(): string {
   if (!sync.documentFolder) throw new Error('No sync folder is open.');
   return sync.documentFolder;
@@ -329,9 +375,13 @@ function handleSync(window: BrowserWindow): void {
       properties: ['openDirectory'],
     });
     if (result.canceled || !result.filePaths[0]) return null;
-    const listing = await followSyncFolder(window, result.filePaths[0]);
-    await updateStoredSettings({ syncFolder: listing.folder });
-    return listing;
+    return useSyncFolder(window, result.filePaths[0]);
+  });
+  ipcMain.handle('sync:useFound', (_event, folder: unknown) => {
+    if (typeof folder !== 'string' || !foundStarNoteFolders.includes(folder)) {
+      throw new Error(`not a StarNote folder found on this computer: ${String(folder)}`);
+    }
+    return useSyncFolder(window, folder);
   });
   ipcMain.handle('sync:restore', async () => {
     if (sync.chosen && sync.documentFolder) return listFollowed();
@@ -525,6 +575,7 @@ app.whenReady().then(() => {
   const window = createWindow();
   openRequests.window = window;
   handleSettings(window);
+  handleSetup();
   handleSync(window);
   handleArchive(window);
   handleFiles(window);

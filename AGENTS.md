@@ -99,7 +99,18 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   `PenSample` draws a pen's sample stroke; `EditsStatus` (journal state and "Save .note copy") is
   shared by the Write and Export sections; `SettingsDialog` holds `SettingsFolders` (sync, StarNote, save and
   export folders, each a `FolderSetting`) and `SettingsPreferences` (theme, finger writing, recent
-  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page with the recent and synced notebooks. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
+  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page with the recent and synced notebooks;
+  `SyncSetupDialog` is the Google Drive setup guide (`SyncSetupWindows`, `SyncSetupMac`, and for
+  Linux `LinuxSetupSummary`, `SyncSetupLinux`, `LinuxGoogleClient`, `LinuxInstallRclone`,
+  `LinuxKeepCopied`; shared `SetupStep`, `GuideLink`, `CommandBlock`, `FindStarNoteFolder`;
+  state in `src/lib/desktop/syncSetup.svelte.ts`, Linux commands in
+  `src/lib/desktop/linuxGuide.ts`). **Copy guide** copies the guide as shown as Markdown
+  (`src/lib/guideMarkdown.ts`, driven by `data-guide-*` attributes on the guide's elements; a
+  command block's `guideText` keeps pasted secrets out). `src/lib/copyFeedback.svelte.ts` is the
+  shared "Copied" state of copy buttons. The main process side is `desktop/driveSetup.cts`, which holds
+  the only external links and opens them with `shell.openExternal`, and `desktop/linuxSetup.cts`,
+  which reads `os-release`, finds rclone and Nix, and writes the copy timer's unit files. It runs
+  no programs and never reads rclone's config, which holds the Drive token. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
   the `menu()` attachment), `ContextMenu.svelte` (mounted once in `App.svelte`, which also has the
   general menu), and `pageActions.svelte.ts` for actions several menus share.
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape
