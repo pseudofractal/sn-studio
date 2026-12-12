@@ -3,8 +3,9 @@
  *
  * Every piece is emitted so that each part of it winds positively (positive shoelace area in page
  * coordinates). Filling all pieces of an outline as one path with the nonzero rule therefore
- * paints exactly their union, even where a piece crosses itself. `unionRings` merges the pieces
- * into a few clean rings (outer rings positive, holes negative), which keeps exports small.
+ * paints exactly their union, even where a piece crosses itself. `unionRings` (in `union.ts`, kept
+ * apart so the main thread does not bundle `clipper2-ts`) merges the pieces into a few clean rings
+ * (outer rings positive, holes negative), which keeps exports small.
  *
  * A round chain becomes one closed path, as the reference rasteriser defines it: each segment is
  * the trapezoid between the perpendicular offsets ±r at its two ends, and each end of the chain a
@@ -15,7 +16,6 @@
  * full disc instead. An open end (a chain cut where another piece carries on) is cut straight across
  * instead of capped. Arcs are polygonised so no chord is further than `ARC_TOLERANCE` from the arc.
  */
-import { Clipper, FillRule, type PathD, type PathsD } from 'clipper2-ts';
 import type { Point } from '../format/note';
 import type { Chain, Outline } from './strokes';
 
@@ -23,15 +23,18 @@ import type { Chain, Outline } from './strokes';
 export const ARC_TOLERANCE = 0.01;
 const MIN_ARC_SEGMENTS_PER_TURN = 8;
 const MAX_ARC_SEGMENTS_PER_TURN = 256;
-/** Decimal places Clipper keeps; 3 = 0.001 page units, ten times finer than the arcs. */
-const UNION_PRECISION = 3;
 /** Joints turning more than this (radians) get a full disc rather than a join arc. */
 const SHARP_TURN = Math.PI / 2;
 /** Segments shorter than this (page units) are merged into their start node. */
 const MIN_SEGMENT_LENGTH = 1e-9;
+const TWO_PI = 2 * Math.PI;
 
-export type Ring = PathD;
-export type Rings = PathsD;
+export interface RingPoint {
+  x: number;
+  y: number;
+}
+export type Ring = RingPoint[];
+export type Rings = Ring[];
 
 function segmentsPerTurn(radius: number): number {
   if (radius <= ARC_TOLERANCE) return MIN_ARC_SEGMENTS_PER_TURN;
@@ -42,146 +45,235 @@ function segmentsPerTurn(radius: number): number {
 
 export function signedArea(ring: Ring): number {
   let twiceArea = 0;
-  for (let index = 0; index < ring.length; index++) {
+  const n = ring.length;
+  for (let index = 0; index < n; index++) {
     const current = ring[index];
-    const next = ring[(index + 1) % ring.length];
+    const next = ring[index + 1 < n ? index + 1 : 0];
     twiceArea += current.x * next.y - next.x * current.y;
   }
   return twiceArea / 2;
 }
 
 function positive(ring: Ring): Ring {
-  return signedArea(ring) < 0 ? [...ring].reverse() : ring;
+  return signedArea(ring) < 0 ? ring.reverse() : ring;
 }
 
 function toRing(points: readonly Point[]): Ring {
-  return points.map(([x, y]) => ({ x, y }));
-}
-
-function onCircle(centre: Point, radius: number, angle: number) {
-  return { x: centre[0] + radius * Math.cos(angle), y: centre[1] + radius * Math.sin(angle) };
-}
-
-/** Points along an arc after its start, ending exactly at `from + sweep`. */
-function arcPoints(centre: Point, radius: number, from: number, sweep: number): Ring {
-  const steps = Math.max(1, Math.ceil((Math.abs(sweep) / (2 * Math.PI)) * segmentsPerTurn(radius)));
-  return Array.from({ length: steps }, (_, index) =>
-    onCircle(centre, radius, from + (sweep * (index + 1)) / steps),
-  );
-}
-
-/** A full disc, wound positively. */
-function disc(centre: Point, radius: number): Ring {
-  const count = segmentsPerTurn(radius);
-  return Array.from({ length: count }, (_, index) =>
-    onCircle(centre, radius, (2 * Math.PI * index) / count),
-  );
+  const ring = new Array<RingPoint>(points.length);
+  for (let i = 0; i < points.length; i++) {
+    ring[i] = { x: points[i][0], y: points[i][1] };
+  }
+  return ring;
 }
 
 function wrapAngle(angle: number): number {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
+  let wrapped = angle;
+  while (wrapped > Math.PI) wrapped -= TWO_PI;
+  while (wrapped <= -Math.PI) wrapped += TWO_PI;
+  return wrapped;
 }
 
 /** Drop zero-length segments, keeping the larger radius of the merged nodes. */
-function distinctNodes(chain: Chain): Chain {
+function distinctNodes(chain: Chain): { points: Point[]; radii: number[] } {
   const points: Point[] = [];
   const radii: number[] = [];
-  chain.points.forEach((point, index) => {
+  const srcPoints = chain.points;
+  const srcRadii = chain.radii;
+  const minSq = MIN_SEGMENT_LENGTH * MIN_SEGMENT_LENGTH;
+  for (let index = 0; index < srcPoints.length; index++) {
+    const point = srcPoints[index];
     const last = points.length - 1;
-    const isRepeat =
-      last >= 0 &&
-      Math.hypot(point[0] - points[last][0], point[1] - points[last][1]) < MIN_SEGMENT_LENGTH;
-    if (isRepeat) {
-      radii[last] = Math.max(radii[last], chain.radii[index]);
-    } else {
-      points.push(point);
-      radii.push(chain.radii[index]);
+    if (last >= 0) {
+      const dx = point[0] - points[last][0];
+      const dy = point[1] - points[last][1];
+      if (dx * dx + dy * dy < minSq) {
+        if (srcRadii[index] > radii[last]) radii[last] = srcRadii[index];
+        continue;
+      }
     }
-  });
+    points.push(point);
+    radii.push(srcRadii[index]);
+  }
   return { points, radii };
 }
 
+function pushArc(
+  out: number[],
+  cx: number,
+  cy: number,
+  radius: number,
+  from: number,
+  sweep: number,
+  scaleY: number,
+  skipLast = false,
+): void {
+  const steps = Math.max(1, Math.ceil((Math.abs(sweep) / TWO_PI) * segmentsPerTurn(radius)));
+  const limit = skipLast ? steps - 1 : steps;
+  for (let index = 1; index <= limit; index++) {
+    const angle = from + (sweep * index) / steps;
+    out.push(cx + radius * Math.cos(angle), (cy + radius * Math.sin(angle)) * scaleY);
+  }
+}
+
+function discCoords(cx: number, cy: number, radius: number, scaleY: number): number[] {
+  const count = segmentsPerTurn(radius);
+  const coords = new Array<number>(count * 2);
+  for (let index = 0; index < count; index++) {
+    const angle = (TWO_PI * index) / count;
+    coords[2 * index] = cx + radius * Math.cos(angle);
+    coords[2 * index + 1] = (cy + radius * Math.sin(angle)) * scaleY;
+  }
+  return coords;
+}
+
 /**
- * The chain as one closed path plus a disc per sharp joint.
- *
- * Built with every per-segment loop wound negatively (a left offset of θ + π/2 traversed forward
- * gives a negative loop), so the join arc on a side is followed only where the arc's own loop is
- * negative too: that is the outside of the bend. The finished path is reversed to positive.
+ * Emit a chain as flat `[x0, y0, x1, y1, ...]` rings (each positively wound), scaling every Y
+ * coordinate by `scaleY` (used to map circle sweeps back to axis-aligned calligraphy ellipses).
  */
-function chainRings(chain: Chain): Ring[] {
+export function chainFlatCoords(chain: Chain, scaleY = 1): number[][] {
   const { points, radii } = distinctNodes(chain);
   if (points.length === 0) return [];
   if (points.length === 1) {
-    return chain.openStart || chain.openEnd ? [] : [disc(points[0], radii[0])];
+    return chain.openStart || chain.openEnd
+      ? []
+      : [discCoords(points[0][0], points[0][1], radii[0], scaleY)];
   }
 
   const segmentCount = points.length - 1;
-  const angles = Array.from({ length: segmentCount }, (_, index) =>
-    Math.atan2(points[index + 1][1] - points[index][1], points[index + 1][0] - points[index][0]),
-  );
-  const left = (node: number, segment: number) =>
-    onCircle(points[node], radii[node], angles[segment] + Math.PI / 2);
-  const right = (node: number, segment: number) =>
-    onCircle(points[node], radii[node], angles[segment] - Math.PI / 2);
-  const centre = (node: number) => ({ x: points[node][0], y: points[node][1] });
-  const sharpDiscs: Ring[] = [];
-  const isSharp: boolean[] = [];
-  for (let joint = 1; joint < segmentCount; joint++) {
-    isSharp[joint] = Math.abs(wrapAngle(angles[joint] - angles[joint - 1])) > SHARP_TURN;
-    if (isSharp[joint]) sharpDiscs.push(disc(points[joint], radii[joint]));
+  const angles = new Float64Array(segmentCount);
+  const perpX = new Float64Array(segmentCount);
+  const perpY = new Float64Array(segmentCount);
+  for (let i = 0; i < segmentCount; i++) {
+    const angle = Math.atan2(points[i + 1][1] - points[i][1], points[i + 1][0] - points[i][0]);
+    angles[i] = angle;
+    // Unit vector at angle + π/2: (-sin(angle), cos(angle))
+    perpX[i] = -Math.sin(angle);
+    perpY[i] = Math.cos(angle);
   }
 
-  const path: Ring = [left(0, 0)];
+  const sharpDiscs: number[][] = [];
+  const isSharp = new Uint8Array(segmentCount);
+  for (let joint = 1; joint < segmentCount; joint++) {
+    if (Math.abs(wrapAngle(angles[joint] - angles[joint - 1])) > SHARP_TURN) {
+      isSharp[joint] = 1;
+      sharpDiscs.push(discCoords(points[joint][0], points[joint][1], radii[joint], scaleY));
+    }
+  }
+
+  const path: number[] = [];
+  const pushLeft = (node: number, seg: number) => {
+    const r = radii[node];
+    path.push(points[node][0] + r * perpX[seg], (points[node][1] + r * perpY[seg]) * scaleY);
+  };
+  const pushRight = (node: number, seg: number) => {
+    const r = radii[node];
+    path.push(points[node][0] - r * perpX[seg], (points[node][1] - r * perpY[seg]) * scaleY);
+  };
+
+  pushLeft(0, 0);
   for (let segment = 0; segment < segmentCount; segment++) {
     const joint = segment + 1;
-    path.push(left(joint, segment));
+    pushLeft(joint, segment);
     if (joint === segmentCount) break;
     const sweep = wrapAngle(angles[joint] - angles[segment]);
     if (!isSharp[joint] && sweep < 0) {
-      path.push(...arcPoints(points[joint], radii[joint], angles[segment] + Math.PI / 2, sweep));
+      pushArc(
+        path,
+        points[joint][0],
+        points[joint][1],
+        radii[joint],
+        angles[segment] + Math.PI / 2,
+        sweep,
+        scaleY,
+      );
     } else {
-      path.push(centre(joint), left(joint, joint));
+      path.push(points[joint][0], points[joint][1] * scaleY);
+      pushLeft(joint, joint);
     }
   }
   const last = segmentCount;
-  if (chain.openEnd) path.push(right(last, last - 1));
-  else path.push(...arcPoints(points[last], radii[last], angles[last - 1] + Math.PI / 2, -Math.PI));
+  if (chain.openEnd) {
+    pushRight(last, last - 1);
+  } else {
+    pushArc(
+      path,
+      points[last][0],
+      points[last][1],
+      radii[last],
+      angles[last - 1] + Math.PI / 2,
+      -Math.PI,
+      scaleY,
+    );
+  }
   for (let segment = segmentCount - 1; segment >= 0; segment--) {
-    path.push(right(segment, segment));
+    pushRight(segment, segment);
     if (segment === 0) break;
     const sweep = wrapAngle(angles[segment - 1] - angles[segment]);
     if (!isSharp[segment] && sweep < 0) {
-      path.push(
-        ...arcPoints(points[segment], radii[segment], angles[segment] - Math.PI / 2, sweep),
+      pushArc(
+        path,
+        points[segment][0],
+        points[segment][1],
+        radii[segment],
+        angles[segment] - Math.PI / 2,
+        sweep,
+        scaleY,
       );
     } else {
-      path.push(centre(segment), right(segment, segment - 1));
+      path.push(points[segment][0], points[segment][1] * scaleY);
+      pushRight(segment, segment - 1);
     }
   }
-  // Back cap: from the right offset round the back of the first node to the start point.
   if (!chain.openStart) {
-    const backCap = arcPoints(points[0], radii[0], angles[0] - Math.PI / 2, -Math.PI);
-    path.push(...backCap.slice(0, -1));
+    pushArc(
+      path,
+      points[0][0],
+      points[0][1],
+      radii[0],
+      angles[0] - Math.PI / 2,
+      -Math.PI,
+      scaleY,
+      true,
+    );
   }
-  return [path.reverse(), ...sharpDiscs];
+
+  // Reverse vertex pairs in-place so the path winds positively.
+  for (let lo = 0, hi = path.length - 2; lo < hi; lo += 2, hi -= 2) {
+    const tx = path[lo];
+    const ty = path[lo + 1];
+    path[lo] = path[hi];
+    path[lo + 1] = path[hi + 1];
+    path[hi] = tx;
+    path[hi + 1] = ty;
+  }
+
+  return sharpDiscs.length ? [path, ...sharpDiscs] : [path];
+}
+
+function flatToRing(coords: number[]): Ring {
+  const n = coords.length / 2;
+  const ring = new Array<RingPoint>(n);
+  for (let i = 0; i < n; i++) {
+    ring[i] = { x: coords[2 * i], y: coords[2 * i + 1] };
+  }
+  return ring;
+}
+
+export function chainRings(chain: Chain, scaleY = 1): Ring[] {
+  return chainFlatCoords(chain, scaleY).map(flatToRing);
 }
 
 /** Pieces whose nonzero fill is the outline: one ring per chain plus polygons and hulls. */
 export function outlinePieces(outline: Outline): Ring[] {
   const pieces: Ring[] = [];
-  for (const chain of outline.chains) pieces.push(...chainRings(chain));
-  for (const polygon of [...outline.polygons, ...outline.hulls]) {
+  for (const chain of outline.chains) {
+    for (const coords of chainFlatCoords(chain)) pieces.push(flatToRing(coords));
+  }
+  for (const polygon of outline.polygons) {
     if (polygon.length >= 3) pieces.push(positive(toRing(polygon)));
   }
+  for (const hull of outline.hulls) {
+    if (hull.length >= 3) pieces.push(positive(toRing(hull)));
+  }
   return pieces;
-}
-
-/** Merge pieces into the rings of their union (outer rings positive, holes negative). */
-export function unionRings(pieces: Ring[]): Rings {
-  if (pieces.length === 0) return [];
-  return Clipper.unionD(pieces, [], FillRule.NonZero, UNION_PRECISION);
-}
-
-export function outlineRings(outline: Outline): Rings {
-  return unionRings(outlinePieces(outline));
 }

@@ -12,7 +12,6 @@ import {
   readSyncNote,
   type SyncNotebook,
 } from '../format/syncFolder';
-import { writeSyncNote } from '../format/syncNoteWriter';
 import { notebooks } from '../notebooks.svelte';
 import { studio } from '../studio.svelte';
 import {
@@ -183,6 +182,7 @@ class SyncLibrary {
     ]);
     const files = new Map(followed.files);
     for (const { path, data } of thumbnail) if (data) files.set(path, data);
+    const { writeSyncNote } = await import('../format/syncNoteWriter');
     return writeSyncNote(followed.notebook, files, {
       title: followed.title,
       library,

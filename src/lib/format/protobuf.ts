@@ -38,19 +38,45 @@ export function readVarint(data: Uint8Array, start: number): [bigint, number] {
   }
 }
 
-/** Small varints (keys, lengths) as numbers. */
+/** Small varints (keys, lengths) as numbers without BigInt allocation on the common 32-bit path. */
 function readSmallVarint(data: Uint8Array, start: number): [number, number] {
-  const [value, position] = readVarint(data, start);
-  return [Number(value), position];
+  let position = start;
+  if (position >= data.length) throw new FormatError('varint runs past the end of the buffer');
+  let byte = data[position++];
+  if (!(byte & VARINT_CONTINUATION)) return [byte, position];
+  let result = byte & VARINT_PAYLOAD_MASK;
+  let shift = 7;
+  for (; shift < 28; shift += 7) {
+    if (position >= data.length) throw new FormatError('varint runs past the end of the buffer');
+    byte = data[position++];
+    result |= (byte & VARINT_PAYLOAD_MASK) << shift;
+    if (!(byte & VARINT_CONTINUATION)) return [result >>> 0, position];
+  }
+  const [value, end] = readVarint(data, start);
+  return [Number(value), end];
 }
 
 /** Map field number -> raw values, in file order. */
 export function parseMessage(message: Uint8Array): Fields {
   const fields: Fields = new Map();
+  const len = message.length;
   let position = 0;
-  while (position < message.length) {
-    let key: number;
-    [key, position] = readSmallVarint(message, position);
+  while (position < len) {
+    // Fast inline varint for field key (almost always 1–2 bytes).
+    let byte = message[position++];
+    let key = byte & VARINT_PAYLOAD_MASK;
+    if (byte & VARINT_CONTINUATION) {
+      let shift = 7;
+      for (;;) {
+        if (position >= len) throw new FormatError('varint runs past the end of the buffer');
+        if (shift >= 35) throw new FormatError('protobuf field key exceeds 32 bits');
+        byte = message[position++];
+        key |= (byte & VARINT_PAYLOAD_MASK) << shift;
+        if (!(byte & VARINT_CONTINUATION)) break;
+        shift += 7;
+      }
+      key >>>= 0;
+    }
     const number = key >>> 3;
     const wire = key & 7;
     let value: FieldValue;
@@ -61,14 +87,27 @@ export function parseMessage(message: Uint8Array): Fields {
       value = message.subarray(position, position + size);
       position += size;
     } else if (wire === WIRE_BYTES) {
-      let length: number;
-      [length, position] = readSmallVarint(message, position);
+      if (position >= len) throw new FormatError('varint runs past the end of the buffer');
+      byte = message[position++];
+      let length = byte & VARINT_PAYLOAD_MASK;
+      if (byte & VARINT_CONTINUATION) {
+        let shift = 7;
+        for (;;) {
+          if (position >= len) throw new FormatError('varint runs past the end of the buffer');
+          if (shift >= 35) throw new FormatError('protobuf field length exceeds 32 bits');
+          byte = message[position++];
+          length |= (byte & VARINT_PAYLOAD_MASK) << shift;
+          if (!(byte & VARINT_CONTINUATION)) break;
+          shift += 7;
+        }
+        length >>>= 0;
+      }
       value = message.subarray(position, position + length);
       position += length;
     } else {
       throw new FormatError(`unsupported protobuf wire type ${wire} in field ${number}`);
     }
-    if (position > message.length) {
+    if (position > len) {
       throw new FormatError(`field ${number} runs past the end of its message`);
     }
     const existing = fields.get(number);
@@ -81,8 +120,9 @@ export function parseMessage(message: Uint8Array): Fields {
 /** Files such as note_info and the shape lists are a sequence of field-1 messages. */
 export function parseRepeatedMessages(data: Uint8Array): Fields[] {
   const messages: Fields[] = [];
+  const len = data.length;
   let position = 0;
-  while (position < data.length) {
+  while (position < len) {
     let key: number;
     let length: number;
     [key, position] = readSmallVarint(data, position);
@@ -138,12 +178,19 @@ export function uint32Field(fields: Fields, number: number): number | undefined 
   return value === undefined ? undefined : Number(expectVarint(value, number) & 0xffffffffn);
 }
 
+const floatScratchBytes = new Uint8Array(4);
+const floatScratchView = new DataView(floatScratchBytes.buffer);
+
 export function float32Field(fields: Fields, number: number): number | undefined {
   const value = single(fields, number);
   if (value === undefined) return undefined;
   const bytes = expectBytes(value, number);
   if (bytes.length !== 4) throw new FormatError(`field ${number} is not a 32-bit float`);
-  return new DataView(bytes.buffer, bytes.byteOffset, 4).getFloat32(0, true);
+  floatScratchBytes[0] = bytes[0];
+  floatScratchBytes[1] = bytes[1];
+  floatScratchBytes[2] = bytes[2];
+  floatScratchBytes[3] = bytes[3];
+  return floatScratchView.getFloat32(0, true);
 }
 
 export function requireField<T>(value: T | undefined, description: string): T {

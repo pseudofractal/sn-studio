@@ -52,8 +52,20 @@ const ELLIPSE_LEVELS: [number, number][] = [
   [6, 16],
   [18, 32],
 ];
-const NIB_ELLIPSE_MINOR_RADIUS = 0.25; // brush shape 1: an ellipse with radii 1 x 0.25
+export const NIB_ELLIPSE_MINOR_RADIUS = 0.25; // brush shape 1: an ellipse with radii 1 x 0.25
 const SCALE_PRECISION = 1; // set by the app per view; 1 matches the 1:1 export
+
+function unitPolygon(vertices: number, minor: number): readonly Point[] {
+  return Array.from({ length: vertices }, (_, index) => {
+    const angle = (index * 2 * Math.PI) / vertices;
+    return [Math.cos(angle), minor * Math.sin(angle)] as Point;
+  });
+}
+
+const CIRCLE_POLYGONS = CIRCLE_LEVELS.map(([min, count]) => [min, unitPolygon(count, 1)] as const);
+const ELLIPSE_POLYGONS = ELLIPSE_LEVELS.map(
+  ([min, count]) => [min, unitPolygon(count, NIB_ELLIPSE_MINOR_RADIUS)] as const,
+);
 
 // DirectionalWidthCalculator (square pen with directionEnabled).
 const DIRECTIONAL_BASE = 0.6;
@@ -288,14 +300,18 @@ export class SmoothFilter {
     const { history, taps, kernel } = this;
     history.push(record);
     while (history.length < taps) history.unshift(history[0]);
-    history.splice(0, history.length - taps);
-    const output: PenRecord = [0, 0, 0];
+    if (history.length > taps) history.splice(0, history.length - taps);
+    let x = 0;
+    let y = 0;
+    let w = 0;
     for (let tap = 0; tap < taps; tap++) {
-      for (let component = 0; component < 3; component++) {
-        output[component] += kernel[tap] * history[tap][component];
-      }
+      const k = kernel[tap];
+      const h = history[tap];
+      x += k * h[0];
+      y += k * h[1];
+      w += k * h[2];
     }
-    return output;
+    return [x, y, w];
   }
 }
 
@@ -318,66 +334,105 @@ const SEGMENT_WEIGHTS = Array.from({ length: SPLINE_SAMPLES_PER_SEGMENT }, (_, i
 
 /** Samples of the Catmull-Rom segment from `controls[1]` to `controls[2]`, excluding its start. */
 export function catmullRomSegment(controls: readonly PenRecord[]): PenRecord[] {
-  return SEGMENT_WEIGHTS.map((weight) => {
-    const sample: PenRecord = [0, 0, 0];
-    for (let control = 0; control < 4; control++) {
-      for (let component = 0; component < 3; component++) {
-        sample[component] += weight[control] * controls[control][component];
-      }
-    }
-    return sample;
-  });
+  const c0 = controls[0];
+  const c1 = controls[1];
+  const c2 = controls[2];
+  const c3 = controls[3];
+  const samples = new Array<PenRecord>(SPLINE_SAMPLES_PER_SEGMENT);
+  for (let i = 0; i < SPLINE_SAMPLES_PER_SEGMENT; i++) {
+    const w = SEGMENT_WEIGHTS[i];
+    const w0 = w[0];
+    const w1 = w[1];
+    const w2 = w[2];
+    const w3 = w[3];
+    samples[i] = [
+      w0 * c0[0] + w1 * c1[0] + w2 * c2[0] + w3 * c3[0],
+      w0 * c0[1] + w1 * c1[1] + w2 * c2[1] + w3 * c3[1],
+      w0 * c0[2] + w1 * c1[2] + w2 * c2[2] + w3 * c3[2],
+    ];
+  }
+  return samples;
 }
 
 /** Samples of the Catmull-Rom spline through the records, ends duplicated as the engine does. */
 export function catmullRom(records: PenRecord[]): PenRecord[] {
-  if (records.length < 2) return records.map((record) => [...record] as PenRecord);
-  const controls = [records[0], ...records, records[records.length - 1]];
-  const samples: PenRecord[] = [[...controls[1]] as PenRecord];
-  for (let start = 0; start + 3 < controls.length; start++) {
-    samples.push(...catmullRomSegment(controls.slice(start, start + 4)));
+  const count = records.length;
+  if (count < 2) return records.map((record) => [record[0], record[1], record[2]]);
+  const total = 1 + (count - 1) * SPLINE_SAMPLES_PER_SEGMENT;
+  const samples = new Array<PenRecord>(total);
+  const first = records[0];
+  samples[0] = [first[0], first[1], first[2]];
+  let out = 1;
+  for (let seg = 0; seg < count - 1; seg++) {
+    const c0 = records[seg === 0 ? 0 : seg - 1];
+    const c1 = records[seg];
+    const c2 = records[seg + 1];
+    const c3 = records[seg + 2 < count ? seg + 2 : count - 1];
+    for (let i = 0; i < SPLINE_SAMPLES_PER_SEGMENT; i++) {
+      const w = SEGMENT_WEIGHTS[i];
+      const w0 = w[0];
+      const w1 = w[1];
+      const w2 = w[2];
+      const w3 = w[3];
+      samples[out++] = [
+        w0 * c0[0] + w1 * c1[0] + w2 * c2[0] + w3 * c3[0],
+        w0 * c0[1] + w1 * c1[1] + w2 * c2[1] + w3 * c3[1],
+        w0 * c0[2] + w1 * c1[2] + w2 * c2[2] + w3 * c3[2],
+      ];
+    }
   }
   return samples;
 }
 
 /** Unit brush polygon (vertex 0 on +x), with the engine's level of detail for `size`. */
 export function brushPolygon(brushShape: number, size: number): Point[] {
-  let levels: [number, number][];
-  let minor: number;
+  return cachedBrushPolygon(brushShape, size).slice();
+}
+
+function cachedBrushPolygon(brushShape: number, size: number): readonly Point[] {
+  let table: readonly (readonly [number, readonly Point[]])[];
   if (brushShape === CIRCLE_BRUSH) {
-    levels = CIRCLE_LEVELS;
-    minor = 1;
+    table = CIRCLE_POLYGONS;
   } else if (brushShape === ELLIPSE_BRUSH) {
-    levels = ELLIPSE_LEVELS;
-    minor = NIB_ELLIPSE_MINOR_RADIUS;
+    table = ELLIPSE_POLYGONS;
   } else {
     throw new Error(`brush shape ${brushShape} (ratio/angle ellipse) is not observed in notes`);
   }
-  let vertices = levels[0][1];
-  for (const [minimum, count] of levels.slice(1)) {
-    if (size >= minimum) vertices = count;
+  let poly = table[0][1];
+  for (let i = 1; i < table.length; i++) {
+    if (size >= table[i][0]) poly = table[i][1];
   }
-  return Array.from({ length: vertices }, (_, index) => {
-    const angle = (index * 2 * Math.PI) / vertices;
-    return [Math.cos(angle), minor * Math.sin(angle)] as Point;
-  });
+  return poly;
 }
 
 /** The brush polygon placed at a sample (x, y, W). */
 export function brushStamp([x, y, w]: PenRecord, brushShape: number): Point[] {
-  return brushPolygon(brushShape, w * SCALE_PRECISION).map(([u, v]) => [x + u * w, y + v * w]);
+  const unit = cachedBrushPolygon(brushShape, w * SCALE_PRECISION);
+  const stamp = new Array<Point>(unit.length);
+  for (let i = 0; i < unit.length; i++) {
+    stamp[i] = [x + unit[i][0] * w, y + unit[i][1] * w];
+  }
+  return stamp;
 }
 
 /** Union of convex hulls of consecutive brush stamps along the samples (x, y, W). */
 export function stampHulls(samples: PenRecord[], brushShape: number): Outline {
-  const stamps = samples.map((sample) => brushStamp(sample, brushShape));
+  const count = samples.length;
   const outline = emptyOutline();
-  if (stamps.length === 1) {
-    outline.hulls.push(convexHull(stamps[0]));
+  if (count === 0) return outline;
+  let previous = brushStamp(samples[0], brushShape);
+  if (count === 1) {
+    outline.hulls.push(convexHull(previous));
     return outline;
   }
-  for (let index = 0; index + 1 < stamps.length; index++) {
-    outline.hulls.push(convexHull([...stamps[index], ...stamps[index + 1]]));
+  const combined: Point[] = [];
+  for (let index = 1; index < count; index++) {
+    const current = brushStamp(samples[index], brushShape);
+    combined.length = previous.length + current.length;
+    for (let i = 0; i < previous.length; i++) combined[i] = previous[i];
+    for (let i = 0; i < current.length; i++) combined[previous.length + i] = current[i];
+    outline.hulls.push(convexHull(combined));
+    previous = current;
   }
   return outline;
 }
@@ -425,6 +480,16 @@ export function simplifySamples(samples: PenRecord[], tolerance: number): PenRec
   return samples.filter((_, index) => keep[index]);
 }
 
+/** Stages 2-3 (smoothed, spline-interpolated, thinned samples) for an engine-pen stroke. */
+export function vectorPenSamples(
+  records: PenRecord[],
+  settings: PenSettings,
+  sampleTolerance = 0,
+): PenRecord[] {
+  if (records.length === 0) return [];
+  return simplifySamples(catmullRom(smoothRecords(records, settings.smoothLevel)), sampleTolerance);
+}
+
 /**
  * Stages 2-4 for records from a width calculator. `sampleTolerance` (page units) thins the spline
  * samples before stamping; 0 keeps every sample, as the reference does.
@@ -436,8 +501,7 @@ export function vectorPenOutline(
   sampleTolerance = 0,
 ): Outline {
   if (records.length === 0) return emptyOutline();
-  const samples = catmullRom(smoothRecords(records, settings.smoothLevel));
-  return stampHulls(simplifySamples(samples, sampleTolerance), brushShape);
+  return stampHulls(vectorPenSamples(records, settings, sampleTolerance), brushShape);
 }
 
 /**

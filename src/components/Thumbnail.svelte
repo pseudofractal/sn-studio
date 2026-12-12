@@ -29,12 +29,12 @@
   const page = $derived(settledPage.current);
   const erasedHere = $derived.by(() => {
     const removed = studio.removedFor(pageRef.noteKey);
+    if (removed.size === 0) return '';
     return (page?.objects ?? [])
       .filter((object) => removed.has(object.uuid))
       .map((object) => object.uuid)
       .join(',');
   });
-  const settingsKey = $derived(JSON.stringify(studio.settings));
 
   $effect(() => {
     const observer = new IntersectionObserver(([entry]) => (isVisible = entry.isIntersecting), {
@@ -47,7 +47,7 @@
   $effect(() => {
     if (!isVisible || width.current === 0 || !page) return;
     const drawWidth = width.current;
-    void [erasedHere, settingsKey, userFonts.revision];
+    void [erasedHere, studio.settingsKey, userFonts.revision];
     const { found, settings, removed } = untrack(() => ({
       found: studio.pageOf(pageRef),
       settings: $state.snapshot(studio.settings),

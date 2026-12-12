@@ -9,6 +9,7 @@
  * `RASTER_DPI` so those characters still print, and a PDF page that cannot be copied (an encrypted
  * PDF), which is drawn with pdf.js at `PDF_FALLBACK_DPI`.
  */
+import { zlibSync } from 'fflate';
 import {
   ParseSpeeds,
   PDFArray,
@@ -55,9 +56,12 @@ export interface PdfPage {
 
 const PAGE_LABEL_GREY = 0.45;
 
+const utf8Encoder = new TextEncoder();
+
 /** Colour channels need four decimals: two would shift 8-bit values by up to 1.3 levels. */
 function channel(value: number): string {
-  return (value / 255).toFixed(4).replace(/\.?0+$/, '') || '0';
+  const rounded = Math.round((value / 255) * 10_000);
+  return rounded === 0 ? '0' : String(rounded / 10_000);
 }
 
 function colorOperands(color: Rgba): string {
@@ -169,11 +173,22 @@ async function rasterText(op: TextOp) {
   return { png: await canvasPng(canvas), rect: extent };
 }
 
+const fontCharsetCache = new WeakMap<PDFFont, Set<number>>();
+
+function fontCharset(font: PDFFont): Set<number> {
+  let covered = fontCharsetCache.get(font);
+  if (!covered) {
+    covered = new Set(font.getCharacterSet());
+    fontCharsetCache.set(font, covered);
+  }
+  return covered;
+}
+
 /** Whether every character of the operation's runs is in its embedded font. */
 function fontsCover(op: TextOp, fonts: Map<string, PDFFont>): boolean {
   for (const line of textLines(op)) {
     for (const run of line.runs) {
-      const covered = new Set(fonts.get(fontKey(run.font))!.getCharacterSet());
+      const covered = fontCharset(fonts.get(fontKey(run.font))!);
       for (const character of run.text) {
         if (character !== ' ' && !covered.has(character.codePointAt(0)!)) return false;
       }
@@ -703,7 +718,8 @@ export async function scenesToPdf(
         writer.out,
       );
     }
-    const stream = document.context.flateStream(writer.out.join('\n'));
+    const compressed = zlibSync(utf8Encoder.encode(writer.out.join('\n')));
+    const stream = PDFRawStream.of(document.context.obj({ Filter: 'FlateDecode' }), compressed);
     page.node.set(PDFName.of('Contents'), document.context.register(stream));
     hooks.onProgress?.((index + 1) / pages.length);
   }

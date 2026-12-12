@@ -23,6 +23,7 @@ export interface GeometryBatch {
 
 export class GeometryService {
   private workers: Worker[] = [];
+  private readonly maxWorkers: number;
   private nextWorker = 0;
   private nextRequest = 1;
   private pending = new Map<number, Pending>();
@@ -31,8 +32,13 @@ export class GeometryService {
 
   constructor() {
     const available = typeof navigator === 'undefined' ? 2 : navigator.hardwareConcurrency || 2;
-    const count = Math.max(1, Math.min(MAX_WORKERS, available - 1));
-    for (let index = 0; index < count; index++) {
+    this.maxWorkers = Math.max(1, Math.min(MAX_WORKERS, available - 1));
+  }
+
+  /** Spawn geometry workers lazily on first use so startup does not pay for idle worker isolates. */
+  private ensureWorkers(needed: number): void {
+    const target = Math.min(this.maxWorkers, Math.max(1, needed));
+    while (this.workers.length < target) {
       const worker = new Worker(new URL('./geometry.worker.ts', import.meta.url), {
         type: 'module',
       });
@@ -55,6 +61,7 @@ export class GeometryService {
   }
 
   private request(objects: PageObject[], widthScale: number, quality: GeometryQuality) {
+    this.ensureWorkers(1);
     const id = this.nextRequest++;
     const worker = this.workers[this.nextWorker];
     this.nextWorker = (this.nextWorker + 1) % this.workers.length;
@@ -86,6 +93,7 @@ export class GeometryService {
     for (let start = 0; start < missing.length; start += OBJECTS_PER_REQUEST) {
       chunks.push(missing.slice(start, start + OBJECTS_PER_REQUEST));
     }
+    if (chunks.length > 0) this.ensureWorkers(chunks.length);
     await Promise.all(
       chunks.map(async (chunk) => {
         const response = await this.request(chunk, widthScale, quality);

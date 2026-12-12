@@ -60,10 +60,12 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   shared types, `desktop()`, settings state, and `syncLibrary.svelte.ts`, which opens synced
   notebooks and applies new change sets as they arrive.
 - `src/lib/geometry/` — pen engines, stroke outlines, tape outlines (`tapes.ts`), every shape
-  geometry the app stores (`shapes.ts`, with the measured arrowhead and bracket sizes), polygon union,
-  the worker pool and cache. The engines and path smoothing are streams (`push`, `finish`,
-  `clone`); `liveOutline` in `pens.ts` builds a stroke being written piece by piece, and
-  `tests/liveOutline.test.ts` checks the pieces make the finished outline.
+  geometry the app stores (`shapes.ts`, with the measured arrowhead and bracket sizes), polygon
+  conversion (`polygons.ts`), `clipper2-ts` union (`union.ts`, kept apart so the main thread does
+  not bundle `clipper2-ts`), the lazy worker pool (`service.ts`) and cache. The engines and path
+  smoothing are streams (`push`, `finish`, `clone`); `liveOutline` in `pens.ts` builds a stroke
+  being written piece by piece, and `tests/liveOutline.test.ts` checks the pieces make the finished
+  outline.
 - `src/lib/edit/` — view settings, colour roles and print modes, inventory of pens and colours,
   themes (`themes.ts`: parsing and nearest-colour matching), pens and points of strokes written
   here (`drawing.ts`), and `noteEdits.ts`, which turns the editor state into `.note` edits.
@@ -125,6 +127,11 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   `buildDesktop.ts` runs `tsc -p desktop` before the tests and `desktopModules.ts` loads
   `dist-desktop/`, because Vite cannot load `.cts` files.
 - `scripts/parity/` — dumps reference outlines for the parity test.
+- `scripts/bench/` — deterministic synthetic notebook and sync-folder benchmarks: `pipeline.ts`
+  (run via `run-pipeline.mjs` / `npm run bench`) measures unpack, decode, sync replay, geometry,
+  scene building, `.note` write/verify and PDF export; `electron.mjs` (`npm run bench:electron`)
+  launches the built Electron app over CDP to measure cold start, Welcome idle, dense notebook
+  opening, scroll/zoom/restyle/eraser frame timings, and process-tree PSS/RSS memory.
 - `build/` — packaging resources: the icons (`npm run icons` redraws them from `public/icon.svg`
   and `build/icon-mac.svg`) and `linux/install-desktop-entry.sh`, which adds the menu entry and
   the `.note` file type for the AppImage and `.tar.gz` builds. The electron-builder settings are
@@ -139,6 +146,8 @@ npm run desktop:dev  # with `npm run dev` running: the window loads the dev serv
 npm run check
 npm run lint     # ESLint and Prettier; run `npx prettier --write <files>` on changed files
 npm test         # set NOTE_PARITY_DIR to include the parity test
+npm run bench    # core pipeline micro/meso benchmark (synthetic 12-page notebook)
+npm run bench:electron  # built Electron E2E benchmark over CDP
 npm run build
 npm run desktop  # the Electron window; set SYNC_PARITY_DIR for the sync parity test
 npm run package  # installers in release/: only dist/ and dist-desktop/ in an asar, en-US locale

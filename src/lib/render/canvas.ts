@@ -62,18 +62,38 @@ function seededRandom(seed: number) {
   };
 }
 
-/** One pass of a wrapping box blur along rows (`stride` 1) or columns (`stride` = size). */
+/** One pass of a wrapping box blur along rows or columns in O(size^2) using a sliding sum. */
 function boxBlur(values: Float32Array, size: number, radius: number, alongRows: boolean) {
   const output = new Float32Array(values.length);
-  for (let line = 0; line < size; line++) {
-    for (let position = 0; position < size; position++) {
+  const invWidth = 1 / (2 * radius + 1);
+  if (alongRows) {
+    for (let row = 0; row < size; row++) {
+      const base = row * size;
       let sum = 0;
       for (let offset = -radius; offset <= radius; offset++) {
-        const wrapped = (position + offset + size) % size;
-        sum += alongRows ? values[line * size + wrapped] : values[wrapped * size + line];
+        sum += values[base + ((offset + size) % size)];
       }
-      const index = alongRows ? line * size + position : position * size + line;
-      output[index] = sum / (2 * radius + 1);
+      output[base] = sum * invWidth;
+      for (let col = 1; col < size; col++) {
+        const leave = (col - 1 - radius + size) % size;
+        const enter = (col + radius) % size;
+        sum += values[base + enter] - values[base + leave];
+        output[base + col] = sum * invWidth;
+      }
+    }
+  } else {
+    for (let col = 0; col < size; col++) {
+      let sum = 0;
+      for (let offset = -radius; offset <= radius; offset++) {
+        sum += values[((offset + size) % size) * size + col];
+      }
+      output[col] = sum * invWidth;
+      for (let row = 1; row < size; row++) {
+        const leave = (row - 1 - radius + size) % size;
+        const enter = (row + radius) % size;
+        sum += values[enter * size + col] - values[leave * size + col];
+        output[row * size + col] = sum * invWidth;
+      }
     }
   }
   return output;
@@ -128,9 +148,23 @@ function grainCanvas(color: Rgba): OffscreenCanvas {
   return canvas;
 }
 
+const grainPatternCache = new WeakMap<Context2D, Map<string, CanvasPattern>>();
+const GRAIN_TRANSFORM =
+  typeof DOMMatrix !== 'undefined' ? new DOMMatrix().scale(1 / GRAIN_PIXELS_PER_UNIT) : null;
+
 function grainPattern(context: Context2D, color: Rgba): CanvasPattern {
-  const pattern = context.createPattern(grainCanvas(color), 'repeat')!;
-  pattern.setTransform(new DOMMatrix().scale(1 / GRAIN_PIXELS_PER_UNIT));
+  let byColor = grainPatternCache.get(context);
+  if (!byColor) {
+    byColor = new Map();
+    grainPatternCache.set(context, byColor);
+  }
+  const key = cssColor(color);
+  let pattern = byColor.get(key);
+  if (!pattern) {
+    pattern = context.createPattern(grainCanvas(color), 'repeat')!;
+    pattern.setTransform(GRAIN_TRANSFORM ?? new DOMMatrix().scale(1 / GRAIN_PIXELS_PER_UNIT));
+    byColor.set(key, pattern);
+  }
   return pattern;
 }
 

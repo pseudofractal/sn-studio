@@ -141,6 +141,8 @@ export class Studio {
   pages = $state<PageRef[]>([]);
   currentPage = $state(0);
   settings = $state<ViewSettings>(defaultSettings());
+  /** Serialised settings shared by page views and thumbnails so it is computed once per change. */
+  settingsKey = $derived(JSON.stringify(this.settings));
   /** noteKey -> removed object uuids */
   removed = $state.raw<Record<string, ReadonlySet<string>>>({});
   tool = $state<Tool>('pan');

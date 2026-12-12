@@ -19,24 +19,16 @@
   import { notebooks } from './lib/notebooks.svelte';
   import { userFonts } from './lib/userFonts.svelte';
   import { APP_NAME } from './lib/brand';
-  import PageList from './components/PageList.svelte';
-  import PageView from './components/PageView.svelte';
-  import SidePanel from './components/SidePanel.svelte';
   import Welcome from './components/Welcome.svelte';
   import Messages from './components/Messages.svelte';
-  import ReplayDialog from './components/ReplayDialog.svelte';
-  import PresetsMenu from './components/PresetsMenu.svelte';
-  import PrintView from './components/PrintView.svelte';
-  import PrintPanel from './components/PrintPanel.svelte';
-  import { chooseExportFormat } from './components/ExportPanel.svelte';
   import { WRITING_PENS } from './lib/edit/drawing';
   import { contextMenu, type MenuEntry } from './lib/contextMenu.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import Logo from './components/Logo.svelte';
   import StarSpinner from './components/StarSpinner.svelte';
-  import SettingsDialog from './components/SettingsDialog.svelte';
-  import ArchiveDialog from './components/ArchiveDialog.svelte';
-  import SyncSetupDialog from './components/SyncSetupDialog.svelte';
+
+  const loadWorkspace = () => import('./components/EditorWorkspace.svelte');
+  const loadPresetsMenu = () => import('./components/PresetsMenu.svelte');
 
   const WORKSPACES: { id: Workspace; label: string }[] = [
     { id: 'edit', label: 'Edit' },
@@ -140,8 +132,9 @@
   }
 
   /** Ctrl+S: the export panel, ready to save the notebook as .note. */
-  function saveNotebook() {
+  async function saveNotebook() {
     if (!hasNotes) return;
+    const { chooseExportFormat } = await import('./components/ExportPanel.svelte');
     chooseExportFormat('note');
     openExport();
   }
@@ -246,7 +239,9 @@
     {/if}
     <div class="flex-1"></div>
     {#if hasNotes}
-      <PresetsMenu />
+      {#await loadPresetsMenu() then { default: PresetsMenu }}
+        <PresetsMenu />
+      {/await}
       <button
         class="btn btn-sm"
         onclick={() => (studio.isReplayOpen = true)}
@@ -285,16 +280,9 @@
   </header>
 
   {#if hasNotes}
-    <main class="flex min-h-0 flex-1">
-      <PageList />
-      {#if studio.workspace === 'edit'}
-        <PageView />
-        <SidePanel />
-      {:else}
-        <PrintView />
-        <PrintPanel />
-      {/if}
-    </main>
+    {#await loadWorkspace() then { default: EditorWorkspace }}
+      <EditorWorkspace />
+    {/await}
   {:else}
     <Welcome
       onOpen={() => notebooks.choose()}
@@ -305,15 +293,21 @@
   {/if}
 
   {#if isSyncSetupOpen}
-    <SyncSetupDialog onClose={() => (isSyncSetupOpen = false)} />
+    {#await import('./components/SyncSetupDialog.svelte') then { default: SyncSetupDialog }}
+      <SyncSetupDialog onClose={() => (isSyncSetupOpen = false)} />
+    {/await}
   {/if}
 
   {#if isArchiveOpen}
-    <ArchiveDialog onClose={() => (isArchiveOpen = false)} />
+    {#await import('./components/ArchiveDialog.svelte') then { default: ArchiveDialog }}
+      <ArchiveDialog onClose={() => (isArchiveOpen = false)} />
+    {/await}
   {/if}
 
   {#if isSettingsOpen}
-    <SettingsDialog onClose={() => (isSettingsOpen = false)} />
+    {#await import('./components/SettingsDialog.svelte') then { default: SettingsDialog }}
+      <SettingsDialog onClose={() => (isSettingsOpen = false)} />
+    {/await}
   {/if}
 
   {#if dragging && hasNotes}
@@ -340,5 +334,9 @@
 
   <Messages />
   <ContextMenu />
-  {#if studio.isReplayOpen}<ReplayDialog onClose={() => (studio.isReplayOpen = false)} />{/if}
+  {#if studio.isReplayOpen}
+    {#await import('./components/ReplayDialog.svelte') then { default: ReplayDialog }}
+      <ReplayDialog onClose={() => (studio.isReplayOpen = false)} />
+    {/await}
+  {/if}
 </div>

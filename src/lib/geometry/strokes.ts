@@ -130,9 +130,21 @@ export class SmoothPathStream {
 export function smoothPath(points: Point[], values: number[]): [Point[], number[]] {
   if (points.length !== values.length) throw new Error('smoothPath needs one value per point');
   const stream = new SmoothPathStream();
-  const samples = points.flatMap((point, index) => stream.push(point, values[index]));
-  if (points.length > 0) samples.push(...stream.finish());
-  return [samples.map(([point]) => point), samples.map(([, value]) => value)];
+  const outPoints: Point[] = [];
+  const outValues: number[] = [];
+  for (let index = 0; index < points.length; index++) {
+    for (const [pt, val] of stream.push(points[index], values[index])) {
+      outPoints.push(pt);
+      outValues.push(val);
+    }
+  }
+  if (points.length > 0) {
+    for (const [pt, val] of stream.finish()) {
+      outPoints.push(pt);
+      outValues.push(val);
+    }
+  }
+  return [outPoints, outValues];
 }
 
 function turn(origin: Point, a: Point, b: Point): number {
@@ -141,22 +153,35 @@ function turn(origin: Point, a: Point, b: Point): number {
 
 /** Andrew's monotone chain; counter-clockwise in (x, y), no repeated end vertex. */
 export function convexHull(points: Point[]): Point[] {
-  const unique = new Map<string, Point>();
-  for (const point of points) unique.set(`${point[0]},${point[1]}`, point);
-  const ordered = [...unique.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const count = points.length;
+  if (count <= 1) return points.slice();
+  const sorted = points.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  // Deduplicate adjacent equal points in-place without string keys or a Map.
+  let uniqueCount = 1;
+  for (let i = 1; i < count; i++) {
+    const pt = sorted[i];
+    const prev = sorted[uniqueCount - 1];
+    if (pt[0] !== prev[0] || pt[1] !== prev[1]) sorted[uniqueCount++] = pt;
+  }
+  if (uniqueCount <= 1) return [sorted[0]];
   const lower: Point[] = [];
-  for (const point of ordered) {
+  for (let i = 0; i < uniqueCount; i++) {
+    const point = sorted[i];
     while (lower.length >= 2 && turn(lower[lower.length - 2], lower[lower.length - 1], point) <= 0)
       lower.pop();
     lower.push(point);
   }
   const upper: Point[] = [];
-  for (const point of [...ordered].reverse()) {
+  for (let i = uniqueCount - 1; i >= 0; i--) {
+    const point = sorted[i];
     while (upper.length >= 2 && turn(upper[upper.length - 2], upper[upper.length - 1], point) <= 0)
       upper.pop();
     upper.push(point);
   }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+  lower.pop();
+  upper.pop();
+  for (let i = 0; i < upper.length; i++) lower.push(upper[i]);
+  return lower;
 }
 
 /** Round caps and joins with a width per point. */

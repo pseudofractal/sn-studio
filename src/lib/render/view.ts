@@ -259,9 +259,15 @@ let tileCanvas: OffscreenCanvas | null = null;
 /** The tile canvas at the given size, cleared and with its drawing state reset. */
 function tileContext(canvasWidth: number, canvasHeight: number): OffscreenCanvasRenderingContext2D {
   tileCanvas ??= new OffscreenCanvas(canvasWidth, canvasHeight);
-  tileCanvas.width = canvasWidth;
-  tileCanvas.height = canvasHeight;
-  return tileCanvas.getContext('2d')!;
+  if (tileCanvas.width !== canvasWidth || tileCanvas.height !== canvasHeight) {
+    tileCanvas.width = canvasWidth;
+    tileCanvas.height = canvasHeight;
+    return tileCanvas.getContext('2d')!;
+  }
+  const context = tileCanvas.getContext('2d')!;
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, canvasWidth, canvasHeight);
+  return context;
 }
 
 function tileCanvasArea(level: Level, column: number, row: number): TileCanvasArea {
@@ -695,7 +701,12 @@ export class PageRenderer {
       const bounds = opBounds(op);
       if (!intersects(bounds, area)) continue;
       const opWork = drawingWork(op, bounds, area, scale);
-      if (work > 0 && work + opWork > affordableWork) break;
+      if (
+        work > 0 &&
+        (work + opWork > affordableWork || ((drawnOps & 7) === 0 && !hasTimeLeft(budget)))
+      ) {
+        break;
+      }
       drawOp(context, op, { scale, pictures }, scene);
       work += opWork;
       drawnOps++;

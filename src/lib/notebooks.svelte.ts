@@ -8,7 +8,6 @@ import { desktop, type LocalFile, type NotebookOrigin, type RecentNotebook } fro
 // The sync library opens its notebooks through this module too; neither uses the other while
 // loading, so the import cycle is safe.
 import { syncLibrary } from './desktop/syncLibrary.svelte';
-import { exportNoteFiles, exportPages } from './export';
 import type { Note } from './format/note';
 import { journal } from './journal.svelte';
 import type { OpenNote } from './render/scene';
@@ -42,6 +41,7 @@ async function drawCover(open: OpenNote): Promise<Uint8Array | null> {
   const page = open.note.pages[0];
   if (!page || !studio.note(open.key)) return null;
   const dpi = COVER_WIDTH_PX / (page.width / PAGE_UNITS_PER_INCH);
+  const { exportPages } = await import('./export');
   const result = await exportPages(
     studio.geometry,
     [{ open, pageIndex: 0, removed: studio.removedFor(open.key) }],
@@ -145,7 +145,11 @@ class Notebooks {
       openedAt: Date.now(),
     };
     this.recent = await desktop().rememberNotebook(entry, null);
-    setTimeout(() => void this.rememberCover(open, entry), COVER_DELAY_MS);
+    setTimeout(() => {
+      const save = () => void this.rememberCover(open, entry);
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(save, { timeout: 5_000 });
+      else save();
+    }, COVER_DELAY_MS);
   }
 
   private async rememberCover(
@@ -169,6 +173,7 @@ class Notebooks {
     const open = studio.note(noteKey);
     if (!open) throw new Error('the notebook is no longer open');
     const revision = studio.revisions[noteKey] ?? 0;
+    const { exportNoteFiles } = await import('./export');
     const result = await exportNoteFiles(
       [{ open, removed: studio.removedFor(noteKey), drawn: studio.drawnFor(noteKey) }],
       $state.snapshot(studio.settings),

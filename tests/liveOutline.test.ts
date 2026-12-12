@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { ObjectKind, type InkPoint } from '../src/lib/format/note';
 import { brushFor, strokeObject, WRITING_PENS } from '../src/lib/edit/drawing';
 import { liveOutline, penOutline, type LivePoint } from '../src/lib/geometry/pens';
-import { outlinePieces, signedArea, unionRings } from '../src/lib/geometry/polygons';
+import { outlinePieces, signedArea } from '../src/lib/geometry/polygons';
+import { unionRings } from '../src/lib/geometry/union';
 import { extendOutline, type Outline } from '../src/lib/geometry/strokes';
 
 const EMPTY_NOTE = { pages: [] } as never;

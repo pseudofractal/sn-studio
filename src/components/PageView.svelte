@@ -185,6 +185,7 @@
   /** The pages placed in the view, by `pageKey`, and their boxes. */
   interface ViewLayout {
     keys: string[];
+    keyIndex: Map<string, number>;
     stack: PageStack;
   }
 
@@ -197,7 +198,11 @@
     scene: PageScene;
   }
 
-  const EMPTY_LAYOUT: ViewLayout = { keys: [], stack: stackPages([], PAGE_GAP) };
+  const EMPTY_LAYOUT: ViewLayout = {
+    keys: [],
+    keyIndex: new Map(),
+    stack: stackPages([], PAGE_GAP),
+  };
 
   let container: HTMLDivElement;
   let canvas: HTMLCanvasElement;
@@ -370,8 +375,8 @@
 
   function boxOf(placed: ViewLayout, key: string | null): Rect | null {
     if (key === null) return null;
-    const index = placed.keys.indexOf(key);
-    return index === -1 ? null : placed.stack.boxes[index];
+    const index = placed.keyIndex.get(key);
+    return index === undefined ? null : placed.stack.boxes[index];
   }
 
   /** The view in page units of the placed pages. */
@@ -485,13 +490,19 @@
     if (!studio.continuousScroll) {
       const scene = singleKey ? slots.get(singleKey)?.shown?.scene : null;
       if (!singleKey || !scene) return EMPTY_LAYOUT;
-      return { keys: [singleKey], stack: stackPages([boxSize(scene.viewport)], PAGE_GAP) };
+      return {
+        keys: [singleKey],
+        keyIndex: new Map([[singleKey, 0]]),
+        stack: stackPages([boxSize(scene.viewport)], PAGE_GAP),
+      };
     }
     const keys = studio.pages.map(pageKey);
-    const sizes = studio.pages.map((ref, index) =>
-      placedSize(keys[index], studio.pageOf(ref)?.page),
-    );
-    return { keys, stack: stackPages(sizes, PAGE_GAP) };
+    const keyIndex = new Map<string, number>();
+    const sizes = studio.pages.map((ref, index) => {
+      keyIndex.set(keys[index], index);
+      return placedSize(keys[index], studio.pageOf(ref)?.page);
+    });
+    return { keys, keyIndex, stack: stackPages(sizes, PAGE_GAP) };
   }
 
   /**
@@ -647,8 +658,8 @@
   // the removals change; drop the scenes of pages scrolled far away.
   $effect(() => {
     const settings = $state.snapshot(studio.settings);
-    const settingsKey = `${JSON.stringify(settings)}|fonts:${userFonts.revision}`;
-    const cropKey = JSON.stringify(settings.crop);
+    const settingsKey = `${studio.settingsKey}|fonts:${userFonts.revision}`;
+    const cropKey = `${settings.crop.enabled}:${settings.crop.margin}`;
     const range = preparedRange;
     const wanted = new Set<string>();
     const current = untrack(() => studio.currentPage);
@@ -922,12 +933,14 @@
       if (scene) bytes += pageTileBytes(scene, zoom * ratio);
     }
     const current = studio.currentPage;
+    const positionByKey = new Map<string, number>();
+    for (let i = 0; i < studio.pages.length; i++) positionByKey.set(pageKey(studio.pages[i]), i);
     const waiting: { slot: PageSlot; scene: PageScene; key: string; position: number }[] = [];
     for (const [key, slot] of slots) {
       const scene = slot.shown?.scene;
       if (!scene || shownKeys.includes(key)) continue;
-      const position = studio.pages.findIndex((ref) => pageKey(ref) === key);
-      if (position >= 0) waiting.push({ slot, scene, key, position });
+      const position = positionByKey.get(key);
+      if (position !== undefined) waiting.push({ slot, scene, key, position });
     }
     waiting.sort(
       (first, second) =>

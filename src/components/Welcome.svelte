@@ -196,14 +196,18 @@
         style:left={`${star.x}%`}
         style:top={`${star.y}%`}
         style:rotate={`${star.tilt}deg`}
-        style:--opacity={star.opacity}
-        style:animation-duration={`${star.twinklePeriod}s`}
-        style:animation-delay={`-${star.twinkleDelay}s`}
+        style:opacity={star.twinklePeriod > 0 ? undefined : star.opacity}
+        style:animation-duration={star.twinklePeriod > 0 ? `${star.twinklePeriod}s` : undefined}
+        style:animation-delay={star.twinklePeriod > 0 ? `-${star.twinkleDelay}s` : undefined}
         width={star.size}
         height={star.size}
         viewBox="-1 -1 2 2"
       >
-        {#if star.isSparkle}<path d={SPARKLE_PATH} />{:else}<circle r="1" />{/if}
+        {#if star.isSparkle}
+          <path d={SPARKLE_PATH} fill-opacity={star.twinklePeriod > 0 ? star.opacity : undefined} />
+        {:else}
+          <circle r="1" fill-opacity={star.twinklePeriod > 0 ? star.opacity : undefined} />
+        {/if}
       </svg>
     {/each}
   </div>
@@ -394,7 +398,6 @@
     position: absolute;
     translate: -50% -50%;
     fill: var(--color-base-content);
-    opacity: var(--opacity);
   }
 
   .star.warm {
@@ -409,11 +412,16 @@
     animation-name: twinkle;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
+    will-change: opacity;
   }
 
   @keyframes twinkle {
+    0%,
+    100% {
+      opacity: 1;
+    }
     50% {
-      opacity: calc(var(--opacity) * 0.25);
+      opacity: 0.25;
     }
   }
 

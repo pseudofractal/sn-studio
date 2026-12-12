@@ -1,8 +1,13 @@
-import { Clipper } from 'clipper2-ts';
+import { Clipper, EndType, FillRule, JoinType } from 'clipper2-ts';
 import { describe, expect, it } from 'vitest';
-import type { Point } from '../src/lib/format/note';
-import { outlinePieces, outlineRings, type Rings } from '../src/lib/geometry/polygons';
+import { ObjectKind, type InkPoint, type Point } from '../src/lib/format/note';
+import { brushFor, strokeObject } from '../src/lib/edit/drawing';
+import { objectGeometry, type FlatRings } from '../src/lib/geometry/objects';
+import { penOutline } from '../src/lib/geometry/pens';
+import { outlinePieces, signedArea, type Rings } from '../src/lib/geometry/polygons';
+import { outlineRings, unionRings } from '../src/lib/geometry/union';
 import type { Chain, Outline } from '../src/lib/geometry/strokes';
+import { number as formatNumber } from '../src/lib/render/numbers';
 
 /** Deterministic pseudo-random numbers (mulberry32) so failures reproduce. */
 function generator(seed: number) {
@@ -168,5 +173,84 @@ describe('chain outlines', () => {
       if (Math.abs(chainDepth(chain, x, y)) < 0.1) continue;
       expect(insideRings(pieces, x, y)).toBe(insideRings(union, x, y));
     }
+  });
+});
+
+function flatToRings(flat: FlatRings): Rings {
+  const out: Rings = [];
+  let offset = 0;
+  for (const length of flat.lengths) {
+    const ring = [];
+    for (let i = 0; i < length; i++) {
+      ring.push({ x: flat.coords[offset + 2 * i], y: flat.coords[offset + 2 * i + 1] });
+    }
+    out.push(ring);
+    offset += 2 * length;
+  }
+  return out;
+}
+
+describe('engine-pen ribbon geometry', () => {
+  const emptyNote = { pages: [] } as never;
+
+  function makeWavy(count: number, seed: number): InkPoint[] {
+    const rand = generator(seed);
+    const points: InkPoint[] = [];
+    let x = 100;
+    let y = 200;
+    for (let i = 0; i < count; i++) {
+      x += 2 + 4 * rand();
+      y += 12 * Math.sin(i / 4) + 3 * (rand() - 0.5);
+      points.push({ x, y, tiltX: 0, tiltY: 0, pressure: 2048, timeMs: i * 8 });
+    }
+    return points;
+  }
+
+  for (const [label, kind] of [
+    ['calligraphy', ObjectKind.Calligraphy],
+    ['solid ballpoint', ObjectKind.Ballpoint],
+  ] as const) {
+    it(`matches stamp hulls for ${label} (single point and wavy stroke)`, () => {
+      for (const count of [1, 35]) {
+        const obj = strokeObject({
+          uuid: `ribbon-${kind}-${count}`,
+          pen: { kind, rgb: 0x1e1e2e, widthMm: 0.6 },
+          brush: brushFor(emptyNote, kind),
+          points: makeWavy(count, 42 + count),
+          createdMs: 0,
+        });
+        const expected = outlineRings(penOutline(obj, 1, 0));
+        const actual = unionRings(flatToRings(objectGeometry(obj, 1, 'pieces').stroke));
+        // An inscribed 8-gon brush polygon (used for 2 <= r < 6) has chord depth
+        // r * (1 - cos(pi/8)) ~ 0.27 page units at width 0.6 mm (r ~ 3.54).
+        const tol = 0.3;
+        const outsideExpected = Clipper.differenceD(
+          actual,
+          Clipper.inflatePathsD(expected, tol, JoinType.Round, EndType.Polygon, 2, 3),
+          FillRule.NonZero,
+          3,
+        ).reduce((sum, ring) => sum + signedArea(ring), 0);
+        const outsideActual = Clipper.differenceD(
+          expected,
+          Clipper.inflatePathsD(actual, tol, JoinType.Round, EndType.Polygon, 2, 3),
+          FillRule.NonZero,
+          3,
+        ).reduce((sum, ring) => sum + signedArea(ring), 0);
+        expect(outsideExpected).toBeLessThan(0.01);
+        expect(outsideActual).toBeLessThan(0.01);
+      }
+    });
+  }
+});
+
+describe('number formatting', () => {
+  it('rounds cleanly without -0, trailing zeros, or scientific notation', () => {
+    expect(formatNumber(0)).toBe('0');
+    expect(formatNumber(-0.001)).toBe('0');
+    expect(formatNumber(1.2)).toBe('1.2');
+    expect(formatNumber(1.0)).toBe('1');
+    expect(formatNumber(-3.456)).toBe('-3.46');
+    expect(formatNumber(0.000001, 6)).toBe('0.000001');
+    expect(formatNumber(0.0000001, 6)).toBe('0');
   });
 });

@@ -140,17 +140,18 @@ export function resolveColor(
   const replacement = settings.remap[remapKey(role, original)];
   const remapped = replacement ? { ...parseHex(replacement), a: original.a } : original;
   const isInk = role === 'ink' || role === 'fill';
-  const losesContrastWithPicture = overPicture && isInk && isDark(remapped) !== isDark(original);
+  const losesContrastWithPicture =
+    overPicture && isInk && replacement !== undefined && isDark(remapped) !== isDark(original);
   const color = losesContrastWithPicture ? invertLightness(remapped) : remapped;
-  const lightness = oklab(color)[0];
-  const pageIsDark = pageColor !== null && isDark(pageColor);
   switch (settings.printMode) {
     case 'colour':
       return color;
     case 'greyscale':
-      return grey(lightness, color.a);
+      return grey(oklab(color)[0], color.a);
     case 'print': {
       if (role === 'page') return WHITE;
+      const lightness = oklab(color)[0];
+      const pageIsDark = pageColor !== null && isDark(pageColor);
       const printed = pageIsDark ? 1 - lightness : lightness;
       // Grids stay faint on paper even when inverting would make them black.
       return grey(role === 'grid' ? Math.max(printed, PRINT_MODE_GRID_MIN_L) : printed, color.a);

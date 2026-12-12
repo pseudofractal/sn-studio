@@ -8,7 +8,7 @@
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } from 'electron';
 import { createReadStream, type FSWatcher } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
@@ -215,6 +215,26 @@ function contentType(path: string): string | undefined {
   return dot >= 0 ? CONTENT_TYPES[path.slice(dot).toLowerCase()] : undefined;
 }
 
+/** Read a built app asset directly from `dist/` without Node/Web stream bridging overhead. */
+async function serveDistFile(path: string | null, pathname: string): Promise<Response> {
+  if (!path) return notFound();
+  try {
+    const bytes = await readFile(path);
+    const headers: Record<string, string> = {
+      ...corsHeaders,
+      'Content-Length': String(bytes.byteLength),
+    };
+    const type = contentType(path);
+    if (type) headers['Content-Type'] = type;
+    if (pathname.startsWith('/assets/')) {
+      headers['Cache-Control'] = 'public, max-age=31536000, immutable';
+    }
+    return new Response(bytes, { headers });
+  } catch {
+    return notFound();
+  }
+}
+
 /**
  * `app://studio/`: the built app, plus files streamed from disk: `/sync/<notebookId>/<path>`
  * from the sync folder, `/local/<token>` for `.note` files the user chose, and `/cover/<name>`
@@ -228,8 +248,7 @@ function serveApp(): void {
     if (route === 'sync') return streamFile(syncFilePath(rest.join('/')));
     if (route === 'local') return streamFile(readablePath(rest.join('/')));
     if (route === 'cover') return streamFile(coverPath(rest.join('/')), 'image/png');
-    const file = distFilePath(pathname);
-    return streamFile(file, file ? contentType(file) : undefined);
+    return serveDistFile(distFilePath(pathname), pathname);
   });
 }
 

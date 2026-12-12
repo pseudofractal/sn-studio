@@ -693,8 +693,11 @@ function readPageObjects(
   }
   const objectsByPage = new Map<string, PageObject[]>();
   for (const { pageId, objects } of lists) {
-    const kept = objects.filter((object) => newest.get(object.uuid)!.object === object);
-    objectsByPage.set(pageId, [...(objectsByPage.get(pageId) ?? []), ...kept]);
+    let list = objectsByPage.get(pageId);
+    if (!list) objectsByPage.set(pageId, (list = []));
+    for (const object of objects) {
+      if (newest.get(object.uuid)!.object === object) list.push(object);
+    }
   }
   return objectsByPage;
 }

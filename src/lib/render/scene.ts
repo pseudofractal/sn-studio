@@ -657,6 +657,8 @@ export function pageColour(page: Page, settings: ViewSettings): Rgba {
   return resolveColor(storedPageRgba(page), 'page', settings.color, null);
 }
 
+const ROLE_SLOT: Record<ColorRole, number> = { page: 0, grid: 1, ink: 2, fill: 3 };
+
 export function pagePainter(page: Page, settings: ViewSettings): Paint {
   const pageRgba = storedPageRgba(page);
   // Print modes invert ink written on a dark page, judged from the page as the user coloured it
@@ -666,8 +668,17 @@ export function pagePainter(page: Page, settings: ViewSettings): Paint {
   const inkBackground = overPicture
     ? null
     : resolveColor(pageRgba, 'page', { ...settings.color, printMode: 'colour' }, null);
-  return (argb: number, role: ColorRole) =>
-    resolveColor(argbToRgba(argb), role, settings.color, inkBackground, overPicture);
+  // Pages have thousands of strokes sharing a handful of colours; cache resolved colours per page.
+  const cache = new Map<number, Rgba>();
+  return (argb: number, role: ColorRole) => {
+    const key = (argb >>> 0) * 4 + ROLE_SLOT[role];
+    let resolved = cache.get(key);
+    if (!resolved) {
+      resolved = resolveColor(argbToRgba(argb), role, settings.color, inkBackground, overPicture);
+      cache.set(key, resolved);
+    }
+    return resolved;
+  };
 }
 
 /**
