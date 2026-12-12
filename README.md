@@ -24,6 +24,28 @@ builds are not signed, so Windows and macOS warn the first time they open.
   drag SN Studio to Applications. The first time, right-click the app and choose **Open**, or allow
   it under **System Settings, Privacy & Security**.
 
+- **Nix.** The flake builds SN Studio from source and runs it with nixpkgs' Electron.
+  `nix run github:pseudofractal/sn-studio` tries it. To install it with the menu entry, the icon and
+  the `.note` file type, add the flake as an input and import a module:
+
+  ```nix
+  # flake.nix
+  inputs.sn-studio.url = "github:pseudofractal/sn-studio";
+
+  # Home Manager (homeManagerModules.default) or NixOS (nixosModules.default)
+  imports = [ inputs.sn-studio.homeManagerModules.default ];
+  programs.sn-studio = {
+    enable = true;
+    sync.enable = true; # copy Drive's StarNote folder to ~/StarNote every 2 minutes
+  };
+  ```
+
+  `sync.enable` installs rclone and adds the systemd user timer from the Linux sync guide (below).
+  The `starnote` rclone remote is still made once by hand, as the guide shows, because rclone
+  rewrites its config whenever the Drive token is refreshed. The NixOS module starts the timer for
+  every user who logs in, so the Home Manager module suits a computer where only some users sync.
+  `overlays.default` adds `pkgs.sn-studio`. Set `NIXOS_OZONE_WL=1` to run it on Wayland.
+
 Installed builds offer to open `.note` files, without taking over StarNote's own association.
 Opening a `.note` file while SN Studio is running adds it to the open window.
 

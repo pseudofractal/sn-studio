@@ -115,6 +115,11 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   no programs and never reads rclone's config, which holds the Drive token. Right-click menus: `src/lib/contextMenu.svelte.ts` (state and
   the `menu()` attachment), `ContextMenu.svelte` (mounted once in `App.svelte`, which also has the
   general menu), and `pageActions.svelte.ts` for actions several menus share.
+- `flake.nix` and `nix/` — the Nix package (`package.nix`: `buildNpmPackage` from
+  `package-lock.json` through `importNpmLock`, so no hash to update, wrapped with nixpkgs'
+  Electron), the home-manager and NixOS modules, and `sync.nix`, the copy timer they share.
+  `sync.nix` repeats the values in `desktop/linuxSetup.cts`; `tests/nixFlake.test.ts` fails when
+  they differ. A new top-level source file the build needs goes in `package.nix`'s fileset.
 - `tests/` — Vitest: polygon properties, scene building, text boxes, tables, tags and tape
   (`items.test.ts`), themes, print layout, panel layout and page ranges, `.note`
   writing, writing strokes (`drawing.test.ts`), what the page view redraws
@@ -151,6 +156,7 @@ npm run bench:electron  # built Electron E2E benchmark over CDP
 npm run build
 npm run desktop  # the Electron window; set SYNC_PARITY_DIR for the sync parity test
 npm run package  # installers in release/: only dist/ and dist-desktop/ in an asar, en-US locale
+nix build        # the Nix package in result/; `nix flake check` evaluates every output
 ```
 
 ## Commits
