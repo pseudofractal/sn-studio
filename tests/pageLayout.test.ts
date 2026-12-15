@@ -4,6 +4,7 @@ import {
   mostVisiblePage,
   pageNearest,
   pagesWithin,
+  spreadPages,
   stackPages,
 } from '../src/lib/render/pageLayout';
 
@@ -23,6 +24,31 @@ describe('stackPages', () => {
 
   it('has no size without pages', () => {
     expect(stackPages([], GAP)).toEqual({ boxes: [], width: 0, height: 0 });
+  });
+});
+
+describe('spreadPages', () => {
+  const FOLD = 20;
+
+  it('pairs pages side by side, meeting at the fold', () => {
+    const spread = spreadPages([PORTRAIT, PORTRAIT, PORTRAIT], GAP, FOLD);
+    expect(spread.width).toBe(1404 * 2 + FOLD);
+    expect(spread.boxes[0]).toEqual({ left: 0, top: 0, right: 1404, bottom: 1872 });
+    expect(spread.boxes[1]).toEqual({ left: 1424, top: 0, right: 2828, bottom: 1872 });
+    expect(spread.boxes[2]).toEqual({ left: 0, top: 1932, right: 1404, bottom: 3804 });
+    expect(spread.height).toBe(1872 * 2 + GAP);
+  });
+
+  it('keeps a row as tall as its taller page and finds pages on both sides', () => {
+    const spread = spreadPages([LANDSCAPE, PORTRAIT, PORTRAIT], GAP, FOLD);
+    expect(spread.boxes[0].left).toBe(0);
+    expect(spread.boxes[2].top).toBe(1872 + GAP);
+    const view = { left: 1900, top: 0, right: 3800, bottom: 1800 };
+    expect(mostVisiblePage(spread, view)).toBe(1);
+  });
+
+  it('has no size without pages', () => {
+    expect(spreadPages([], GAP, FOLD)).toEqual({ boxes: [], width: 0, height: 0 });
   });
 });
 

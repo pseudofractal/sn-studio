@@ -136,6 +136,11 @@ class PdfPages {
     return problems.filter((problem): problem is string => problem !== null);
   }
 
+  /** The note's PDF at `path`, as the page view renders it; rejects when it cannot be opened. */
+  document(noteKey: string, note: Note, path: string): Promise<PDFDocumentProxy> {
+    return this.open(noteKey, note, path);
+  }
+
   /** Close a note's PDFs and drop their bitmaps. */
   forget(noteKey: string): void {
     const prefix = `${noteKey}/`;
