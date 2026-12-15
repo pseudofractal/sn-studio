@@ -404,7 +404,7 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Zoom the pages, or the whole interface?',
-        text: 'The zoom buttons here change the reading size of the pages. To make the buttons, panels, text and dialogs themselves larger or smaller, use the **UI 100%** control beside the theme button (or **Settings > Interface size**), or press [[Ctrl+Shift+=]] and [[Ctrl+Shift+-]]; [[Ctrl+Shift+0]] resets it to 100%.',
+        text: 'The zoom buttons here change the reading size of the pages. To make the buttons, panels, text and dialogs themselves larger or smaller, use the **− 100% +** control beside the theme button (or **Settings > Interface size**), or press [[Ctrl+Shift+=]] and [[Ctrl+Shift+-]]; [[Ctrl+Shift+0]] resets it to 100%.',
       },
     ],
     related: ['around', 'shortcuts', 'writing'],

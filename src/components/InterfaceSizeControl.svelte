@@ -1,14 +1,10 @@
 <script lang="ts">
   /**
-   * Three buttons to shrink, reset or grow the interface. Used in the tab strip and in Settings.
-   * The percentage is shown as "UI 100%" so it is never mistaken for the reading zoom.
+   * Three buttons to shrink, reset or grow the interface. Used in the tab strip and in Settings;
+   * the tooltips and group label name it as interface size, so the value is just the percentage.
    */
   import { Minus, Plus } from '@lucide/svelte';
   import { uiScale } from '../lib/uiScale.svelte';
-
-  const { showPrefix = true }: { showPrefix?: boolean } = $props();
-
-  const label = $derived(showPrefix ? `UI ${uiScale.percent}%` : `${uiScale.percent}%`);
 </script>
 
 <div class="size-control" role="group" aria-label="Interface size">
@@ -27,7 +23,7 @@
     title="Reset interface size to 100% (Ctrl+Shift+0)"
     onclick={() => uiScale.reset()}
   >
-    {label}
+    {uiScale.percent}%
   </button>
   <button
     class="size-button"

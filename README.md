@@ -82,7 +82,7 @@ that open on this computer's tab: **Sync and StarNote** explains what changes on
 for each. Help ships with the app, so it works offline. The status button and About link to the
 relevant pages.
 
-At the top right, beside the theme button, a small **− UI 100% +** control changes the size of the
+At the top right, beside the theme button, a small **− 100% +** control changes the size of the
 whole interface: text, buttons, panels and dialogs, from 80% to 200%. It is separate from the
 reading zoom for pages in the toolbar, and the same control is under **Settings > Interface size**.
 `Ctrl+Shift+=` grows the interface, `Ctrl+Shift+-` shrinks it and `Ctrl+Shift+0` resets it to 100%
@@ -219,7 +219,7 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
   top right.
 - **Keep your work:** An edit journal that keeps every change as you make it, dated `.note`
   copies, a start page that reopens notebooks where you left them, presets, and resizable panels.
-- **Interface size:** Grow or shrink the whole interface from 80% to 200% with the `− UI 100% +`
+- **Interface size:** Grow or shrink the whole interface from 80% to 200% with the `− 100% +`
   control at the top right, the same control in Settings, or `Ctrl+Shift+=`, `Ctrl+Shift+-` and
   `Ctrl+Shift+0`. The choice is remembered between sessions.
 - **Help:** A built-in searchable Help dialog with 16 illustrated pages on shortcuts, the start
