@@ -253,11 +253,9 @@ export function hasTemplatePicture(page: Page): boolean {
   return props?.layoutType === 'LayoutImage' && !!props.imageAttr;
 }
 
-/** Whether the page's template is a picture that will be drawn under the ink. */
-function showsTemplatePicture(page: Page, settings: ViewSettings): boolean {
-  return (
-    hasTemplatePicture(page) && settings.show.template && settings.template.mode === 'original'
-  );
+/** Whether the page's template picture is shown. It is separate from the dotted background. */
+function showsCoverPicture(page: Page, settings: ViewSettings): boolean {
+  return hasTemplatePicture(page) && settings.show.coverPictures;
 }
 
 /** Whether the page shows a PDF page under the ink. */
@@ -275,7 +273,24 @@ export function pdfPageOpsOf(page: Page, settings: ViewSettings): PdfPageOp[] {
   return [{ kind: 'pdfPage', path: page.pdf.path, pageIndex: page.pdf.pageIndex, rect }];
 }
 
-function templateOps(
+/** A full-page template picture (a cover), drawn above the separate template background. */
+function templatePictureOps(page: Page, settings: ViewSettings): DrawOp[] {
+  const props = page.template?.properties;
+  if (!showsCoverPicture(page, settings) || !props?.imageAttr) return [];
+  const rect = { left: 0, top: 0, right: page.width, bottom: page.height };
+  return [
+    {
+      kind: 'picture',
+      path: props.imageAttr.relativePath.replace(/^\/+/, ''),
+      rect,
+      role: 'template',
+      uuid: null,
+    },
+  ];
+}
+
+/** The dots, ruled lines or grid under the page, independent of any template picture. */
+function templateBackgroundOps(
   page: Page,
   settings: ViewSettings,
   paint: (argb: number, role: ColorRole) => Rgba,
@@ -283,22 +298,17 @@ function templateOps(
   const props = page.template?.properties;
   const mode = settings.template.mode;
   if (mode === 'none' || !settings.show.template) return [];
-  if (showsTemplatePicture(page, settings) && props?.imageAttr) {
-    const rect = { left: 0, top: 0, right: page.width, bottom: page.height };
-    return [
-      {
-        kind: 'picture',
-        path: props.imageAttr.relativePath.replace(/^\/+/, ''),
-        rect,
-        role: 'template',
-        uuid: null,
-      },
-    ];
-  }
   if (mode === 'original' && (!page.template || props?.layoutType !== 'LayoutDotted')) return [];
 
-  const spacing = settings.template.spacing ?? page.template?.spacing ?? DEFAULT_TEMPLATE_SPACING;
-  const padding = props?.pageMargins?.pagePaddingRect ?? {
+  // A cover or blank template has no dot spacing of its own; a replacement background then uses
+  // the app's ordinary dots instead of the template's unrelated spacing.
+  const patternTemplate =
+    props?.layoutType === 'LayoutDotted' || props?.layoutType === 'LayoutFittedDotted';
+  const spacing =
+    settings.template.spacing ??
+    (patternTemplate ? page.template?.spacing : null) ??
+    DEFAULT_TEMPLATE_SPACING;
+  const padding = (patternTemplate ? props?.pageMargins?.pagePaddingRect : null) ?? {
     left: DEFAULT_TEMPLATE_PADDING,
     top: DEFAULT_TEMPLATE_PADDING,
     right: DEFAULT_TEMPLATE_PADDING,
@@ -310,7 +320,8 @@ function templateOps(
   const effectiveMode = mode === 'original' ? 'dots' : mode;
   if (effectiveMode === 'dots') {
     const centres = dotCentres(xs, ys);
-    return [{ kind: 'dots', centres, radius: props?.radius ?? DEFAULT_DOT_RADIUS, color }];
+    const radius = patternTemplate ? (props?.radius ?? DEFAULT_DOT_RADIUS) : DEFAULT_DOT_RADIUS;
+    return [{ kind: 'dots', centres, radius, color }];
   }
   const segments: number[] = [];
   const [x0, x1] = [xs[0], xs[xs.length - 1]];
@@ -664,7 +675,7 @@ export function pagePainter(page: Page, settings: ViewSettings): Paint {
   // Print modes invert ink written on a dark page, judged from the page as the user coloured it
   // (before printing turns it white). A template picture is never recoloured, so ink on it was
   // chosen against the picture and keeps its lightness. A PDF page is a picture in this sense.
-  const overPicture = showsTemplatePicture(page, settings) || showsPdfPage(page, settings);
+  const overPicture = showsCoverPicture(page, settings) || showsPdfPage(page, settings);
   const inkBackground = overPicture
     ? null
     : resolveColor(pageRgba, 'page', { ...settings.color, printMode: 'colour' }, null);
@@ -698,7 +709,8 @@ export function buildScene(
   // An unfilled page is white, as in the app; hiding the page colour leaves it transparent.
   if (settings.show.pageColor) ops.push({ kind: 'background', color: pageColor });
   ops.push(...pdfPageOpsOf(page, settings));
-  ops.push(...templateOps(page, settings, paint));
+  ops.push(...templateBackgroundOps(page, settings, paint));
+  ops.push(...templatePictureOps(page, settings));
 
   const missingFonts = new Set<string>();
   for (const { object, asErased } of visibleObjects(page, settings, removed)) {

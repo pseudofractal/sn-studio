@@ -38,6 +38,7 @@
   import { saveToDisk } from '../lib/saveFile';
   import { planNoteEdits } from '../lib/edit/noteEdits';
   import { formatPageRange, PageRangeError, parsePageRange } from '../lib/pageRange';
+  import { hasTemplatePicture } from '../lib/render/scene';
   import { APP_NAME, APP_SLUG } from '../lib/brand';
   import { KNOWN_APP_VERSION } from '../lib/format/formatVersion';
   import EditsStatus from './EditsStatus.svelte';
@@ -156,7 +157,12 @@
     });
     return [
       settings.template.mode !== 'original' && 'the replaced template',
-      !settings.show.template && 'the hidden template',
+      !settings.show.template && 'the hidden template background',
+      !settings.show.coverPictures &&
+        studio.shownNotes.some((open) =>
+          open.note.pages.some((page) => hasTemplatePicture(page)),
+        ) &&
+        'the hidden cover pictures',
       !settings.show.pageColor && 'the hidden page colour',
       !settings.show.pdf &&
         studio.shownNotes.some((open) => open.note.pages.some((page) => page.pdf !== null)) &&

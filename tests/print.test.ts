@@ -79,6 +79,7 @@ describe('print settings over the editor settings', () => {
     const view = defaultSettings();
     view.widthScale = 1.5;
     view.show.template = false;
+    view.show.coverPictures = false;
     const settings = printViewSettings(
       view,
       print({ colorMode: 'black', inkScale: 2, pageColor: false, trim: true }),
@@ -87,7 +88,20 @@ describe('print settings over the editor settings', () => {
     expect(settings.widthScale).toBe(3);
     expect(settings.show.pageColor).toBe(false);
     expect(settings.show.template).toBe(false); // hidden in the editor stays hidden
+    expect(settings.show.coverPictures).toBe(false);
     expect(settings.crop.enabled).toBe(true);
+  });
+
+  it('keeps cover pictures separate from the template background', () => {
+    const view = defaultSettings();
+    view.show.template = false;
+    const settings = printViewSettings(view, print());
+    expect(settings.show.template).toBe(false);
+    expect(settings.show.coverPictures).toBe(true);
+
+    view.show.coverPictures = true;
+    const withoutTemplate = printViewSettings(view, print({ template: false }));
+    expect(withoutTemplate.show.coverPictures).toBe(false);
   });
 });
 

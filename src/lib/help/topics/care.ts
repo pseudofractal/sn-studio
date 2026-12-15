@@ -122,7 +122,7 @@ export const careTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Pages look blank or marks are missing',
-            text: 'Open **Studio** ([[Ctrl+.]]) and check **Show and hide**: page colour, template, PDF pages, pictures, text, tape, pen kinds and individual colours can each be hidden. **Show every pen** or **Reset all view settings** in the Page panel brings them back. Something you erased here can be restored with **Bring back** in the status button; something erased in StarNote is controlled by **Erased ink** in Show and hide.',
+            text: 'Open **Studio** ([[Ctrl+.]]) and check **Show and hide**: page colour, template background, cover pictures, PDF pages, pictures, text, tape, pen kinds and individual colours can each be hidden. **Show every pen** or **Reset all view settings** in the Page panel brings them back. Something you erased here can be restored with **Bring back** in the status button; something erased in StarNote is controlled by **Erased ink** in Show and hide.',
           },
           {
             term: 'Search finds nothing',

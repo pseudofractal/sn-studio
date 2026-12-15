@@ -4,7 +4,7 @@
   import { argbHex, argbToRgba, rgbHex } from '../lib/edit/color';
   import { itemCounts, penGroups, type PenGroup } from '../lib/edit/inventory';
   import type { ErasedMode } from '../lib/edit/settings';
-  import { ITEM_KINDS } from '../lib/render/scene';
+  import { ITEM_KINDS, hasTemplatePicture } from '../lib/render/scene';
 
   interface ColourBranch {
     argb: number;
@@ -29,6 +29,9 @@
   let expanded = $state<Record<number, boolean>>({});
   const hasPdfPages = $derived(
     studio.shownNotes.some((open) => open.note.pages.some((page) => page.pdf !== null)),
+  );
+  const hasCoverPictures = $derived(
+    studio.shownNotes.some((open) => open.note.pages.some((page) => hasTemplatePicture(page))),
   );
 
   const tree = $derived.by(() => {
@@ -116,7 +119,10 @@
       />
       Page colour
     </label>
-    <label class="flex cursor-pointer items-center gap-2 py-1">
+    <label
+      class="flex cursor-pointer items-center gap-2 py-1"
+      title="The dots, ruled lines or grid behind the page"
+    >
       <input
         type="checkbox"
         class="toggle toggle-sm toggle-primary"
@@ -124,6 +130,19 @@
       />
       Template
     </label>
+    {#if hasCoverPictures}
+      <label
+        class="flex cursor-pointer items-center gap-2 py-1"
+        title="Full-page cover pictures, separate from the dotted background"
+      >
+        <input
+          type="checkbox"
+          class="toggle toggle-sm toggle-primary"
+          bind:checked={studio.settings.show.coverPictures}
+        />
+        Cover pictures
+      </label>
+    {/if}
     {#if hasPdfPages}
       <label class="flex cursor-pointer items-center gap-2 py-1">
         <input

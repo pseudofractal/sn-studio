@@ -304,6 +304,8 @@ export const moreTopics: readonly HelpTopic[] = [
       'show',
       'hide',
       'template',
+      'cover',
+      'cover pictures',
       'preset',
       'swap',
       'keep',
@@ -341,11 +343,11 @@ export const moreTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'Show and hide' },
       {
         kind: 'p',
-        text: 'The eye button in **Studio** opens **Show and hide**. Switch page colour, template, PDF pages, pictures, shapes, erased ink and individual pens, ink colours or line widths on and off. These are view settings too: hiding something keeps it out of view, exports and printing without deleting it. **Show every pen** turns every pen kind back on.',
+        text: 'The eye button in **Studio** opens **Show and hide**. Switch page colour, template, cover pictures, PDF pages, pictures, shapes, erased ink and individual pens, ink colours or line widths on and off. These are view settings too: hiding something keeps it out of view, exports and printing without deleting it. **Show every pen** turns every pen kind back on.',
       },
       {
         kind: 'p',
-        text: '**Template** in Show and hide controls the template; **Page** in Studio can replace the template with blank, dots, ruled lines or a squared grid, change its spacing, scale ink width, or crop the page to the writing. These view changes are not written into `.note` copies; the Export panel lists them as not saved.',
+        text: '**Template** in Show and hide controls the dots, ruled lines or grid behind the page. **Cover pictures** controls full-page cover art separately, so you can hide the dotted background and keep the cover, or hide the cover on its own. **Page** in Studio can replace the background with blank, dots, ruled lines or a squared grid, change its spacing, scale ink width, or crop the page to the writing. These view changes are not written into `.note` copies; the Export panel lists them as not saved.',
       },
     ],
     related: ['writing', 'export', 'around'],

@@ -200,9 +200,9 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
   and stickers keep their own colours). Apply 30 built-in themes or import your own.
 - **PDF imports:** Notebooks made from a PDF show its pages under the ink, on screen and in every
   export. PDF export and printing keep the PDF's text and drawings as vectors.
-- **Show and hide:** Toggle page colour, template dots/lines, PDF pages, pictures, text boxes, stickers,
-  tables, tags, tape, pen kinds, ink colours, or stroke widths. Show erased ink in red or play/save
-  voice recordings in Info.
+- **Show and hide:** Toggle page colour, template dots/lines, cover pictures, PDF pages, pictures,
+  text boxes, stickers, tables, tags, tape, pen kinds, ink colours, or stroke widths. Show erased
+  ink in red or play/save voice recordings in Info.
 - **Read:** Scroll through every page in one column, show two pages side by side like an open
   book, or turn off continuous scrolling to show one page at a time. Dark pages invert the page
   colours for reading at night, and full screen hides everything but the pages. The side bar has the
@@ -304,10 +304,11 @@ writer modifies, `.note` saving is disabled while other exports stay available.
   images. An encrypted PDF is printed and exported as 300 dpi images, not vectors.
 - Text boxes using custom font files fall back to the default sans-serif font unless you supply
   their `.ttf`/`.otf` file in **Info**, and WebP images convert to PNG in PDFs.
-- Saving to `.note` does not save template replacements, hidden page colours/templates, width scale,
-  cropping, or page order. Importing edited `.note` files (including added strokes) back into
-  StarNote is untested, as is importing a `.note` written from the sync folder; one written without
-  a backup of the notebook gets a minimal library record that StarNote may refuse.
+- Saving to `.note` does not save template replacements, hidden page colours, template backgrounds
+  or cover pictures, width scale, cropping, or page order. Importing edited `.note` files (including
+  added strokes) back into StarNote is untested, as is importing a `.note` written from the sync
+  folder; one written without a backup of the notebook gets a minimal library record that StarNote
+  may refuse.
 
 ## Credits & Licence
 

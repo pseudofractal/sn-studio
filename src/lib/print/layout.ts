@@ -81,6 +81,7 @@ export function printViewSettings(view: ViewSettings, print: PrintSettings): Vie
       ...view.show,
       pageColor: view.show.pageColor && print.pageColor,
       template: view.show.template && print.template,
+      coverPictures: view.show.coverPictures && print.template,
     },
     crop: { enabled: print.trim, margin: TRIM_PADDING },
   };

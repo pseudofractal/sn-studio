@@ -84,7 +84,9 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   pdf.js (loaded on first use; bitmaps sized to the view, dropped least recently used past a
   pixel budget). PDF export and printing embed those pages as vectors (`pdf.ts`), SVG export as
   PNG images. `vite.config.ts` serves pdf.js's helper files at `pdfjs/` and copies them into the
-  build, so no file comes from another site.
+  build, so no file comes from another site. Template backgrounds (dots, lines or grid) and
+  full-page cover pictures are separate layers in the view settings, so Show and hide can control
+  them independently.
 - `src/lib/studio.svelte.ts` — application state: each note's read-only base, its edit layers and
   their composition, undo and redo, and what exports take (`exportSource`, `editedSource`);
   `src/lib/edit/layers.ts` — the layer model: draw, erase, transform and recolour edits, each

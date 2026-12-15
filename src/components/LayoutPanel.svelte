@@ -37,6 +37,10 @@
         <option value={option.mode}>{option.label}</option>
       {/each}
     </select>
+    <p class="muted mt-1 text-xs">
+      Changes the dots, ruled lines or grid behind the page. Full-page cover pictures have their own
+      switch in Show and hide.
+    </p>
     <label class="mt-2 flex cursor-pointer items-center gap-2">
       <input
         type="checkbox"

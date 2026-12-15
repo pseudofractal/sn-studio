@@ -14,7 +14,16 @@ export interface ViewSettings {
   /** Multiplies every stroke width; 1 reproduces the note. */
   widthScale: number;
   /** `pdf`: the PDF page under a page imported from a PDF. */
-  show: { pageColor: boolean; template: boolean; pdf: boolean; images: boolean; shapes: boolean };
+  show: {
+    pageColor: boolean;
+    /** The dots, ruled lines or grid behind the page. */
+    template: boolean;
+    /** Full-page template pictures, such as a notebook's cover art. */
+    coverPictures: boolean;
+    pdf: boolean;
+    images: boolean;
+    shapes: boolean;
+  };
   /** Pen kinds (ObjectKind values) not drawn. */
   hiddenKinds: number[];
   /** `groupKey`s not drawn. */
@@ -30,7 +39,14 @@ export function defaultSettings(): ViewSettings {
     color: { remap: {}, printMode: 'colour' },
     erased: 'hide',
     widthScale: 1,
-    show: { pageColor: true, template: true, pdf: true, images: true, shapes: true },
+    show: {
+      pageColor: true,
+      template: true,
+      coverPictures: true,
+      pdf: true,
+      images: true,
+      shapes: true,
+    },
     hiddenKinds: [],
     hiddenGroups: [],
     template: { mode: 'original', spacing: null },
@@ -65,12 +81,17 @@ export function normaliseSettings(value: unknown): ViewSettings {
   const defaults = defaultSettings();
   if (typeof value !== 'object' || value === null) throw new Error('preset is not an object');
   const partial = value as Partial<ViewSettings>;
+  const show = { ...defaults.show, ...partial.show };
+  // Older presets had one Template switch for both the pattern and full-page cover pictures.
+  if (partial.show?.coverPictures === undefined) {
+    show.coverPictures = partial.show?.template ?? defaults.show.coverPictures;
+  }
   return {
     ...defaults,
     ...partial,
     // The editor always shows colour; print modes belong to the print settings.
     color: { ...defaults.color, ...partial.color, printMode: 'colour' },
-    show: { ...defaults.show, ...partial.show },
+    show,
     template: { ...defaults.template, ...partial.template },
     crop: { ...defaults.crop, ...partial.crop },
   };

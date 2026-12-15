@@ -143,7 +143,7 @@ describe('print mode on a picture template', () => {
     const settings = defaultSettings();
     settings.color.printMode = 'print';
     expect(lightness(inkColours(page, settings).get('text')!)).toBeGreaterThan(0.8);
-    settings.show.template = false;
+    settings.show.coverPictures = false;
     expect(lightness(inkColours(page, settings).get('text')!)).toBeLessThan(0.2);
   });
 
@@ -156,8 +156,74 @@ describe('print mode on a picture template', () => {
     // A light-theme remap turns the light text dark, which would vanish on a dark cover picture.
     settings.color.remap['ink:#cdd6f4'] = '#3b2f2f';
     expect(lightness(inkColours(page, settings).get('text')!)).toBeGreaterThan(0.6);
-    settings.show.template = false;
+    settings.show.coverPictures = false;
     expect(inkColours(page, settings).get('text')).toEqual({ r: 0x3b, g: 0x2f, b: 0x2f, a: 1 });
+  });
+});
+
+describe('cover pictures and the template background', () => {
+  function coverPage(): Page {
+    const page = darkPage([]);
+    page.template!.properties.layoutType = 'LayoutImage';
+    page.template!.properties.imageAttr = { relativePath: 'note/coverRes/cover.png' };
+    return page;
+  }
+
+  function dottedPage(): Page {
+    const page = darkPage([]);
+    page.template!.properties.layoutType = 'LayoutDotted';
+    return page;
+  }
+
+  it('draws the cover picture on its own', () => {
+    const scene = buildScene(coverPage(), defaultSettings(), new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background', 'picture']);
+    const picture = scene.ops.find((op) => op.kind === 'picture');
+    expect(picture).toMatchObject({
+      kind: 'picture',
+      path: 'note/coverRes/cover.png',
+      rect: { left: 0, top: 0, right: 2100, bottom: 2970 },
+    });
+  });
+
+  it('keeps the cover picture when the dotted background is hidden', () => {
+    const settings = defaultSettings();
+    settings.show.template = false;
+    const scene = buildScene(coverPage(), settings, new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background', 'picture']);
+  });
+
+  it('keeps the dotted background when cover pictures are hidden', () => {
+    const settings = defaultSettings();
+    settings.show.coverPictures = false;
+    const scene = buildScene(dottedPage(), settings, new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background', 'dots']);
+  });
+
+  it('draws a replacement background under the cover picture', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'dots';
+    const scene = buildScene(coverPage(), settings, new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background', 'dots', 'picture']);
+  });
+
+  it('can replace the background and hide the cover picture independently', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'dots';
+    settings.show.coverPictures = false;
+    const scene = buildScene(coverPage(), settings, new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background', 'dots']);
+    const dots = scene.ops.find((op) => op.kind === 'dots');
+    if (dots?.kind !== 'dots') throw new Error('Expected a dots background');
+    expect(dots.radius).toBeGreaterThan(0.5);
+    expect(dots.centres.length).toBeGreaterThan(2000);
+  });
+
+  it('hides the dotted background without hiding anything else', () => {
+    const settings = defaultSettings();
+    settings.show.template = false;
+    const scene = buildScene(dottedPage(), settings, new Set(), new Map());
+    expect(scene.ops.map((op) => op.kind)).toEqual(['background']);
   });
 });
 
