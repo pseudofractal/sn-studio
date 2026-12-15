@@ -86,7 +86,8 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   PNG images. `vite.config.ts` serves pdf.js's helper files at `pdfjs/` and copies them into the
   build, so no file comes from another site. Template backgrounds (dots, lines or grid) and
   full-page cover pictures are separate layers in the view settings, so Show and hide can control
-  them independently.
+  them independently. Replacement backgrounds are sized by spacing or by line/box counts, use the
+  page edges when they fit, and center only the leftover when they do not.
 - `src/lib/studio.svelte.ts` — application state: each note's read-only base, its edit layers and
   their composition, undo and redo, and what exports take (`exportSource`, `editedSource`);
   `src/lib/edit/layers.ts` — the layer model: draw, erase, transform and recolour edits, each

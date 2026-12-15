@@ -6,7 +6,14 @@ import { IDENTITY, ObjectKind, type Page, type PageObject } from '../src/lib/for
 import { defaultSettings, groupKey, type ViewSettings } from '../src/lib/edit/settings';
 import { oklab, type Rgba } from '../src/lib/edit/color';
 import { flatRings, type ObjectGeometry } from '../src/lib/geometry/objects';
-import { buildScene, ERASED_HIGHLIGHT, type FillOp } from '../src/lib/render/scene';
+import {
+  buildScene,
+  boxPositions,
+  ERASED_HIGHLIGHT,
+  linePositions,
+  spacingPositions,
+  type FillOp,
+} from '../src/lib/render/scene';
 
 const MOCHA_BASE = 0xff1e1e2e;
 const MOCHA_TEXT = 0xffcdd6f4;
@@ -224,6 +231,96 @@ describe('cover pictures and the template background', () => {
     settings.show.template = false;
     const scene = buildScene(dottedPage(), settings, new Set(), new Map());
     expect(scene.ops.map((op) => op.kind)).toEqual(['background']);
+  });
+});
+
+describe('template spacing and counts', () => {
+  it('runs an exact spacing from edge to edge and centres a leftover', () => {
+    expect(spacingPositions(100, 25)).toEqual([0, 25, 50, 75, 100]);
+    expect(spacingPositions(100, 30)).toEqual([5, 35, 65, 95]);
+    expect(spacingPositions(100, 200)).toEqual([50]);
+  });
+
+  it('places lines and boxes inclusively at the page edges', () => {
+    expect(linePositions(100, 2)).toEqual([0, 100]);
+    expect(linePositions(100, 4).map((value) => value.toFixed(2))).toEqual([
+      '0.00',
+      '33.33',
+      '66.67',
+      '100.00',
+    ]);
+    expect(boxPositions(100, 3).map((value) => value.toFixed(2))).toEqual([
+      '0.00',
+      '33.33',
+      '66.67',
+      '100.00',
+    ]);
+  });
+
+  it('draws a counted grid from edge to edge', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'grid';
+    settings.template.sizing = 'count';
+    settings.template.count.columns = 2;
+    settings.template.count.rows = 3;
+    const scene = buildScene(darkPage([]), settings, new Set(), new Map());
+    const lines = scene.ops.find((op) => op.kind === 'lines');
+    if (lines?.kind !== 'lines') throw new Error('Expected template lines');
+    expect([...lines.segments]).toEqual([
+      0, 0, 2100, 0, 0, 990, 2100, 990, 0, 1980, 2100, 1980, 0, 2970, 2100, 2970, 0, 0, 0, 2970,
+      1050, 0, 1050, 2970, 2100, 0, 2100, 2970,
+    ]);
+  });
+
+  it('draws counted ruled lines from edge to edge', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'lines';
+    settings.template.sizing = 'count';
+    settings.template.count.lines = 3;
+    const scene = buildScene(darkPage([]), settings, new Set(), new Map());
+    const lines = scene.ops.find((op) => op.kind === 'lines');
+    if (lines?.kind !== 'lines') throw new Error('Expected template lines');
+    expect([...lines.segments]).toEqual([0, 0, 2100, 0, 0, 1485, 2100, 1485, 0, 2970, 2100, 2970]);
+  });
+
+  it('uses separate vertical and horizontal spacing for a grid', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'grid';
+    settings.template.useNoteSpacing = false;
+    settings.template.spacing.horizontal = 300;
+    settings.template.spacing.vertical = 200;
+    const scene = buildScene(darkPage([]), settings, new Set(), new Map());
+    const lines = scene.ops.find((op) => op.kind === 'lines');
+    if (lines?.kind !== 'lines') throw new Error('Expected template lines');
+    const xs = spacingPositions(2100, 300);
+    const ys = spacingPositions(2970, 200);
+    expect(lines.segments[1]).toBeCloseTo(ys[0], 5);
+    expect(lines.segments[(ys.length - 1) * 4 + 1]).toBeCloseTo(ys.at(-1)!, 5);
+    expect(lines.segments[ys.length * 4]).toBeCloseTo(xs[0], 5);
+    expect(lines.segments[(ys.length + xs.length - 1) * 4]).toBeCloseTo(xs.at(-1)!, 5);
+  });
+
+  it('keeps a replacement spacing off the edge only when it does not fit', () => {
+    const settings = defaultSettings();
+    settings.template.mode = 'dots';
+    settings.template.useNoteSpacing = false;
+    settings.template.spacing.horizontal = 1000;
+    settings.template.spacing.vertical = 1000;
+    const scene = buildScene(darkPage([]), settings, new Set(), new Map());
+    const dots = scene.ops.find((op) => op.kind === 'dots');
+    if (dots?.kind !== 'dots') throw new Error('Expected dots');
+    expect(dots.centres[0]).toBeCloseTo(50, 5);
+    expect(dots.centres[1]).toBeCloseTo(485, 5);
+  });
+
+  it('keeps the note template padding for "as in the note"', () => {
+    const page = darkPage([]);
+    page.template!.properties.layoutType = 'LayoutDotted';
+    const scene = buildScene(page, defaultSettings(), new Set(), new Map());
+    const dots = scene.ops.find((op) => op.kind === 'dots');
+    if (dots?.kind !== 'dots') throw new Error('Expected dots');
+    expect(dots.centres[0]).toBeCloseTo(53.6, 1);
+    expect(dots.centres[1]).toBeCloseTo(40.2, 1);
   });
 });
 

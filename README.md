@@ -214,8 +214,9 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
 - **Write and arrange:** Draw with six pens (stylus pressure-sensitive) and your own colour palette,
   select strokes, shapes, tape, pictures and stickers (click, freeform lasso, or rectangle) to
   erase, move, resize or recolour them, with undo, combine notebooks,
-  reorder/crop/delete pages, and change templates. Right-click (or Shift+F10 / Menu key) for
-  context menus.
+  reorder/crop/delete pages, and change templates. Template backgrounds can be sized by exact
+  spacing or by line and box counts, with separate vertical and horizontal grid values; counted
+  patterns run edge to edge. Right-click (or Shift+F10 / Menu key) for context menus.
 - **Print and export:** Preview and print on standard or page sizes with margins, trimming, page
   numbers, and colour/greyscale/print/black-ink modes. Export PDF, PNG, layered SVG, JSON, replay
   video, or `.note` (keep your original `.note` as a backup). Each export and print takes the

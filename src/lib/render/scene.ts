@@ -18,7 +18,14 @@ import {
 import { parseRichText, plainParagraphs, type TextAlign } from '../format/richText';
 import { flatRings, type FlatRings, type ObjectGeometry } from '../geometry/objects';
 import { argbHex, argbToRgba, resolveColor, type ColorRole, type Rgba } from '../edit/color';
-import { groupKey, widthMm, type ViewSettings } from '../edit/settings';
+import {
+  DEFAULT_TEMPLATE_SPACING,
+  MAX_TEMPLATE_COUNT,
+  MIN_TEMPLATE_LINES,
+  groupKey,
+  widthMm,
+  type ViewSettings,
+} from '../edit/settings';
 import { resolveFont } from './fonts';
 import type { StyledRun, TextOp } from './text';
 
@@ -162,7 +169,6 @@ export const ITEM_KINDS: readonly number[] = [
 
 export const ERASED_HIGHLIGHT: Rgba = { r: 255, g: 59, b: 48, a: 1 };
 const DARK_THEME = 1;
-const DEFAULT_TEMPLATE_SPACING = 49.82;
 const DEFAULT_TEMPLATE_PADDING = 36.5;
 const DEFAULT_DOT_RADIUS = 1.5;
 const DEFAULT_GRID_ARGB = 0x61000000;
@@ -188,6 +194,29 @@ export function gridPositions(extent: number, spacing: number, padding: number):
   const intervals = Math.floor((extent - 2 * padding) / spacing);
   const start = (extent - intervals * spacing) / 2;
   return Array.from({ length: intervals + 1 }, (_, index) => start + index * spacing);
+}
+
+/**
+ * Replacement patterns have no fixed edge margin. An exact fit runs from edge to edge; a spacing
+ * that does not divide the page is centred with equal leftover margins.
+ */
+export function spacingPositions(extent: number, spacing: number): number[] {
+  const safeSpacing = Math.max(spacing, 1);
+  const intervals = Math.max(0, Math.floor(extent / safeSpacing + 1e-9));
+  const start = (extent - intervals * safeSpacing) / 2;
+  return Array.from({ length: intervals + 1 }, (_, index) => start + index * safeSpacing);
+}
+
+/** Counts are inclusive: 4 lines put lines on the top and bottom edges as well as between them. */
+export function linePositions(extent: number, count: number): number[] {
+  const lines = Math.min(Math.max(Math.round(count), MIN_TEMPLATE_LINES), MAX_TEMPLATE_COUNT);
+  return Array.from({ length: lines }, (_, index) => (extent * index) / (lines - 1));
+}
+
+/** Box counts are exclusive: 3 boxes make 4 lines, filling the page edge to edge. */
+export function boxPositions(extent: number, boxes: number): number[] {
+  const columns = Math.min(Math.max(Math.round(boxes), 1), MAX_TEMPLATE_COUNT);
+  return Array.from({ length: columns + 1 }, (_, index) => (extent * index) / columns);
 }
 
 /** The page fill colour as stored, or null when the page has no fill (it is then white). */
@@ -296,38 +325,80 @@ function templateBackgroundOps(
   paint: (argb: number, role: ColorRole) => Rgba,
 ): DrawOp[] {
   const props = page.template?.properties;
-  const mode = settings.template.mode;
+  const template = settings.template;
+  const mode = template.mode;
   if (mode === 'none' || !settings.show.template) return [];
-  if (mode === 'original' && (!page.template || props?.layoutType !== 'LayoutDotted')) return [];
+
+  if (mode === 'original') {
+    if (!page.template || props?.layoutType !== 'LayoutDotted') return [];
+    const spacing = template.useNoteSpacing
+      ? page.template.spacing || DEFAULT_TEMPLATE_SPACING
+      : template.spacing.horizontal;
+    const padding = props.pageMargins.pagePaddingRect ?? {
+      left: DEFAULT_TEMPLATE_PADDING,
+      top: DEFAULT_TEMPLATE_PADDING,
+      right: DEFAULT_TEMPLATE_PADDING,
+      bottom: DEFAULT_TEMPLATE_PADDING,
+    };
+    const xs = gridPositions(page.width, spacing, padding.left);
+    const ys = gridPositions(page.height, spacing, padding.top);
+    const centres = dotCentres(xs, ys);
+    return [
+      {
+        kind: 'dots',
+        centres,
+        radius: props.radius ?? DEFAULT_DOT_RADIUS,
+        color: paint(storedGridColor(page), 'grid'),
+      },
+    ];
+  }
 
   // A cover or blank template has no dot spacing of its own; a replacement background then uses
-  // the app's ordinary dots instead of the template's unrelated spacing.
+  // the app's ordinary spacing instead of the template's unrelated value.
   const patternTemplate =
     props?.layoutType === 'LayoutDotted' || props?.layoutType === 'LayoutFittedDotted';
-  const spacing =
-    settings.template.spacing ??
-    (patternTemplate ? page.template?.spacing : null) ??
-    DEFAULT_TEMPLATE_SPACING;
-  const padding = (patternTemplate ? props?.pageMargins?.pagePaddingRect : null) ?? {
-    left: DEFAULT_TEMPLATE_PADDING,
-    top: DEFAULT_TEMPLATE_PADDING,
-    right: DEFAULT_TEMPLATE_PADDING,
-    bottom: DEFAULT_TEMPLATE_PADDING,
-  };
-  const xs = gridPositions(page.width, spacing, padding.left);
-  const ys = gridPositions(page.height, spacing, padding.top);
+  const noteSpacing = patternTemplate ? page.template?.spacing : null;
+  const fallbackSpacing = noteSpacing ?? DEFAULT_TEMPLATE_SPACING;
+  const horizontalSpacing = template.useNoteSpacing ? fallbackSpacing : template.spacing.horizontal;
+  const verticalSpacing = template.useNoteSpacing ? fallbackSpacing : template.spacing.vertical;
   const color = paint(storedGridColor(page), 'grid');
-  const effectiveMode = mode === 'original' ? 'dots' : mode;
-  if (effectiveMode === 'dots') {
-    const centres = dotCentres(xs, ys);
-    const radius = patternTemplate ? (props?.radius ?? DEFAULT_DOT_RADIUS) : DEFAULT_DOT_RADIUS;
-    return [{ kind: 'dots', centres, radius, color }];
+
+  if (mode === 'dots') {
+    const xs = spacingPositions(page.width, horizontalSpacing);
+    const ys = spacingPositions(page.height, verticalSpacing);
+    return [
+      {
+        kind: 'dots',
+        centres: dotCentres(xs, ys),
+        radius: patternTemplate ? (props?.radius ?? DEFAULT_DOT_RADIUS) : DEFAULT_DOT_RADIUS,
+        color,
+      },
+    ];
   }
+
+  if (mode === 'lines') {
+    const ys =
+      template.sizing === 'count'
+        ? linePositions(page.height, template.count.lines)
+        : spacingPositions(page.height, verticalSpacing);
+    const segments: number[] = [];
+    for (const y of ys) segments.push(0, y, page.width, y);
+    return [
+      { kind: 'lines', segments: new Float32Array(segments), width: TEMPLATE_LINE_WIDTH, color },
+    ];
+  }
+
+  const xs =
+    template.sizing === 'count'
+      ? boxPositions(page.width, template.count.columns)
+      : spacingPositions(page.width, horizontalSpacing);
+  const ys =
+    template.sizing === 'count'
+      ? boxPositions(page.height, template.count.rows)
+      : spacingPositions(page.height, verticalSpacing);
   const segments: number[] = [];
-  const [x0, x1] = [xs[0], xs[xs.length - 1]];
-  const [y0, y1] = [ys[0], ys[ys.length - 1]];
-  for (const y of ys) segments.push(x0, y, x1, y);
-  if (effectiveMode === 'grid') for (const x of xs) segments.push(x, y0, x, y1);
+  for (const y of ys) segments.push(0, y, page.width, y);
+  for (const x of xs) segments.push(x, 0, x, page.height);
   return [
     { kind: 'lines', segments: new Float32Array(segments), width: TEMPLATE_LINE_WIDTH, color },
   ];

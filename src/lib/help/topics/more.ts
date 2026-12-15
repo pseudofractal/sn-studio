@@ -347,7 +347,7 @@ export const moreTopics: readonly HelpTopic[] = [
       },
       {
         kind: 'p',
-        text: '**Template** in Show and hide controls the dots, ruled lines or grid behind the page. **Cover pictures** controls full-page cover art separately, so you can hide the dotted background and keep the cover, or hide the cover on its own. **Page** in Studio can replace the background with blank, dots, ruled lines or a squared grid, change its spacing, scale ink width, or crop the page to the writing. These view changes are not written into `.note` copies; the Export panel lists them as not saved.',
+        text: '**Template** in Show and hide controls the dots, ruled lines or grid behind the page. **Cover pictures** controls full-page cover art separately, so you can hide the dotted background and keep the cover, or hide the cover on its own. **Page** in Studio can replace the background with blank, dots, ruled lines or a grid of boxes. Choose **Spacing** to set the gaps down to 0.1 mm, or **Number** to fit a chosen number of lines or boxes from edge to edge. A grid has separate vertical and horizontal spacing, or separate vertical and horizontal box counts. Empty edge margins only appear when a spacing does not divide the page evenly. These view changes are not written into `.note` copies; the Export panel lists them as not saved.',
       },
     ],
     related: ['writing', 'export', 'around'],

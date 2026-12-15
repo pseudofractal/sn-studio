@@ -7,6 +7,31 @@ import { argbHex, type ColorSettings } from './color';
 
 export type ErasedMode = 'hide' | 'show' | 'highlight';
 export type TemplateMode = 'original' | 'none' | 'dots' | 'lines' | 'grid';
+export type TemplateSizing = 'spacing' | 'count';
+
+/** The labels the app uses: pen widths are shown in mm at 11.81 page units per mm (300 dpi). */
+export const PAGE_UNITS_PER_WIDTH_MM = 300 / 25.4;
+/** Page coordinates are 0.1 mm (an A4 page is 2100 x 2970). */
+export const PAGE_UNITS_PER_MM = 10;
+
+/** The app's default dot spacing (5 mm), used when a page has no spacing of its own. */
+export const DEFAULT_TEMPLATE_SPACING = 49.82;
+export const MIN_TEMPLATE_SPACING = 2 * PAGE_UNITS_PER_MM;
+export const MAX_TEMPLATE_SPACING = 30 * PAGE_UNITS_PER_MM;
+export const MIN_TEMPLATE_LINES = 2;
+export const MAX_TEMPLATE_COUNT = 200;
+
+/** A replacement page template: its style, whether it is sized by gap or by count, and the values. */
+export interface TemplateSettings {
+  mode: TemplateMode;
+  sizing: TemplateSizing;
+  /** In spacing mode, use the page's own spacing on both axes instead of `spacing`. */
+  useNoteSpacing: boolean;
+  /** Spacing in page units for replacement patterns. */
+  spacing: { horizontal: number; vertical: number };
+  /** Counts for replacement patterns, when `sizing` is `count`. */
+  count: { lines: number; columns: number; rows: number };
+}
 
 export interface ViewSettings {
   color: ColorSettings;
@@ -28,8 +53,7 @@ export interface ViewSettings {
   hiddenKinds: number[];
   /** `groupKey`s not drawn. */
   hiddenGroups: string[];
-  /** `spacing` null keeps the note's own grid spacing. */
-  template: { mode: TemplateMode; spacing: number | null };
+  template: TemplateSettings;
   /** Shrink exported pages to their content plus `margin` page units. */
   crop: { enabled: boolean; margin: number };
 }
@@ -49,15 +73,20 @@ export function defaultSettings(): ViewSettings {
     },
     hiddenKinds: [],
     hiddenGroups: [],
-    template: { mode: 'original', spacing: null },
+    template: {
+      mode: 'original',
+      sizing: 'spacing',
+      useNoteSpacing: true,
+      spacing: {
+        horizontal: DEFAULT_TEMPLATE_SPACING,
+        vertical: DEFAULT_TEMPLATE_SPACING,
+      },
+      // About 42 columns and 60 rows on A4 at the default 5 mm spacing.
+      count: { lines: 60, columns: 42, rows: 60 },
+    },
     crop: { enabled: false, margin: 50 },
   };
 }
-
-/** The labels the app uses: pen widths are shown in mm at 11.81 page units per mm (300 dpi). */
-export const PAGE_UNITS_PER_WIDTH_MM = 300 / 25.4;
-/** Page coordinates are 0.1 mm (an A4 page is 2100 x 2970). */
-export const PAGE_UNITS_PER_MM = 10;
 
 export function widthMm(object: PageObject): number {
   return Math.round((pageWidth(object) / PAGE_UNITS_PER_WIDTH_MM) * 100) / 100;
@@ -76,6 +105,67 @@ export function groupKey(object: PageObject): string {
   return key;
 }
 
+function clampSpacing(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_TEMPLATE_SPACING;
+  return Math.min(Math.max(value, MIN_TEMPLATE_SPACING), MAX_TEMPLATE_SPACING);
+}
+
+function clampCount(value: number, minimum: number): number {
+  if (!Number.isFinite(value)) return minimum;
+  return Math.min(Math.max(Math.round(value), minimum), MAX_TEMPLATE_COUNT);
+}
+
+interface LegacyTemplate {
+  mode?: TemplateMode;
+  spacing?: number | null | { horizontal?: number; vertical?: number };
+  sizing?: TemplateSizing;
+  useNoteSpacing?: boolean;
+  count?: Partial<TemplateSettings['count']>;
+}
+
+/** Merge a stored template; the first presets kept one `spacing` number or null for both axes. */
+function normaliseTemplate(value: unknown, defaults: TemplateSettings): TemplateSettings {
+  if (typeof value !== 'object' || value === null) return defaults;
+  const partial = value as LegacyTemplate;
+  const hasSpacingObject = typeof partial.spacing === 'object' && partial.spacing !== null;
+  const legacySpacing =
+    typeof partial.spacing === 'number' || partial.spacing === null ? partial.spacing : undefined;
+  const isLegacy =
+    legacySpacing !== undefined ||
+    (partial.spacing === undefined &&
+      partial.sizing === undefined &&
+      partial.useNoteSpacing === undefined);
+  const spacing = isLegacy
+    ? {
+        horizontal: legacySpacing ?? defaults.spacing.horizontal,
+        vertical: legacySpacing ?? defaults.spacing.vertical,
+      }
+    : {
+        horizontal:
+          (partial.spacing as { horizontal?: number } | undefined)?.horizontal ??
+          defaults.spacing.horizontal,
+        vertical:
+          (partial.spacing as { vertical?: number } | undefined)?.vertical ??
+          defaults.spacing.vertical,
+      };
+  return {
+    mode: partial.mode ?? defaults.mode,
+    sizing: isLegacy ? defaults.sizing : (partial.sizing ?? defaults.sizing),
+    useNoteSpacing: isLegacy
+      ? legacySpacing === null || legacySpacing === undefined
+      : (partial.useNoteSpacing ?? (hasSpacingObject ? false : defaults.useNoteSpacing)),
+    spacing: {
+      horizontal: clampSpacing(spacing.horizontal),
+      vertical: clampSpacing(spacing.vertical),
+    },
+    count: {
+      lines: clampCount(partial.count?.lines ?? defaults.count.lines, MIN_TEMPLATE_LINES),
+      columns: clampCount(partial.count?.columns ?? defaults.count.columns, 1),
+      rows: clampCount(partial.count?.rows ?? defaults.count.rows, 1),
+    },
+  };
+}
+
 /** Merge a possibly older or hand-edited preset over the defaults. */
 export function normaliseSettings(value: unknown): ViewSettings {
   const defaults = defaultSettings();
@@ -92,7 +182,7 @@ export function normaliseSettings(value: unknown): ViewSettings {
     // The editor always shows colour; print modes belong to the print settings.
     color: { ...defaults.color, ...partial.color, printMode: 'colour' },
     show,
-    template: { ...defaults.template, ...partial.template },
+    template: normaliseTemplate(partial.template, defaults.template),
     crop: { ...defaults.crop, ...partial.crop },
   };
 }
