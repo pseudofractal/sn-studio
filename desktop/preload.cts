@@ -13,6 +13,7 @@ const api: DesktopApi = {
   resetFolder: (folder) => ipcRenderer.invoke('settings:resetFolder', folder),
   setRemembersRecent: (remembers) => ipcRenderer.invoke('settings:setRemembersRecent', remembers),
   showFolder: (path) => ipcRenderer.invoke('settings:showFolder', path),
+  setUiScale: (scale) => ipcRenderer.invoke('window:setUiScale', scale),
 
   chooseSyncFolder: () => ipcRenderer.invoke('sync:choose'),
   useFoundSyncFolder: (folder) => ipcRenderer.invoke('sync:useFound', folder),

@@ -20,6 +20,7 @@
   import { notebookName, notebooks } from '../lib/notebooks.svelte';
   import type { OpenNote } from '../lib/render/scene';
   import { studio } from '../lib/studio.svelte';
+  import InterfaceSizeControl from './InterfaceSizeControl.svelte';
   import Logo from './Logo.svelte';
 
   let {
@@ -156,6 +157,7 @@
     <button class="tool" onclick={onSettings} aria-label="Settings" title="Settings">
       <Settings size={18} />
     </button>
+    <InterfaceSizeControl />
     <button
       class="tool"
       onclick={() => appearance.toggle()}

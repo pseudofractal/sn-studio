@@ -77,6 +77,9 @@ const DEV_ORIGIN = DEV_URL ? new URL(DEV_URL).origin : null;
 const WINDOW_BACKGROUND = '#1e1e2e';
 /** A page that does not answer the close request within this long is closed anyway. */
 const CLOSE_FLUSH_TIMEOUT_MS = 5_000;
+/** Wide bounds for the renderer's interface-size setting; it offers steps from 80% to 200%. */
+const MIN_UI_SCALE = 0.5;
+const MAX_UI_SCALE = 2.5;
 const NOTE_FILE = /\.note$/i;
 
 // One folder on every platform and whether packaged or not; a --user-data-dir given on the
@@ -389,6 +392,19 @@ function handleSettings(window: BrowserWindow): void {
   });
 }
 
+/** Zoom the sender's window to the interface size chosen in Settings or with Ctrl+Shift+=. */
+function handleWindow(): void {
+  ipcMain.handle('window:setUiScale', (event, scale: unknown) => {
+    if (typeof scale !== 'number' || !Number.isFinite(scale)) {
+      throw new Error(`invalid interface scale: ${String(scale)}`);
+    }
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) return;
+    const factor = Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, scale));
+    window.webContents.setZoomFactor(factor);
+  });
+}
+
 function handleSync(window: BrowserWindow): void {
   ipcMain.handle('sync:choose', async () => {
     const result = await dialog.showOpenDialog(window, {
@@ -655,6 +671,7 @@ app.whenReady().then(() => {
   const window = createWindow();
   openRequests.window = window;
   handleSettings(window);
+  handleWindow();
   handleSetup();
   handleSync(window);
   handleForcedSync(window);

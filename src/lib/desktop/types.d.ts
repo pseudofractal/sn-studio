@@ -231,6 +231,8 @@ export interface DesktopApi {
   setRemembersRecent(remembers: boolean): Promise<AppSettings>;
   /** Show a folder in the system's file manager. */
   showFolder(path: string): Promise<void>;
+  /** Zoom the whole window to `scale` (1 = 100%); the page zoom in the reading toolbar is separate. */
+  setUiScale(scale: number): Promise<void>;
 
   /** Ask for the sync folder; null when the dialog was cancelled. Throws when it is not one. */
   chooseSyncFolder(): Promise<SyncLibraryListing | null>;

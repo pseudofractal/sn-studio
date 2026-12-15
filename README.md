@@ -82,6 +82,12 @@ that open on this computer's tab: **Sync and StarNote** explains what changes on
 for each. Help ships with the app, so it works offline. The status button and About link to the
 relevant pages.
 
+At the top right, beside the theme button, a small **− UI 100% +** control changes the size of the
+whole interface: text, buttons, panels and dialogs, from 80% to 200%. It is separate from the
+reading zoom for pages in the toolbar, and the same control is under **Settings > Interface size**.
+`Ctrl+Shift+=` grows the interface, `Ctrl+Shift+-` shrinks it and `Ctrl+Shift+0` resets it to 100%
+(`Cmd` instead of `Ctrl` on macOS); these also work while a dialog is open.
+
 Each open notebook is a tab along the top, like a browser's; the star at the left end of the tabs
 goes back to the start page, and **+** opens a `.note` file. Under the tabs is the reading toolbar:
 the side bar, the page field, zoom and the reading options on the left; search, the sync and edits
@@ -213,6 +219,9 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
   top right.
 - **Keep your work:** An edit journal that keeps every change as you make it, dated `.note`
   copies, a start page that reopens notebooks where you left them, presets, and resizable panels.
+- **Interface size:** Grow or shrink the whole interface from 80% to 200% with the `− UI 100% +`
+  control at the top right, the same control in Settings, or `Ctrl+Shift+=`, `Ctrl+Shift+-` and
+  `Ctrl+Shift+0`. The choice is remembered between sessions.
 - **Help:** A built-in searchable Help dialog with 16 illustrated pages on shortcuts, the start
   page and tabs, getting around, reading options, edits and conflicts, writing, export recipes and
   formats, colours, files and troubleshooting. Sync and StarNote has three pages with Windows,
@@ -233,7 +242,9 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
 | `Ctrl+G`                            | Page field: a number, heading or words   |
 | `Ctrl+F`                            | Search the notebook                      |
 | `Ctrl+B`                            | Show or hide the side bar                |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`      | Zoom in / out / printed size             |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`      | Page zoom in / out / printed size        |
+| `Ctrl+Shift+=` / `Ctrl+Shift+-`     | Larger / smaller interface               |
+| `Ctrl+Shift+0`                      | Reset interface size to 100%             |
 | `W` / `Shift+W`                     | Fit width / fit page                     |
 | `T`, `D`, `F`                       | Two pages, dark pages, full screen       |
 | `V`, `P`, `E`, `L`                  | Move, write, erase, select tools         |

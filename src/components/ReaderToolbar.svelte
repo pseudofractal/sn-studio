@@ -106,7 +106,7 @@
     <MoveHorizontal size={18} />
   </button>
   <button
-    class="tool"
+    class="tool fit-page"
     aria-label="Fit page"
     title="Fit page (Shift+W)"
     onclick={() => reader.fitPage()}
@@ -259,6 +259,28 @@
     .studio-word,
     .export-word {
       display: none;
+    }
+  }
+
+  /* A large interface size in a narrow window: drop spacing and fit page before wrapping. */
+  @media (max-width: 760px) {
+    .tool-separator {
+      display: none;
+      margin: 0;
+    }
+
+    .fit-page {
+      display: none;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .toolbar {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 2.875rem;
+      padding: 0.25rem 0.5rem;
+      row-gap: 0.125rem;
     }
   }
 </style>

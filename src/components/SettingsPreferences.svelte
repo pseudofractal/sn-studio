@@ -5,6 +5,7 @@
   import { notebooks } from '../lib/notebooks.svelte';
   import { studio } from '../lib/studio.svelte';
   import { defaultLayoutPreferences } from '../lib/layout';
+  import InterfaceSizeControl from './InterfaceSizeControl.svelte';
   import SettingsSection from './SettingsSection.svelte';
 
   /** How the app looks and behaves: theme, writing with a finger, the recent shelf and layout. */
@@ -51,6 +52,15 @@
       />
     {/each}
   </div>
+</SettingsSection>
+
+<SettingsSection title="Interface size">
+  <InterfaceSizeControl />
+  <p class="muted">
+    Changes text, buttons, panels and dialogs everywhere, from 80% to 200%. Page zoom in the reading
+    toolbar is separate. Shortcuts: Ctrl+Shift+= to grow, Ctrl+Shift+- to shrink, Ctrl+Shift+0 to
+    reset.
+  </p>
 </SettingsSection>
 
 <SettingsSection title="Writing">

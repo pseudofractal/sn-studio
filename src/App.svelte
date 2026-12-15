@@ -19,6 +19,8 @@
   import { help } from './lib/help.svelte';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
+  import { uiScale } from './lib/uiScale.svelte';
+  import { uiScaleShortcut } from './lib/uiScale';
   import { userFonts } from './lib/userFonts.svelte';
   import Welcome from './components/Welcome.svelte';
   import Messages from './components/Messages.svelte';
@@ -118,6 +120,13 @@
     contextMenu.noteKeyboardMenu(event);
     // The open menu takes the keys; shortcuts wait until it closes.
     if (contextMenu.open) return;
+    // Interface size works in any dialog or field: Ctrl/Cmd+Shift+=, - and 0.
+    const scaleAction = uiScaleShortcut(event);
+    if (scaleAction) {
+      event.preventDefault();
+      uiScale.act(scaleAction);
+      return;
+    }
     const withCommand = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     const target = event.target as HTMLElement;

@@ -210,6 +210,7 @@
     top: calc(100% + 0.375rem);
     left: 0;
     width: 26rem;
+    max-width: calc(100vw - 2rem);
     padding: 0.375rem;
     border-radius: calc(var(--radius-field) + 0.25rem);
     background: var(--color-base-100);
@@ -226,6 +227,20 @@
     align-items: center;
     gap: 0.625rem;
     min-width: 0;
+  }
+
+  @media (max-width: 760px) {
+    .field {
+      padding-right: 0.125rem;
+    }
+
+    .total {
+      display: none;
+    }
+
+    input.is-wide {
+      width: 11rem;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -28,7 +28,7 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Looking for a setting or a folder?',
-        text: '**Settings** at the top right holds the folders SN Studio reads and writes, the app theme, writing with a finger, and recent notebooks. **About** lists what the app can do and links each group to its help page.',
+        text: '**Settings** at the top right holds the folders SN Studio reads and writes, the app theme, interface size, writing with a finger, and recent notebooks. **About** lists what the app can do and links each group to its help page.',
       },
     ],
     related: ['shortcuts', 'start-page', 'sync'],
@@ -110,6 +110,17 @@ export const startTopics: readonly HelpTopic[] = [
             ],
           },
           {
+            title: 'Interface size',
+            shortcuts: [
+              {
+                keys: ['Ctrl', 'Shift', '+'],
+                label: 'Larger interface: text, buttons, panels and dialogs',
+              },
+              { keys: ['Ctrl', 'Shift', '-'], label: 'Smaller interface' },
+              { keys: ['Ctrl', 'Shift', '0'], label: 'Reset interface size to 100%' },
+            ],
+          },
+          {
             title: 'Export, print and save',
             shortcuts: [
               { keys: ['Ctrl', 'E'], label: 'Export PDF or images' },
@@ -135,6 +146,18 @@ export const startTopics: readonly HelpTopic[] = [
       {
         kind: 'p',
         text: '[[?]] works when you are not typing in a field. [[Ctrl+/]] ([[Cmd+/]] on macOS) opens Help even when a text field has focus. On most keyboards [[?]] is [[Shift+/]].',
+      },
+      {
+        kind: 'callout',
+        tone: 'note',
+        title: 'Page zoom or interface size?',
+        text: '[[Ctrl+=]], [[Ctrl+-]] and [[Ctrl+0]] zoom the **pages** in the open notebook. [[Ctrl+Shift+=]], [[Ctrl+Shift+-]] and [[Ctrl+Shift+0]] change the size of the **interface** itself: text, buttons, panels and dialogs everywhere, from 80% to 200%. The same −, reset and + buttons sit beside the theme button in the tab strip and under **Settings > Interface size**. Interface size works even while a dialog is open.',
+      },
+      {
+        kind: 'callout',
+        tone: 'tip',
+        title: 'On macOS with interface size',
+        text: 'Use [[Cmd+Shift+=]], [[Cmd+Shift+-]] and [[Cmd+Shift+0]]. Page zoom stays on [[Cmd+=]], [[Cmd+-]] and [[Cmd+0]].',
       },
     ],
     related: ['around', 'reading', 'writing'],
@@ -376,6 +399,12 @@ export const startTopics: readonly HelpTopic[] = [
         tone: 'tip',
         title: 'More room for the page',
         text: 'Hide the side bar with [[Ctrl+B]] or the leftmost toolbar button, or use full screen with [[F]]. Your choice of side bar view, two pages, continuous scrolling and dark pages is remembered for next time.',
+      },
+      {
+        kind: 'callout',
+        tone: 'note',
+        title: 'Zoom the pages, or the whole interface?',
+        text: 'The zoom buttons here change the reading size of the pages. To make the buttons, panels, text and dialogs themselves larger or smaller, use the **UI 100%** control beside the theme button (or **Settings > Interface size**), or press [[Ctrl+Shift+=]] and [[Ctrl+Shift+-]]; [[Ctrl+Shift+0]] resets it to 100%.',
       },
     ],
     related: ['around', 'shortcuts', 'writing'],
