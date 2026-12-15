@@ -125,11 +125,15 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   conflicts; `SelectionFrame` moves and resizes the selection; `ExportEditsChoice` picks the
   edited or StarNote notebook for export and print; `EditsStatus` (journal state and "Save .note copy") is
   shared by the Write and Export sections; `SettingsDialog` is laid out like `HelpDialog`:
-  left-side tabs (Appearance, Folders, Writing, Start page, Panels) with arrow-key navigation, a
-  heading and summary per tab, and one scrollable pane. Folders renders `SettingsFolders` (sync,
-  StarNote, save and export folders, each a `FolderSetting`); `SettingsPreferences` takes a `tab`
-  prop and renders the other tabs' settings (theme and interface size, finger writing, recent
-  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page: the notebook opened last (`notebooks.notePlace` keeps the page each notebook was left on, with a picture of it), other recent notebooks, the synced notebooks with `LibraryDialog` grouping them by StarNote library folder (read from backups by `syncLibrary.readFolders`), local files, and the open-file box; `AboutDialog` holds what the app does and links each group to its help topic; `HelpDialog` is the searchable Help dialog (sidebar topics, search, card overview, recursive block renderer with `tabs` and `code`, roving arrow-key platform tabs that start on this computer's platform, action buttons for the sync setup guide and Settings). `HelpText` renders inline key/code/bold markup. `HelpFigure` adds the caption and picks `HelpSyncFigure` (sync flow, sync ring, Windows/macOS folder paths, Linux rclone path) or `HelpReadingFigure` (toolbar, start page, page field, position rail, reading options, conflict, edits panel, status popover, export menu, save folder tree, pen bar). `InterfaceSizeControl` (the − / percentage / + group) sits in `TabStrip` beside the theme button and in `SettingsPreferences`. `?` and `Ctrl+/` open Keyboard shortcuts from `App.svelte`, which also handles the interface-size shortcuts and applies the saved zoom from `main.ts` before the first frame; the status popover's sync, edits and conflict rows also link into Help.
+  left-side tabs (Appearance, Reading, Folders, Sync, Writing, Start page, Panels) with arrow-key
+  navigation, a heading and summary per tab, one scrollable pane, and a fuzzy search
+  (`src/lib/settingsSearch.ts`) over every setting's title, description and keywords. A result
+  opens its tab and focuses/scrolls to the control's anchor. Folders renders `SettingsFolders`
+  (sync, StarNote, save and export folders, each a `FolderSetting`); `SettingsReading` holds the
+  side bar and page-layout toggles; `SettingsSync` holds the on-open Drive check;
+  `SettingsPreferences` takes a `tab` prop and renders the other preference tabs (theme and
+  interface size, finger writing, recent shelf, panel widths), each setting a `SettingsSection`;
+  `Welcome` is the start page: the notebook opened last (`notebooks.notePlace` keeps the page each notebook was left on, with a picture of it), other recent notebooks, the synced notebooks with `LibraryDialog` grouping them by StarNote library folder (read from backups by `syncLibrary.readFolders`), local files, and the open-file box; `AboutDialog` holds what the app does and links each group to its help topic; `HelpDialog` is the searchable Help dialog (sidebar topics, search, card overview, recursive block renderer with `tabs` and `code`, roving arrow-key platform tabs that start on this computer's platform, action buttons for the sync setup guide and Settings). `HelpText` renders inline key/code/bold markup. `HelpFigure` adds the caption and picks `HelpSyncFigure` (sync flow, sync ring, Windows/macOS folder paths, Linux rclone path) or `HelpReadingFigure` (toolbar, start page, page field, position rail, reading options, conflict, edits panel, status popover, export menu, save folder tree, pen bar). `InterfaceSizeControl` (the − / percentage / + group) sits in `TabStrip` beside the theme button and in `SettingsPreferences`. `?` and `Ctrl+/` open Keyboard shortcuts from `App.svelte`, which also handles the interface-size shortcuts and applies the saved zoom from `main.ts` before the first frame; the status popover's sync, edits and conflict rows also link into Help.
   `SyncSetupDialog` is the Google Drive setup guide (`SyncSetupWindows`, `SyncSetupMac`, and for
   Linux `LinuxSetupSummary`, `SyncSetupLinux`, `LinuxGoogleClient`, `LinuxInstallRclone`,
   `LinuxKeepCopied`; shared `SetupStep`, `GuideLink`, `CommandBlock`, `FindStarNoteFolder`;
@@ -159,7 +163,9 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   help content (unique topics, valid related links, balanced inline markup, the help shortcuts
   listed, Windows/macOS/Linux tabs with content on each sync page), inline parsing, platform
   detection and search ranking including text inside tabs and code blocks. `uiScale.test.ts`
-  covers interface-size levels, snapping, stepping and shortcut detection. `layers.test.ts`
+  covers interface-size levels, snapping, stepping and shortcut detection.
+  `settingsSearch.test.ts` covers the Settings tabs, anchors and fuzzy search across titles,
+  descriptions and keywords. `layers.test.ts`
   covers stacking edit layers, undo and redo, conflicts and their resolution, and reading version
   1 journals. `desktop.test.ts` covers the main process (path guards, the journal,
   reading plain, wrapped, library and zip64 backups) through the compiled modules:

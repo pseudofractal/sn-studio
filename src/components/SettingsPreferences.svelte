@@ -47,7 +47,7 @@
 </script>
 
 {#if tab === 'appearance'}
-  <SettingsSection title="Theme">
+  <SettingsSection title="Theme" id="theme">
     <div class="join" role="radiogroup" aria-label="Theme">
       {#each THEME_CHOICES as option (option.choice)}
         <input
@@ -67,7 +67,7 @@
     </p>
   </SettingsSection>
 
-  <SettingsSection title="Interface size">
+  <SettingsSection title="Interface size" id="interface-size">
     <InterfaceSizeControl />
     <p class="muted">
       Changes text, buttons, panels and dialogs everywhere, from 80% to 200%. Page zoom in the
@@ -76,7 +76,7 @@
     </p>
   </SettingsSection>
 {:else if tab === 'writing'}
-  <SettingsSection title="Finger writing">
+  <SettingsSection title="Finger writing" id="finger-writing">
     <label class="flex cursor-pointer items-start gap-2">
       <input
         type="checkbox"
@@ -95,7 +95,7 @@
     </p>
   </SettingsSection>
 {:else if tab === 'start-page'}
-  <SettingsSection title="Recent notebooks">
+  <SettingsSection title="Recent notebooks" id="recent-notebooks">
     <label class="flex cursor-pointer items-center gap-2">
       <input
         type="checkbox"
@@ -122,7 +122,7 @@
     </div>
   </SettingsSection>
 {:else if tab === 'panels'}
-  <SettingsSection title="Panel widths">
+  <SettingsSection title="Panel widths" id="panel-widths">
     <p class="muted">
       The side bar and the studio panels keep the widths you drag them to. Drag the divider beside
       either panel to change its width, or double-click the divider to go back to its default.

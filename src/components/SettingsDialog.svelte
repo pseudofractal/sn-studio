@@ -1,101 +1,154 @@
 <script lang="ts">
   /**
    * Settings, laid out like the Help dialog: a list of tabs down the left and one tab's contents
-   * on the right. Appearance holds theme and interface size, Folders the folders SN Studio reads
-   * and writes, Writing finger writing, Start page the recent list, and Panels panel widths.
+   * on the right. A fuzzy search finds settings by name or description and opens the right tab,
+   * scrolling to the control.
    */
   import { tick } from 'svelte';
-  import { FolderOpen, House, Palette, PanelLeft, PenLine, X } from '@lucide/svelte';
+  import {
+    BookOpen,
+    FolderOpen,
+    House,
+    Palette,
+    PanelLeft,
+    PenLine,
+    RefreshCw,
+    Search,
+    X,
+  } from '@lucide/svelte';
   import { APP_NAME, DISCLAIMER } from '../lib/brand';
   import { settings } from '../lib/desktop/settings.svelte';
+  import {
+    searchSettings,
+    SETTINGS_TABS,
+    settingsTabLabel,
+    type SettingsEntry,
+    type SettingsTabId,
+  } from '../lib/settingsSearch';
   import SettingsFolders from './SettingsFolders.svelte';
   import SettingsPreferences, { type PreferenceTab } from './SettingsPreferences.svelte';
+  import SettingsReading from './SettingsReading.svelte';
+  import SettingsSync from './SettingsSync.svelte';
 
-  type SettingsTab = 'folders' | PreferenceTab;
-
-  interface TabInfo {
-    id: SettingsTab;
-    label: string;
-    summary: string;
-    icon: typeof Palette;
-  }
-
-  const TABS: TabInfo[] = [
-    {
-      id: 'appearance',
-      label: 'Appearance',
-      summary: 'Theme and interface size for the whole app.',
-      icon: Palette,
-    },
-    {
-      id: 'folders',
-      label: 'Folders',
-      summary: 'Where SN Studio reads your StarNote folder, keeps your edits and opens exports.',
-      icon: FolderOpen,
-    },
-    {
-      id: 'writing',
-      label: 'Writing',
-      summary: 'How fingers and styluses write on the page.',
-      icon: PenLine,
-    },
-    {
-      id: 'start-page',
-      label: 'Start page',
-      summary: 'What the start page remembers and offers to reopen.',
-      icon: House,
-    },
-    {
-      id: 'panels',
-      label: 'Panels',
-      summary: 'Widths of the side bar and the studio panels.',
-      icon: PanelLeft,
-    },
-  ];
+  const TAB_ICONS: Record<SettingsTabId, typeof Palette> = {
+    appearance: Palette,
+    reading: BookOpen,
+    folders: FolderOpen,
+    sync: RefreshCw,
+    writing: PenLine,
+    'start-page': House,
+    panels: PanelLeft,
+  };
 
   const { onClose }: { onClose: () => void } = $props();
 
   let dialog: HTMLDialogElement;
   let pane: HTMLElement;
-  let activeTab = $state<SettingsTab>('appearance');
-  const active = $derived(TABS.find((tab) => tab.id === activeTab) ?? TABS[0]);
-  const ActiveIcon = $derived(active.icon);
+  let searchInput: HTMLInputElement;
+  let activeTab = $state<SettingsTabId>('appearance');
+  let query = $state('');
+  let highlighted = $state(0);
+  /**
+   * Search results scroll to a setting after its tab has rendered. `pendingAnchor` is not
+   * reactive; `anchorRequest` makes the scroll effect run once per picked result.
+   */
+  let pendingAnchor: string | null = null;
+  let anchorRequest = $state(0);
+
+  const active = $derived(SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0]);
+  const ActiveIcon = $derived(TAB_ICONS[active.id]);
+  const trimmedQuery = $derived(query.trim());
+  const results = $derived(searchSettings(query));
 
   $effect(() => {
     dialog.showModal();
     void settings.load();
-    // Start on the selected tab, so arrow keys work at once and the close button is not ringed.
-    void tick().then(() =>
-      dialog.querySelector<HTMLElement>('.settings-tab[aria-selected="true"]')?.focus(),
-    );
+    void tick().then(() => searchInput?.focus());
   });
 
-  // A new tab starts at its top.
+  // A picked search result scrolls to its setting; a manually picked tab starts at the top.
   $effect(() => {
     void activeTab;
-    void tick().then(() => pane?.scrollTo({ top: 0 }));
+    void anchorRequest;
+    void tick().then(() => {
+      if (pendingAnchor) {
+        const anchor = pendingAnchor;
+        pendingAnchor = null;
+        const element = document.getElementById(anchor);
+        if (element) {
+          element.scrollIntoView({ block: 'start' });
+          pane.scrollTop = Math.max(0, pane.scrollTop - 12);
+          element.setAttribute('tabindex', '-1');
+          element.focus({ preventScroll: true });
+          element.classList.add('is-found');
+          setTimeout(() => element.classList.remove('is-found'), 1_800);
+          return;
+        }
+      }
+      pane?.scrollTo({ top: 0 });
+    });
   });
 
-  function selectTab(id: SettingsTab): void {
+  $effect(() => {
+    void query;
+    highlighted = 0;
+  });
+
+  function selectTab(id: SettingsTabId): void {
     activeTab = id;
+    query = '';
+    highlighted = 0;
+  }
+
+  function openEntry(entry: SettingsEntry): void {
+    query = '';
+    highlighted = 0;
+    pendingAnchor = entry.id;
+    activeTab = entry.tab;
+    anchorRequest++;
+  }
+
+  function isPreferenceTab(tab: SettingsTabId): tab is PreferenceTab {
+    return tab === 'appearance' || tab === 'writing' || tab === 'start-page' || tab === 'panels';
   }
 
   function onTabKeydown(event: KeyboardEvent, index: number): void {
     let nextIndex: number | null = null;
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % TABS.length;
+      nextIndex = (index + 1) % SETTINGS_TABS.length;
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + TABS.length) % TABS.length;
+      nextIndex = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = TABS.length - 1;
+      nextIndex = SETTINGS_TABS.length - 1;
     }
     if (nextIndex === null) return;
     event.preventDefault();
-    const next = TABS[nextIndex];
+    const next = SETTINGS_TABS[nextIndex];
     selectTab(next.id);
     void tick().then(() => document.getElementById(`settings-tab-${next.id}`)?.focus());
+  }
+
+  function onSearchKeydown(event: KeyboardEvent): void {
+    const count = results.length;
+    if (event.key === 'ArrowDown' && count) {
+      event.preventDefault();
+      highlighted = (highlighted + 1) % count;
+    } else if (event.key === 'ArrowUp' && count) {
+      event.preventDefault();
+      highlighted = (highlighted - 1 + count) % count;
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const entry = results[highlighted] ?? results[0];
+      if (entry) openEntry(entry);
+    } else if (event.key === 'Escape' && query) {
+      // First Escape clears the search; a second closes Settings as usual.
+      event.preventDefault();
+      event.stopPropagation();
+      query = '';
+      highlighted = 0;
+    }
   }
 </script>
 
@@ -121,29 +174,71 @@
           <h2 id="settings-heading">Settings</h2>
           <span class="muted">{APP_NAME}</span>
         </div>
-        <div
-          class="settings-tabs"
-          role="tablist"
-          aria-label="Settings sections"
-          aria-orientation="vertical"
-        >
-          {#each TABS as tab, index (tab.id)}
-            {@const Icon = tab.icon}
-            <button
-              id={`settings-tab-${tab.id}`}
-              class="settings-tab"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              aria-controls="settings-panel"
-              tabindex={activeTab === tab.id ? 0 : -1}
-              onclick={() => selectTab(tab.id)}
-              onkeydown={(event) => onTabKeydown(event, index)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{tab.label}</span>
-            </button>
-          {/each}
+        <div class="search-box">
+          <Search size={18} class="search-icon" aria-hidden="true" />
+          <input
+            bind:this={searchInput}
+            class="input input-sm w-full"
+            type="search"
+            placeholder="Search settings"
+            aria-label="Search settings"
+            autocomplete="off"
+            spellcheck="false"
+            bind:value={query}
+            onkeydown={onSearchKeydown}
+          />
         </div>
+        {#if trimmedQuery}
+          <p class="nav-count" role="status">
+            {results.length}
+            {results.length === 1 ? 'setting' : 'settings'}
+          </p>
+          {#if results.length === 0}
+            <p class="no-results">
+              Nothing matches “{trimmedQuery}”. Try folder, theme, pen, sync or size.
+            </p>
+          {:else}
+            <ul class="results" aria-label="Settings results">
+              {#each results as entry, index (entry.id)}
+                <li>
+                  <button
+                    class={['result', index === highlighted && 'is-highlighted']}
+                    onclick={() => openEntry(entry)}
+                    onpointerenter={() => (highlighted = index)}
+                  >
+                    <span class="result-title">{entry.title}</span>
+                    <span class="result-tab">{settingsTabLabel(entry.tab)}</span>
+                    <span class="result-description">{entry.description}</span>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        {:else}
+          <div
+            class="settings-tabs"
+            role="tablist"
+            aria-label="Settings sections"
+            aria-orientation="vertical"
+          >
+            {#each SETTINGS_TABS as tab, index (tab.id)}
+              {@const Icon = TAB_ICONS[tab.id]}
+              <button
+                id={`settings-tab-${tab.id}`}
+                class="settings-tab"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                aria-controls="settings-panel"
+                tabindex={activeTab === tab.id ? 0 : -1}
+                onclick={() => selectTab(tab.id)}
+                onkeydown={(event) => onTabKeydown(event, index)}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{tab.label}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </aside>
 
       <div
@@ -170,7 +265,11 @@
             {:else}
               <p class="muted">Loading folders…</p>
             {/if}
-          {:else if settings.current}
+          {:else if activeTab === 'reading'}
+            <SettingsReading />
+          {:else if activeTab === 'sync'}
+            <SettingsSync />
+          {:else if settings.current && isPreferenceTab(activeTab)}
             <SettingsPreferences current={settings.current} tab={activeTab} />
           {:else}
             <p class="muted">Loading settings…</p>
@@ -241,10 +340,105 @@
     font-weight: 500;
   }
 
+  .search-box {
+    position: relative;
+    margin-bottom: 0.75rem;
+  }
+
+  .search-box :global(.search-icon) {
+    position: absolute;
+    left: 0.625rem;
+    top: 50%;
+    z-index: 1;
+    translate: 0 -50%;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search-box input {
+    padding-left: 2.25rem;
+    border-color: var(--line);
+    background: var(--color-base-100);
+    outline: none;
+  }
+
+  .search-box input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 25%, transparent);
+  }
+
+  .nav-count {
+    margin: 0 0.5rem 0.375rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .no-results {
+    margin: 0;
+    padding: 0.5rem;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .results {
+    display: grid;
+    align-content: start;
+    gap: 0.125rem;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0 0.125rem 0 0;
+    list-style: none;
+    overflow-y: auto;
+  }
+
+  .result {
+    display: grid;
+    gap: 0.125rem;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    border-radius: var(--radius-field);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .result:hover,
+  .result.is-highlighted {
+    background: var(--hover);
+  }
+
+  .result.is-highlighted {
+    outline: 2px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+    outline-offset: -2px;
+  }
+
+  .result:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .result-title {
+    font-weight: 600;
+  }
+
+  .result-tab {
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  .result-description {
+    color: var(--muted);
+  }
+
   .settings-tabs {
     display: grid;
     align-content: start;
     gap: 0.125rem;
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
     padding-right: 0.125rem;
@@ -371,6 +565,30 @@
   .settings-foot p {
     margin: 0;
     line-height: 1.45;
+  }
+
+  .settings-body :global(.is-found) {
+    animation: settings-found 1.8s ease-out;
+    border-radius: var(--radius-field);
+  }
+
+  @keyframes settings-found {
+    0%,
+    30% {
+      background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+      box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-primary) 35%, transparent);
+    }
+
+    100% {
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .settings-body :global(.is-found) {
+      animation: none;
+    }
   }
 
   @media (max-width: 860px), (max-height: 560px) {

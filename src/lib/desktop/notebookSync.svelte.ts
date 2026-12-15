@@ -6,8 +6,19 @@
  * the copy timer's do. Only the guide's rclone copy can be synced this way (`availability`).
  */
 import { SvelteMap } from 'svelte/reactivity';
+import { APP_SLUG } from '../brand';
 import { desktop, type ForcedSyncAvailability, type NotebookSyncProgress } from './api';
 import { mainProcessMessage } from './settings.svelte';
+
+const SYNC_ON_OPEN_KEY = `${APP_SLUG}.syncOnOpen`;
+
+function readSyncOnOpen(): boolean {
+  try {
+    return localStorage.getItem(SYNC_ON_OPEN_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
 
 /** Where one notebook's sync with Drive stands. */
 export type NotebookSyncState =
@@ -120,6 +131,8 @@ export function syncLabel(
 class NotebookSync {
   /** Whether the followed folder can be synced on request; null until asked. */
   availability = $state.raw<ForcedSyncAvailability | null>(null);
+  /** Whether opening a synced notebook checks Drive; the ring still works when this is off. */
+  syncOnOpen = $state(readSyncOnOpen());
   private records = new SvelteMap<string, NotebookSyncRecord>();
   private isListening = false;
 
@@ -127,14 +140,23 @@ class NotebookSync {
     return this.records.get(notebookId);
   }
 
-  /** Check a notebook that just opened, if the folder allows it. */
+  setSyncOnOpen(syncOnOpen: boolean): void {
+    this.syncOnOpen = syncOnOpen;
+    try {
+      localStorage.setItem(SYNC_ON_OPEN_KEY, String(syncOnOpen));
+    } catch {
+      // Only the remembered choice is lost.
+    }
+  }
+
+  /** Check a notebook that just opened, if the folder allows it and the user wants that. */
   async checkOnOpen(notebookId: string): Promise<void> {
     try {
       this.availability = await desktop().forcedSyncAvailability();
     } catch (error) {
       this.availability = { isAvailable: false, reason: mainProcessMessage(error) };
     }
-    if (this.availability.isAvailable) await this.sync(notebookId);
+    if (this.availability.isAvailable && this.syncOnOpen) await this.sync(notebookId);
   }
 
   /** Bring a notebook up to date; does nothing while it is already syncing. */

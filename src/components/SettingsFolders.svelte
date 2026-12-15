@@ -11,6 +11,7 @@
 
 <FolderSetting
   title="StarNote sync folder"
+  id="sync-folder"
   path={current.syncFolder}
   onChange={() => syncLibrary.choose()}
   onShow={() => settings.showFolder(current.syncFolder!)}
@@ -21,6 +22,7 @@
 
 <FolderSetting
   title="StarNote folder"
+  id="star-note-folder"
   path={current.starNoteFolder}
   onShow={() => settings.showFolder(current.starNoteFolder!)}
 >
@@ -30,6 +32,7 @@
 
 <FolderSetting
   title="Where your edits are kept"
+  id="save-folder"
   path={current.saveFolder}
   onChange={() => settings.chooseFolder('save')}
   onReset={current.isSaveFolderDefault ? undefined : () => settings.resetFolder('save')}
@@ -58,6 +61,7 @@
 
 <FolderSetting
   title="Exports and PDFs"
+  id="export-folder"
   path={current.exportFolder}
   onChange={() => settings.chooseFolder('export')}
   onReset={current.isExportFolderDefault ? undefined : () => settings.resetFolder('export')}

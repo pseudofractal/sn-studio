@@ -100,6 +100,10 @@ export const syncTopics: readonly HelpTopic[] = [
         kind: 'p',
         text: 'Click the ring to copy that notebook’s folder now. Hover it, or look at the sync row in the status button, for the last sync time, any failure reason, when new files last arrived, and when the copy timer runs next. The countdown is read from your systemd user timer while the ring is hovered or focused.',
       },
+      {
+        kind: 'p',
+        text: 'Opening a synced notebook checks Drive automatically on Linux. To stop that and check only when you click the ring, turn off **Check for new files when a synced notebook opens** in **Settings > Sync**. The automatic copy timer still runs about every two minutes. On Windows and macOS, Drive for desktop keeps the folder up to date instead.',
+      },
       { kind: 'heading', text: 'What changes on each computer' },
       {
         kind: 'tabs',

@@ -87,8 +87,12 @@ whole interface: text, buttons, panels and dialogs, from 80% to 200%. It is sepa
 reading zoom for pages in the toolbar, and the same control is under **Settings > Appearance**.
 `Ctrl+Shift+=` grows the interface, `Ctrl+Shift+-` shrinks it and `Ctrl+Shift+0` resets it to 100%
 (`Cmd` instead of `Ctrl` on macOS); these also work while a dialog is open. Settings itself is
-laid out like Help, with tabs down the left for **Appearance**, **Folders**, **Writing**,
-**Start page** and **Panels**, and the chosen tab's settings on the right.
+laid out like Help, with tabs down the left for **Appearance**, **Reading**, **Folders**, **Sync**,
+**Writing**, **Start page** and **Panels**, and the chosen tab's settings on the right. A fuzzy
+search at the top of the tabs finds settings by name, description or keyword and opens the tab at
+the matching control; for example, **night** finds Dark pages and **folder** finds all the folder
+settings. The Reading tab brings the side bar, scrolling, two pages and dark pages into Settings,
+and Sync controls whether opening a synced notebook checks Google Drive automatically.
 
 Each open notebook is a tab along the top, like a browser's; the star at the left end of the tabs
 goes back to the start page, and **+** opens a `.note` file. Under the tabs is the reading toolbar:

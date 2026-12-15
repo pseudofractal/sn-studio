@@ -9,6 +9,7 @@
    */
   const {
     title,
+    id,
     path,
     onChange,
     onReset,
@@ -17,6 +18,8 @@
     notice,
   }: {
     title: string;
+    /** The anchor the settings search scrolls to. */
+    id?: string;
     /** Null when no folder is chosen. */
     path: string | null;
     onChange?: () => void;
@@ -30,7 +33,7 @@
   } = $props();
 </script>
 
-<SettingsSection {title}>
+<SettingsSection {title} {id}>
   <p class="muted">{@render children()}</p>
   <p class="folder" title={path ?? undefined}>{path ?? 'None chosen'}</p>
   <div class="flex flex-wrap gap-2">
