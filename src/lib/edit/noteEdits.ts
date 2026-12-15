@@ -9,7 +9,8 @@
  * and run colours sit in the text box's HTML, which is not rewritten.
  *
  * Strokes written here are added as new objects in the colour the editor shows them, unless they
- * were erased again (or, with `deleteHidden`, are hidden by the filters).
+ * were erased again (or, with `deleteHidden`, are hidden by the filters). Objects moved, resized or
+ * recoloured here (see `layers.ts`) get their new transform, bounds and colour written.
  */
 import { ObjectKind, type Note, type Page, type PageObject } from '../format/note';
 import {
@@ -40,6 +41,8 @@ export interface NoteEditSummary {
   /** Strokes written here, added to the note. */
   added: number;
   deleted: number;
+  /** Objects moved or resized here. */
+  moved: number;
   recoloured: number;
   pagesRecoloured: number;
   /** Pages whose new page or dot colour could not be written (no template to hold it). */
@@ -51,6 +54,11 @@ export interface NoteEditSummary {
 const WHITE_ARGB = 0xffffffff;
 const ALPHA_MASK = 0xff000000;
 const NO_REMOVALS: ReadonlySet<string> = new Set();
+const NO_EDITED_OBJECTS: ReadonlyMap<string, PageObject> = new Map();
+
+function isSameAffine(first: PageObject['transform'], second: PageObject['transform']): boolean {
+  return (['a', 'b', 'c', 'd', 'e', 'f'] as const).every((key) => first[key] === second[key]);
+}
 
 /** The colour the editor shows for `argb`, keeping the stored alpha byte exactly. */
 function remapped(
@@ -104,6 +112,7 @@ function colourEdit(
   object: PageObject,
   colors: ColorSettings,
   overPicture: boolean,
+  fileArgb: number,
 ): { edit: ObjectEdit | null; unwritable: boolean } {
   // An overflow piece is a view of an object on the neighbouring page, which is edited there.
   if (object.overflow) return { edit: null, unwritable: false };
@@ -111,7 +120,7 @@ function colourEdit(
   const role = mainColourRole(object);
   if (role) {
     const ink = remapped(object.argb, role, colors, overPicture);
-    if (ink !== object.argb) edit.ink = { from: object.argb, to: ink };
+    if (ink !== fileArgb) edit.ink = { from: fileArgb, to: ink };
   }
   const tableFills = (object.table?.cells ?? []).flatMap((cell) =>
     cell.fillArgb === null ? [] : [cell.fillArgb],
@@ -154,7 +163,8 @@ function pageEdit(page: Page, colors: ColorSettings): { edit: PageEdit; unwritab
 
 /**
  * The edits that make `note` match the editor: `removed` objects are deleted, and every colour is
- * written as the editor shows it in colour mode.
+ * written as the editor shows it in colour mode. `note` is the notebook as shown; `inFile` holds the
+ * objects moved, resized or recoloured here as the file has them.
  */
 export function planNoteEdits(
   note: Note,
@@ -162,6 +172,7 @@ export function planNoteEdits(
   removed: ReadonlySet<string>,
   options: NoteWriteOptions,
   drawn: ReadonlySet<string> = NO_REMOVALS,
+  inFile: ReadonlyMap<string, PageObject> = NO_EDITED_OBJECTS,
 ): { plan: NoteEditPlan; summary: NoteEditSummary } {
   const colors: ColorSettings = { ...settings.color, printMode: 'colour' };
   const objects = new Map<string, ObjectEdit>();
@@ -170,6 +181,7 @@ export function planNoteEdits(
   const summary: NoteEditSummary = {
     added: 0,
     deleted: 0,
+    moved: 0,
     recoloured: 0,
     pagesRecoloured: 0,
     pagesNotRecoloured: 0,
@@ -193,11 +205,13 @@ export function planNoteEdits(
         summary.deleted++;
         continue;
       }
-      const { edit, unwritable } = colourEdit(object, colors, overPicture);
-      if (edit) {
-        objects.set(object.uuid, edit);
-        summary.recoloured++;
-      }
+      const fileObject = inFile.get(object.uuid) ?? object;
+      const { edit: colour, unwritable } = colourEdit(object, colors, overPicture, fileObject.argb);
+      const isMoved = !isSameAffine(object.transform, fileObject.transform);
+      const place = isMoved ? { transform: object.transform, bounds: object.bounds } : undefined;
+      if (colour || place) objects.set(object.uuid, { ...colour, ...(place && { place }) });
+      if (colour) summary.recoloured++;
+      if (place) summary.moved++;
       if (unwritable) summary.objectsNotRecoloured++;
     }
     const { edit, unwritable } = pageEdit(page, colors);

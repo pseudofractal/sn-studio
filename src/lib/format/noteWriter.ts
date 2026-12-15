@@ -18,12 +18,14 @@ import {
   ObjectKind,
   readNote,
   SUPPORTED_POINTS_VERSION,
+  type Affine,
   type PageObject,
+  type Rect,
   type Template,
 } from './note';
 import type { FormatMarkerId } from './formatVersion';
 import { encodePointsFile, encodeStrokeRecord, WRITTEN_SHAPE_VERSION } from './strokeWriter';
-import { FormatError, parseMessage, textField, uint32Field } from './protobuf';
+import { FormatError, parseMessage, textField, uint32Field, type Fields } from './protobuf';
 import {
   bytesField,
   int32Field,
@@ -46,6 +48,8 @@ export interface ObjectEdit {
   ink?: { from: number; to: number };
   /** Replace shape and table cell fill colours, old ARGB to new ARGB. */
   fills?: ReadonlyMap<number, number>;
+  /** Move or resize: the new transform (field 8) and page-space bounds (field 7). */
+  place?: { transform: Affine; bounds: Rect };
 }
 
 export interface PageEdit {
@@ -77,6 +81,8 @@ const FIELD = {
   uuid: 1,
   modifiedMs: 3,
   argb: 4,
+  bounds: 7,
+  transform: 8,
   deleted: 15,
   kind: 12,
   extra: 20,
@@ -186,6 +192,39 @@ function editTableColours(attributesText: string, edit: ObjectEdit): string {
   return replacements.length ? replaceJsonValues(attributesText, replacements) : attributesText;
 }
 
+const RECT_SIDES = ['left', 'top', 'right', 'bottom'] as const;
+
+/** The transform's values as field 8 lists them: a 3×3 matrix, row by row. */
+function affineValues({ a, b, c, d, e, f }: Affine): number[] {
+  return [a, b, c, d, e, f, 0, 0, 1];
+}
+
+/** Fields 7 and 8 with the new bounds and transform, edited in place where they are stored. */
+function placeFields(
+  fields: Fields,
+  place: NonNullable<ObjectEdit['place']>,
+): [number, Uint8Array][] {
+  const boundsText = textField(fields, FIELD.bounds);
+  if (boundsText === undefined) throw new FormatError('object has no bounds to move');
+  const bounds = replaceJsonValues(
+    boundsText,
+    RECT_SIDES.map((side) => ({ path: [side], value: place.bounds[side] })),
+  );
+  const values = affineValues(place.transform);
+  const transformText = textField(fields, FIELD.transform);
+  const transform =
+    transformText === undefined
+      ? JSON.stringify({ isEmpty: false, values })
+      : replaceJsonValues(
+          transformText,
+          values.map((value, index) => ({ path: ['values', index], value })),
+        );
+  return [
+    [FIELD.bounds, bytesField(FIELD.bounds, utf8Encoder.encode(bounds))],
+    [FIELD.transform, bytesField(FIELD.transform, utf8Encoder.encode(transform))],
+  ];
+}
+
 function editObject(message: Uint8Array, edit: ObjectEdit, nowMs: number): Uint8Array {
   const fields = parseMessage(message);
   // The app's eraser updates the modification time, so every edit here does too.
@@ -194,6 +233,8 @@ function editObject(message: Uint8Array, edit: ObjectEdit, nowMs: number): Uint8
   ]);
   if (edit.delete) replacements.set(FIELD.deleted, varintField(FIELD.deleted, DELETED));
   if (edit.ink) replacements.set(FIELD.argb, int32Field(FIELD.argb, edit.ink.to));
+  if (edit.place)
+    for (const [number, bytes] of placeFields(fields, edit.place)) replacements.set(number, bytes);
   const storedFill = uint32Field(fields, FIELD.shapeFillArgb);
   const newStoredFill = storedFill === undefined ? undefined : edit.fills?.get(storedFill);
   if (newStoredFill !== undefined) {
@@ -518,6 +559,13 @@ export function verifyEditedNote(
     const object = objects.get(uuid) ?? fail(`object ${uuid} is missing`);
     if (edit.delete && !object.deleted) fail(`object ${uuid} is not marked deleted`);
     if (edit.ink && object.argb !== edit.ink.to) fail(`object ${uuid} has the wrong colour`);
+    if (edit.place) {
+      const isPlaced =
+        affineValues(object.transform).every(
+          (value, index) => value === affineValues(edit.place!.transform)[index],
+        ) && RECT_SIDES.every((side) => object.bounds[side] === edit.place!.bounds[side]);
+      if (!isPlaced) fail(`object ${uuid} is not where it was moved`);
+    }
     const table = object.table;
     const originalTable = originals.get(uuid)?.table;
     if (!table || !originalTable) continue;

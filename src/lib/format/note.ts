@@ -763,7 +763,8 @@ function objectSegment(
   );
 }
 
-function composeAffine(outer: Affine, inner: Affine): Affine {
+/** `outer` after `inner`: the affine that applies `inner` first. */
+export function composeAffine(outer: Affine, inner: Affine): Affine {
   return {
     a: outer.a * inner.a + outer.b * inner.d,
     b: outer.a * inner.b + outer.b * inner.e,
@@ -774,7 +775,8 @@ function composeAffine(outer: Affine, inner: Affine): Affine {
   };
 }
 
-function moveRect(rect: Rect, matrix: Affine): Rect {
+/** `rect` moved by `matrix`, which may translate and scale but not rotate or shear. */
+export function moveRect(rect: Rect, matrix: Affine): Rect {
   const [left, top] = applyAffine(matrix, rect.left, rect.top);
   const [right, bottom] = applyAffine(matrix, rect.right, rect.bottom);
   return {
@@ -925,7 +927,11 @@ export function readNote(data: Uint8Array): Note {
  */
 export function libraryFolderTitle(files: Map<string, Uint8Array>): string | null {
   const noteInfoBytes = files.get('note/pb/note_info');
-  if (!noteInfoBytes) return null;
+  return noteInfoBytes ? libraryFolderOf(noteInfoBytes) : null;
+}
+
+/** The library folder named by a notebook's `note/pb/note_info`; see `libraryFolderTitle`. */
+export function libraryFolderOf(noteInfoBytes: Uint8Array): string | null {
   const folderRecord = parseRepeatedMessages(noteInfoBytes)[1];
   const title = folderRecord ? textField(folderRecord, 6)?.trim() : undefined;
   return title || null;

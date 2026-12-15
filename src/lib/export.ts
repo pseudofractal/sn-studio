@@ -319,16 +319,25 @@ export interface NoteExport {
   removed: ReadonlySet<string>;
   /** Strokes written here, which the note file does not hold yet. */
   drawn?: ReadonlySet<string>;
+  /** Objects moved, resized or recoloured here, as the note file holds them. */
+  edited?: ReadonlyMap<string, PageObject>;
 }
 
 const NOTHING_DRAWN: ReadonlySet<string> = new Set();
+const NOTHING_EDITED: ReadonlyMap<string, PageObject> = new Map();
 
-/** The note as its file holds it: without the strokes written here. */
-function asInFile(note: Note, drawn: ReadonlySet<string>): Note {
-  if (drawn.size === 0) return note;
+/** The note as its file holds it: without the strokes written here or the edits made to objects. */
+function asInFile(
+  note: Note,
+  drawn: ReadonlySet<string>,
+  edited: ReadonlyMap<string, PageObject>,
+): Note {
+  if (drawn.size === 0 && edited.size === 0) return note;
   const pages = note.pages.map((page) => ({
     ...page,
-    objects: page.objects.filter((object) => !drawn.has(object.uuid)),
+    objects: page.objects
+      .filter((object) => !drawn.has(object.uuid))
+      .map((object) => edited.get(object.uuid) ?? object),
   }));
   return { ...note, pages };
 }
@@ -358,6 +367,7 @@ export async function exportNoteFiles(
   const summary: NoteEditSummary = {
     added: 0,
     deleted: 0,
+    moved: 0,
     recoloured: 0,
     pagesRecoloured: 0,
     pagesNotRecoloured: 0,
@@ -375,13 +385,13 @@ export async function exportNoteFiles(
       `Saving as .note is turned off for notebooks from a StarNote newer than ${KNOWN_APP_VERSION}, so they are not damaged: ${details}.`,
     );
   }
-  for (const { open, removed, drawn = NOTHING_DRAWN } of notes) {
-    const planned = planNoteEdits(open.note, settings, removed, options, drawn);
+  for (const { open, removed, drawn = NOTHING_DRAWN, edited = NOTHING_EDITED } of notes) {
+    const planned = planNoteEdits(open.note, settings, removed, options, drawn, edited);
     const source = await open.noteFile();
     const written = writeEditedNote(source, planned.plan, nowMs);
     // A note written from the sync folder has container markers the replay lacks.
     const unchecked = open.origin.kind === 'sync' ? CONTAINER_MARKERS : undefined;
-    verifyEditedNote(asInFile(open.note, drawn), written, planned.plan, unchecked);
+    verifyEditedNote(asInFile(open.note, drawn, edited), written, planned.plan, unchecked);
     for (const key of Object.keys(summary) as (keyof NoteEditSummary)[]) {
       summary[key] += planned.summary[key];
     }

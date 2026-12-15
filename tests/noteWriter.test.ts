@@ -20,6 +20,7 @@ import { replaceJsonValues } from '../src/lib/format/jsonEdit';
 import { crc32, listZip, patchZip } from '../src/lib/format/zipPatch';
 import { verifyEditedNote, writeEditedNote, type NoteEditPlan } from '../src/lib/format/noteWriter';
 import { planNoteEdits } from '../src/lib/edit/noteEdits';
+import { composeLayers } from '../src/lib/edit/layers';
 import { defaultSettings, groupKey, type ViewSettings } from '../src/lib/edit/settings';
 import { argbHex } from '../src/lib/edit/color';
 import { exportNoteFiles } from '../src/lib/export';
@@ -278,11 +279,59 @@ describe('writing an edited note', () => {
     expect(summary).toEqual({
       added: 0,
       deleted: 0,
+
+      moved: 0,
       recoloured: 0,
       pagesRecoloured: 0,
       pagesNotRecoloured: 0,
       objectsNotRecoloured: 0,
     });
+  });
+
+  it('writes objects moved, resized and recoloured here, and checks them', () => {
+    const source = syntheticNote();
+    const base = readNote(source);
+    const shape = objectByUuid(base, SHAPE);
+    const pen = objectByUuid(base, PEN_A);
+    const moveAndDouble = { a: 2, b: 0, c: 30, d: 0, e: 2, f: -10 };
+    const composed = composeLayers(base, [
+      {
+        id: 'm',
+        at: 1,
+        kind: 'transform',
+        targets: [{ uuid: SHAPE, modifiedMs: shape.modifiedMs }],
+        matrix: moveAndDouble,
+      },
+      {
+        id: 'r',
+        at: 2,
+        kind: 'recolour',
+        targets: [{ uuid: PEN_A, modifiedMs: pen.modifiedMs }],
+        rgb: MOCHA_BLUE & 0xffffff,
+      },
+    ]);
+    const inFile = new Map([
+      [SHAPE, shape],
+      [PEN_A, pen],
+    ]);
+    const { plan, summary } = planNoteEdits(
+      composed.note,
+      defaultSettings(),
+      new Set(),
+      { deleteHidden: false },
+      new Set(),
+      inFile,
+    );
+    expect(summary).toMatchObject({ moved: 1, recoloured: 1 });
+    const written = writeEditedNote(source, plan, NOW_MS);
+    verifyEditedNote(base, written, plan);
+    const reread = readNote(written);
+    const moved = objectByUuid(reread, SHAPE);
+    expect(moved.transform).toEqual(objectByUuid(composed.note, SHAPE).transform);
+    expect(moved.bounds).toEqual(objectByUuid(composed.note, SHAPE).bounds);
+    expect(moved.modifiedMs).toBe(NOW_MS);
+    expect(objectByUuid(reread, PEN_A).argb).toBe(MOCHA_BLUE);
+    expect(objectByUuid(reread, PEN_A).transform).toEqual(pen.transform);
   });
 
   it('marks removed strokes deleted and leaves their points and the rest of the file alone', () => {
@@ -316,6 +365,8 @@ describe('writing an edited note', () => {
     expect(summary).toEqual({
       added: 0,
       deleted: 0,
+
+      moved: 0,
       recoloured: 3,
       pagesRecoloured: 1,
       pagesNotRecoloured: 0,

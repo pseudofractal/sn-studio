@@ -3,7 +3,7 @@
  * scale and the quality, so results are cached under that key and reused across colour, filter and
  * print changes.
  */
-import type { PageObject } from '../format/note';
+import { IDENTITY, type Affine, type PageObject } from '../format/note';
 import type { GeometryRequest, GeometryResponse } from './geometry.worker';
 import type { FlatRings, GeometryFailure, GeometryQuality, ObjectGeometry } from './objects';
 
@@ -23,6 +23,8 @@ const OBJECTS_PER_REQUEST = 40;
 export const GEOMETRY_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 /** Stop idle geometry workers after this pause so their isolates return memory to the OS. */
 const IDLE_TERMINATE_MS = 8_000;
+/** Separates an object's UUID from its transform in a cache key; UUIDs never hold it. */
+const TRANSFORM_MARK = '~';
 
 interface Pending {
   resolve: (response: GeometryResponse) => void;
@@ -118,8 +120,29 @@ export class GeometryService {
     }
   }
 
-  private key(noteKey: string, uuid: string, widthScale: number, quality: GeometryQuality) {
-    return `${noteKey}/${uuid}@${widthScale}/${quality}`;
+  /**
+   * Geometry is in page space, so an object moved or resized by an edit (see `edit/layers.ts`)
+   * has its own: the key carries the transform unless it is the identity. The Drive copy and the
+   * edited notebook then share the outlines of every object the edits leave alone.
+   */
+  private key(
+    noteKey: string,
+    uuid: string,
+    widthScale: number,
+    quality: GeometryQuality,
+    transform: Affine = IDENTITY,
+  ) {
+    const { a, b, c, d, e, f } = transform;
+    const isIdentity = a === 1 && b === 0 && c === 0 && d === 0 && e === 1 && f === 0;
+    const placement = isIdentity ? '' : `${TRANSFORM_MARK}${[a, b, c, d, e, f].join(',')}`;
+    return `${noteKey}/${uuid}${placement}@${widthScale}/${quality}`;
+  }
+
+  /** The object UUID a cache key names. */
+  private keyUuid(key: string, prefix: string): string {
+    const rest = key.slice(prefix.length, key.lastIndexOf('@'));
+    const mark = rest.indexOf(TRANSFORM_MARK);
+    return mark < 0 ? rest : rest.slice(0, mark);
   }
 
   private getCached(key: string): ObjectGeometry | undefined {
@@ -183,7 +206,7 @@ export class GeometryService {
     const missing: PageObject[] = [];
     for (const object of objects) {
       if (cacheable) {
-        const key = this.key(noteKey, object.uuid, widthScale, quality);
+        const key = this.key(noteKey, object.uuid, widthScale, quality, object.transform);
         const cached = this.getCached(key);
         if (cached) {
           geometry.set(object.uuid, cached);
@@ -197,6 +220,9 @@ export class GeometryService {
       }
       missing.push(object);
     }
+    const transforms = new Map(missing.map((object) => [object.uuid, object.transform]));
+    const keyOf = (uuid: string) =>
+      this.key(noteKey, uuid, widthScale, quality, transforms.get(uuid));
     let done = objects.length - missing.length;
     onProgress?.(objects.length ? done / objects.length : 1);
     const chunks: PageObject[][] = [];
@@ -210,13 +236,11 @@ export class GeometryService {
         const response = await this.request(chunk, widthScale, quality);
         for (const result of response.results) {
           geometry.set(result.uuid, result);
-          if (cacheable)
-            this.setCached(this.key(noteKey, result.uuid, widthScale, quality), result);
+          if (cacheable) this.setCached(keyOf(result.uuid), result);
         }
         for (const failure of response.failures) {
           failuresByUuid.set(failure.uuid, failure);
-          if (cacheable)
-            this.failures.set(this.key(noteKey, failure.uuid, widthScale, quality), failure);
+          if (cacheable) this.failures.set(keyOf(failure.uuid), failure);
         }
         done += chunk.length;
         onProgress?.(done / objects.length);
@@ -250,11 +274,11 @@ export class GeometryService {
     const prefix = `${noteKey}/`;
     for (const key of [...this.cache.keys()]) {
       if (!key.startsWith(prefix)) continue;
-      if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) this.deleteCached(key);
+      if (uuids.has(this.keyUuid(key, prefix))) this.deleteCached(key);
     }
     for (const key of [...this.failures.keys()]) {
       if (!key.startsWith(prefix)) continue;
-      if (uuids.has(key.slice(prefix.length, key.lastIndexOf('@')))) this.failures.delete(key);
+      if (uuids.has(this.keyUuid(key, prefix))) this.failures.delete(key);
     }
   }
 
