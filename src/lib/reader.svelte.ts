@@ -9,6 +9,9 @@ import type { SearchHit } from './reading/search';
 /** What the side bar shows: page thumbnails, the PDF's contents, or search results. */
 export type RailView = 'pages' | 'contents' | 'search';
 
+/** How the Pages thumbnails are arranged: one large column, or two columns. */
+export type PageColumns = 1 | 2;
+
 /** The page view's commands for zooming and scrolling. */
 export interface ViewCommands {
   /** Multiply the zoom by `factor` about the middle of the view. */
@@ -24,6 +27,7 @@ export interface ViewCommands {
 interface StoredReading {
   isRailOpen: boolean;
   railView: RailView;
+  pageColumns: PageColumns;
   twoPages: boolean;
   darkPages: boolean;
 }
@@ -37,6 +41,7 @@ function readStoredReading(): StoredReading {
   const defaults: StoredReading = {
     isRailOpen: true,
     railView: 'pages',
+    pageColumns: 2,
     twoPages: false,
     darkPages: false,
   };
@@ -49,6 +54,7 @@ function readStoredReading(): StoredReading {
       railView: RAIL_VIEWS.includes(stored.railView as RailView)
         ? (stored.railView as RailView)
         : defaults.railView,
+      pageColumns: stored.pageColumns === 1 ? 1 : 2,
       twoPages: stored.twoPages === true,
       darkPages: stored.darkPages === true,
     };
@@ -62,6 +68,8 @@ class Reader {
   private stored = readStoredReading();
   isRailOpen = $state(this.stored.isRailOpen);
   railView = $state<RailView>(this.stored.railView);
+  /** Thumbnails in the Pages side bar: one large column or two columns. */
+  pageColumns = $state<PageColumns>(this.stored.pageColumns);
   /** Two pages side by side, like an open book; implies scrolling continuously. */
   twoPages = $state(this.stored.twoPages);
   /** Pages shown dark on screen; exports and printing are not affected. */
@@ -174,6 +182,11 @@ class Reader {
     this.store();
   }
 
+  setPageColumns(pageColumns: PageColumns): void {
+    this.pageColumns = pageColumns;
+    this.store();
+  }
+
   async toggleFullScreen(): Promise<void> {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
@@ -183,6 +196,7 @@ class Reader {
     const stored: StoredReading = {
       isRailOpen: this.isRailOpen,
       railView: this.railView,
+      pageColumns: this.pageColumns,
       twoPages: this.twoPages,
       darkPages: this.darkPages,
     };

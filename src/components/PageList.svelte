@@ -22,6 +22,7 @@
   } from '@lucide/svelte';
   import { pageKey, studio, type PageRef } from '../lib/studio.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
+  import { reader } from '../lib/reader.svelte';
   import { copyPageImage, exportOnly, printOnly, replay } from './pageActions.svelte';
   import Thumbnail from './Thumbnail.svelte';
 
@@ -174,7 +175,12 @@
 {/if}
 <!-- Delete removes the picked pages while focus is in the list. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<ol bind:this={list} class="thumbs" aria-label="Pages" onkeydown={onListKeydown}>
+<ol
+  bind:this={list}
+  class={['thumbs', reader.pageColumns === 1 && 'is-single']}
+  aria-label="Pages"
+  onkeydown={onListKeydown}
+>
   {#each studio.pages as ref, index (pageKey(ref))}
     {@const isCurrent = index === studio.currentPage}
     {@const isPicked = studio.pageSelection.size > 1 && studio.pageSelection.has(pageKey(ref))}
@@ -238,11 +244,16 @@
 
   .thumbs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.875rem 0.75rem;
     margin: 0;
     padding: 0.25rem 0.75rem 1rem;
     list-style: none;
+  }
+
+  .thumbs.is-single {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
   }
 
   .thumb {

@@ -286,7 +286,7 @@ export const startTopics: readonly HelpTopic[] = [
         items: [
           {
             term: 'Pages',
-            text: 'Thumbnails of every page. Click one to show it. Ctrl+click or Shift+click picks several; drag a thumbnail to reorder; right-click for Show, Move, Include in or Leave out of exports, Export, Print, Copy as image, Replay page and Delete. [[Delete]] or [[Backspace]] deletes the picked pages. Deleting here only leaves pages out of the view, page exports and printing; the notebook keeps them, and **Bring back** restores them.',
+            text: 'Thumbnails of every page. Click one to show it. Ctrl+click or Shift+click picks several; drag a thumbnail to reorder; right-click for Show, Move, Include in or Leave out of exports, Export, Print, Copy as image, Replay page and Delete. [[Delete]] or [[Backspace]] deletes the picked pages. Deleting here only leaves pages out of the view, page exports and printing; the notebook keeps them, and **Bring back** restores them. The two buttons beside the Pages heading switch between one large column and two columns; the choice is remembered for next time.',
           },
           {
             term: 'Contents',

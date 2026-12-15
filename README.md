@@ -206,8 +206,9 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
 - **Read:** Scroll through every page in one column, show two pages side by side like an open
   book, or turn off continuous scrolling to show one page at a time. Dark pages invert the page
   colours for reading at night, and full screen hides everything but the pages. The side bar has the
-  page thumbnails, the contents of an imported PDF (its bookmarks), and search through the PDF's
-  text and typed text boxes. The page field takes a page number, a heading from the contents, or
+  page thumbnails (in one large column or two columns, picked beside the Pages heading), the
+  contents of an imported PDF (its bookmarks), and search through the PDF's text and typed text
+  boxes. The page field takes a page number, a heading from the contents, or
   words to search for. The bar at the right edge shows where you are, with marks at chapters and
   search matches; drag it to move through the notebook.
 - **Write and arrange:** Draw with six pens (stylus pressure-sensitive) and your own colour palette,

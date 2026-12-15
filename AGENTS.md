@@ -115,7 +115,8 @@ There is no browser build: the page always runs inside the desktop shell, so cod
 - `src/components/` — Svelte 5 components (runes). The reading view: `TabStrip` (notebook tabs,
   the start page tab, and the export folder, Help, About, Settings and theme buttons), `ReaderToolbar`
   (with `PageField`, `StatusSpot`, `Popover` menus and the actions in `readerActions.ts`),
-  `ReaderRail` (the side bar: `PageList`, `ContentsView`, `SearchView`), `PageView` (the pages,
+  `ReaderRail` (the side bar: `PageList`, `ContentsView`, `SearchView`; its Pages heading has
+  one-large-column / two-column buttons for `reader.pageColumns`), `PageView` (the pages,
   with `PagePositionRail`) and `PenPalette`, laid out by `EditorWorkspace`; their shared state
   (side bar, two pages, dark pages, full screen, zoom, search) is `src/lib/reader.svelte.ts`, and
   contents and text search live in `src/lib/reading/`. `SidePanel.svelte` (the studio panels)
