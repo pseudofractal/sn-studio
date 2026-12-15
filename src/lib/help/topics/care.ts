@@ -74,7 +74,7 @@ export const careTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Moving the save folder',
-        text: 'Choose a new folder under **Settings > Where your edits are kept**. Existing edits stay in the old folder, so copy its `journal/` folder across if you want older edits to appear when you reopen notebooks. Save any work you need in a `.note` copy first.',
+        text: 'Choose a new folder under **Settings > Folders > Where your edits are kept**. Existing edits stay in the old folder, so copy its `journal/` folder across if you want older edits to appear when you reopen notebooks. Save any work you need in a `.note` copy first.',
       },
     ],
     related: ['edits', 'sync', 'sync-setup'],
