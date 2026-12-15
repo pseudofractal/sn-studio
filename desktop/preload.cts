@@ -1,6 +1,11 @@
 /** Hands the page `window.snDesktop` (see `src/lib/desktop/api.ts`); nothing else crosses over. */
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import type { DesktopApi, LocalFile, SyncFolderChange } from '../src/lib/desktop/types';
+import type {
+  DesktopApi,
+  LocalFile,
+  NotebookSyncProgress,
+  SyncFolderChange,
+} from '../src/lib/desktop/types';
 
 const api: DesktopApi = {
   settings: () => ipcRenderer.invoke('settings:get'),
@@ -21,6 +26,10 @@ const api: DesktopApi = {
   readNotebookFiles: (notebookId, paths) => ipcRenderer.invoke('sync:readFiles', notebookId, paths),
   readCovers: (names) => ipcRenderer.invoke('sync:readCovers', names),
   backupRecords: (notebookId) => ipcRenderer.invoke('sync:backupRecords', notebookId),
+  libraryRecords: () => ipcRenderer.invoke('sync:libraryRecords'),
+  forcedSyncAvailability: () => ipcRenderer.invoke('sync:forcedSyncAvailability'),
+  syncNotebook: (notebookId) => ipcRenderer.invoke('sync:syncNotebook', notebookId),
+  nextTimerCopy: () => ipcRenderer.invoke('sync:nextTimerCopy'),
 
   chooseArchiveSource: () => ipcRenderer.invoke('archive:chooseSource'),
   chooseArchiveTarget: () => ipcRenderer.invoke('archive:chooseTarget'),
@@ -35,6 +44,12 @@ const api: DesktopApi = {
   },
 
   chooseNotes: () => ipcRenderer.invoke('files:chooseNotes'),
+  onNotebookSyncProgress(listener) {
+    const forward = (_event: IpcRendererEvent, progress: NotebookSyncProgress) =>
+      listener(progress);
+    ipcRenderer.on('sync:notebookProgress', forward);
+    return () => ipcRenderer.removeListener('sync:notebookProgress', forward);
+  },
   async droppedNote(file) {
     const path = webUtils.getPathForFile(file);
     return path ? ipcRenderer.invoke('files:note', path) : null;

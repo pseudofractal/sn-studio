@@ -52,6 +52,24 @@ export interface SyncFolderChange {
   paths: string[];
 }
 
+/** Whether a notebook can be brought up to date with Drive on request, and why not. */
+export type ForcedSyncAvailability = { isAvailable: true } | { isAvailable: false; reason: string };
+
+/** How far a request to bring a notebook up to date has got. */
+export interface NotebookSyncProgress {
+  notebookId: string;
+  /** `checking` while rclone compares files, `copying` once it found new ones. */
+  phase: 'checking' | 'copying';
+  /** From 0 to 1; null before rclone has listed anything. */
+  fraction: number | null;
+}
+
+/** What a request to bring a notebook up to date copied. */
+export interface NotebookSyncResult {
+  filesCopied: number;
+  bytesCopied: number;
+}
+
 /** The platforms the sync setup guide tells apart. */
 export type SetupPlatform = 'windows' | 'macos' | 'linux' | 'other';
 
@@ -154,9 +172,18 @@ export interface RecentNotebook {
   pageCount: number;
   /** Unix ms. */
   openedAt: number;
+  /** The page shown last, so the notebook reopens there; absent before it was first kept. */
+  lastPage?: RecentPage;
+  /** A picture of the page shown last (of the first page before `lastPage` was kept). */
   coverUrl: string | null;
   /** For `file` origins: whether the file is gone. */
   isMissing: boolean;
+}
+
+/** Where a notebook was left: its page's UUID, and that page's number (from 1) then. */
+export interface RecentPage {
+  uuid: string;
+  number: number;
 }
 
 /** What a saved file is, for the save dialog's filter. */
@@ -230,6 +257,22 @@ export interface DesktopApi {
    * or null when there is none.
    */
   backupRecords(notebookId: string): Promise<BackupRecords | null>;
+  /** Each backed-up notebook's `note/pb/note_info`, by notebook ID, from its newest backup. */
+  libraryRecords(): Promise<Record<string, Uint8Array>>;
+  /** Whether `syncNotebook` can run for the followed folder. */
+  forcedSyncAvailability(): Promise<ForcedSyncAvailability>;
+  /**
+   * Copy what is new on Drive into a notebook's folder with rclone; the folder watcher then
+   * reports the new files. Throws with a message for the user when rclone fails.
+   */
+  syncNotebook(notebookId: string): Promise<NotebookSyncResult>;
+  /**
+   * When the Linux copy timer runs next, in ms since the epoch; null when that is not known (no
+   * timer, a stopped one, or no systemd to ask).
+   */
+  nextTimerCopy(): Promise<number | null>;
+  /** Called as `syncNotebook` runs; returns a function that stops listening. */
+  onNotebookSyncProgress(listener: (progress: NotebookSyncProgress) => void): () => void;
 
   /** Ask for a StarNote folder and list its backups; null when the dialog was cancelled. */
   chooseArchiveSource(): Promise<ArchiveSource | null>;
@@ -257,7 +300,7 @@ export interface DesktopApi {
   openWithSystem(fileName: string, bytes: Uint8Array): Promise<void>;
 
   recentNotebooks(): Promise<RecentNotebook[]>;
-  /** Put a notebook at the front of the shelf; `cover` is a PNG of its first page. */
+  /** Put a notebook at the front of the shelf; `cover` is a PNG of the page it was left on. */
   rememberNotebook(
     notebook: Omit<RecentNotebook, 'coverUrl' | 'isMissing'>,
     cover: Uint8Array | null,

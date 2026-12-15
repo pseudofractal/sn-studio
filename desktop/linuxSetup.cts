@@ -8,7 +8,8 @@
  * that change on Drive raise no inotify events, so the app's watcher would never see new pages.
  *
  * Nothing here runs a program or reads rclone's config (it holds the Drive token). Detection only
- * reads `os-release`, the environment and whether files exist.
+ * reads `os-release`, the environment and whether files exist. `rcloneSync.cts` runs rclone when
+ * the user asks for a notebook to be brought up to date.
  */
 import { lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
@@ -18,7 +19,8 @@ import type { LinuxDistro, LinuxPackaging, LinuxSetupStatus } from '../src/lib/d
 export const RCLONE_REMOTE = 'starnote';
 /** The folder in My Drive that StarNote syncs to. */
 export const DRIVE_FOLDER = 'StarNote';
-const COPY_FOLDER_NAME = 'StarNote';
+/** The folder in the home folder that the copy fills. */
+export const COPY_FOLDER_NAME = 'StarNote';
 export const COPY_UNIT = 'sn-studio-starnote-copy';
 /** How often the timer copies new changes from Drive. */
 const COPY_INTERVAL_MINUTES = 2;
@@ -105,7 +107,8 @@ export function rcloneCandidates(env: NodeJS.ProcessEnv, home: string): string[]
     .map((folder) => join(folder, 'rclone'));
 }
 
-async function findRclone(env: NodeJS.ProcessEnv, home: string): Promise<string | null> {
+/** The first rclone in `rcloneCandidates`, or null. */
+export async function findRclone(env: NodeJS.ProcessEnv, home: string): Promise<string | null> {
   for (const candidate of rcloneCandidates(env, home)) {
     if (await isFile(candidate)) return candidate;
   }
@@ -231,13 +234,18 @@ async function copyTimerState(
   return service === units.service && timer === units.timer ? 'added' : 'different';
 }
 
+/** Whether the app runs in a Flatpak sandbox, where it cannot start the host's programs. */
+export async function isInFlatpakSandbox(env: NodeJS.ProcessEnv): Promise<boolean> {
+  return Boolean(env.FLATPAK_ID) || (await exists('/.flatpak-info'));
+}
+
 /** Everything the Linux guide shows about this computer. */
 export async function linuxSetupStatus(
   env: NodeJS.ProcessEnv,
   home: string,
 ): Promise<LinuxSetupStatus> {
+  const isInFlatpak = await isInFlatpakSandbox(env);
   // In a Flatpak sandbox, /etc/os-release describes the runtime; the host's is under /run/host.
-  const isInFlatpak = Boolean(env.FLATPAK_ID) || (await exists('/.flatpak-info'));
   const osReleasePaths = isInFlatpak
     ? ['/run/host/os-release']
     : ['/etc/os-release', '/usr/lib/os-release'];

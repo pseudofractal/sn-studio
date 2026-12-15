@@ -28,7 +28,8 @@ import {
   isGuideLink,
   setupPlatform,
 } from './driveSetup.cjs';
-import { addCopyTimer, linuxSetupStatus } from './linuxSetup.cjs';
+import { addCopyTimer, findRclone, linuxSetupStatus } from './linuxSetup.cjs';
+import { forcedSyncAvailability, NotebookCopies, nextTimerCopy } from './rcloneSync.cjs';
 import { appendJournal, readJournal, saveNoteCopy } from './journal.cjs';
 import { APP_NAME, APP_SLUG } from './brand.cjs';
 import { isInside, pathBelow } from './paths.cjs';
@@ -56,6 +57,7 @@ import {
 } from './settings.cjs';
 import {
   findDocumentFolder,
+  isNotebookId,
   listNotebooks,
   notebookFile,
   readCovers,
@@ -429,6 +431,65 @@ function handleSync(window: BrowserWindow): void {
     const backup = (await newestBackups(await backupFolders())).get(notebookId);
     return backup ? backupRecords(backup) : null;
   });
+  ipcMain.handle('sync:libraryRecords', async () => {
+    const backups = [...(await newestBackups(await backupFolders())).values()];
+    const found = await Promise.all(
+      backups.map(async (backup) => {
+        try {
+          return [backup.notebookId, (await backupRecords(backup)).noteInfo] as const;
+        } catch (error) {
+          console.warn(`No library record in ${backup.path}:`, error);
+          return null;
+        }
+      }),
+    );
+    return Object.fromEntries(found.filter((entry) => entry !== null));
+  });
+}
+
+const notebookCopies = new NotebookCopies();
+
+/** Copy what is new on Drive into one notebook's folder, reporting progress to the window. */
+async function syncNotebook(window: BrowserWindow, notebookId: unknown) {
+  if (typeof notebookId !== 'string' || !isNotebookId(notebookId)) {
+    throw new Error(`not a notebook id: ${String(notebookId)}`);
+  }
+  const documentFolder = requireDocumentFolder();
+  const starNoteFolder = starNoteFolderOf(documentFolder);
+  const availability = await forcedSyncAvailability(
+    process.env,
+    homedir(),
+    process.platform,
+    starNoteFolder,
+  );
+  if (!availability.isAvailable) throw new Error(availability.reason);
+  const rclonePath = await findRclone(process.env, homedir());
+  if (!rclonePath) throw new Error('rclone was not found.');
+  return notebookCopies.copy({
+    rclonePath,
+    starNoteFolder,
+    notebookFolder: join(documentFolder, notebookId),
+    onProgress: (progress) => {
+      if (!window.isDestroyed()) {
+        window.webContents.send('sync:notebookProgress', { notebookId, ...progress });
+      }
+    },
+  });
+}
+
+function handleForcedSync(window: BrowserWindow): void {
+  ipcMain.handle('sync:forcedSyncAvailability', () =>
+    forcedSyncAvailability(
+      process.env,
+      homedir(),
+      process.platform,
+      sync.documentFolder ? starNoteFolderOf(sync.documentFolder) : null,
+    ),
+  );
+  ipcMain.handle('sync:nextTimerCopy', () => nextTimerCopy(process.platform));
+  ipcMain.handle('sync:syncNotebook', (_event, notebookId: unknown) =>
+    syncNotebook(window, notebookId),
+  );
 }
 
 /** The StarNote folder and export folder chosen for exporting backups as PDFs. */
@@ -596,6 +657,7 @@ app.whenReady().then(() => {
   handleSettings(window);
   handleSetup();
   handleSync(window);
+  handleForcedSync(window);
   handleArchive(window);
   handleFiles(window);
   flushBeforeClose(window);
@@ -604,5 +666,6 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   sync.watcher?.close();
+  notebookCopies.stopAll();
   app.quit();
 });
