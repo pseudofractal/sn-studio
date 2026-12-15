@@ -41,6 +41,7 @@
   import { APP_NAME, APP_SLUG } from '../lib/brand';
   import { KNOWN_APP_VERSION } from '../lib/format/formatVersion';
   import EditsStatus from './EditsStatus.svelte';
+  import ExportEditsChoice from './ExportEditsChoice.svelte';
 
   const FORMATS: { format: PanelFormat; label: string; description: string }[] = [
     {
@@ -71,7 +72,7 @@
   const MIN_DPI = 36;
   const MAX_DPI = 1200;
 
-  let baseName = $state(studio.notes[0]?.fileName.replace(/\.note$/i, '') ?? APP_SLUG);
+  let baseName = $state(studio.shownNotes[0]?.fileName.replace(/\.note$/i, '') ?? APP_SLUG);
   let rangeText = $state('');
   let rangeError = $state('');
   let busy = $state(false);
@@ -88,43 +89,52 @@
       .filter((ref) => ref.included)
       .flatMap((ref): ExportPage[] => {
         const open = studio.note(ref.noteKey);
-        return open
-          ? [{ open, pageIndex: ref.pageIndex, removed: studio.removedFor(ref.noteKey) }]
-          : [];
+        if (!open) return [];
+        const { open: source, removed } = studio.exportSource(open);
+        return [{ open: source, pageIndex: ref.pageIndex, removed }];
       }),
   );
   const description = $derived(FORMATS.find((option) => option.format === choices.format)!);
   const writesNotes = $derived(choices.format === 'note');
   /** Notebooks from a StarNote version whose format the writer has not been checked against. */
-  const unsupportedNotes = $derived(studio.notes.filter((open) => !open.note.format.canSave));
+  const unsupportedNotes = $derived(studio.shownNotes.filter((open) => !open.note.format.canSave));
   /** Notebooks read from a sync folder, written as a new .note when saved. */
-  const syncedNotes = $derived(studio.notes.filter((open) => open.origin.kind === 'sync'));
+  const syncedNotes = $derived(studio.shownNotes.filter((open) => open.origin.kind === 'sync'));
 
   // What a .note export would write, previewed as the editor changes.
   const notePreview = $derived.by(() => {
     if (!writesNotes) return null;
     const settings = studio.settings;
     const total = (deleteHidden: boolean) =>
-      studio.notes
-        .map(
-          (open) =>
-            planNoteEdits(
-              open.note,
-              settings,
-              studio.removedFor(open.key),
-              { deleteHidden },
-              studio.drawnFor(open.key),
-            ).summary,
-        )
+      studio.shownNotes
+        .map((open) => {
+          const source = studio.exportSource(open);
+          return planNoteEdits(
+            source.open.note,
+            settings,
+            source.removed,
+            { deleteHidden },
+            source.drawn,
+            source.edited,
+          ).summary;
+        })
         .reduce(
           (sum, summary) => ({
             added: sum.added + summary.added,
             deleted: sum.deleted + summary.deleted,
+            moved: sum.moved + summary.moved,
             recoloured: sum.recoloured + summary.recoloured,
             pagesRecoloured: sum.pagesRecoloured + summary.pagesRecoloured,
             objectsNotRecoloured: sum.objectsNotRecoloured + summary.objectsNotRecoloured,
           }),
-          { added: 0, deleted: 0, recoloured: 0, pagesRecoloured: 0, objectsNotRecoloured: 0 },
+          {
+            added: 0,
+            deleted: 0,
+            moved: 0,
+            recoloured: 0,
+            pagesRecoloured: 0,
+            objectsNotRecoloured: 0,
+          },
         );
     const withoutHidden = total(false);
     const withHidden = total(true);
@@ -138,7 +148,7 @@
   const notSaved = $derived.by(() => {
     const settings = studio.settings;
     // Deleted pages leave gaps; only pages out of their notebook order count as reordered.
-    const reordered = studio.notes.some((open) => {
+    const reordered = studio.shownNotes.some((open) => {
       const order = studio.pages
         .filter((ref) => ref.noteKey === open.key)
         .map((ref) => ref.pageIndex);
@@ -149,7 +159,7 @@
       !settings.show.template && 'the hidden template',
       !settings.show.pageColor && 'the hidden page colour',
       !settings.show.pdf &&
-        studio.notes.some((open) => open.note.pages.some((page) => page.pdf !== null)) &&
+        studio.shownNotes.some((open) => open.note.pages.some((page) => page.pdf !== null)) &&
         'the hidden PDF pages',
       settings.widthScale !== 1 && 'the stroke width',
       settings.crop.enabled && 'cropping',
@@ -159,7 +169,7 @@
 
   /** Pages deleted from the page list; the notebook keeps them. */
   const deletedPages = $derived(
-    studio.notes.reduce((sum, open) => sum + studio.deletedPageCount(open.key), 0),
+    studio.shownNotes.reduce((sum, open) => sum + studio.deletedPageCount(open.key), 0),
   );
 
   function plural(count: number, word: string): string {
@@ -191,11 +201,7 @@
     stage = 'Writing notebooks';
     await new Promise((resolve) => setTimeout(resolve));
     return exportNoteFiles(
-      studio.notes.map((open) => ({
-        open,
-        removed: studio.removedFor(open.key),
-        drawn: studio.drawnFor(open.key),
-      })),
+      studio.shownNotes.map((open) => studio.exportSource(open)),
       settings,
       { baseName, deleteHidden: choices.deleteHidden },
     );
@@ -220,11 +226,13 @@
   }
 
   /** Files the export makes: pages, or whole notebooks for .note. */
-  const fileCount = $derived(writesNotes ? studio.notes.length : pages.length);
+  const fileCount = $derived(writesNotes ? studio.shownNotes.length : pages.length);
   const outputKind = $derived(exportFileKind(choices.format, fileCount));
   const canRun = $derived(
     !busy &&
-      (writesNotes ? studio.notes.length > 0 && unsupportedNotes.length === 0 : pages.length > 0),
+      (writesNotes
+        ? studio.shownNotes.length > 0 && unsupportedNotes.length === 0
+        : pages.length > 0),
   );
 
   /** Export, then ask where to save the file and write it there. */
@@ -237,7 +245,7 @@
     progress = 0;
     const settings = $state.snapshot(studio.settings);
     // The edits the notebooks hold when they are written, kept before any new stroke arrives.
-    const savedRevisions = studio.notes.map((open): [string, number] => [
+    const savedRevisions = studio.shownNotes.map((open): [string, number] => [
       open.key,
       studio.revisions[open.key] ?? 0,
     ]);
@@ -279,6 +287,8 @@
     <p class="muted mt-1.5">{description.description}</p>
   </fieldset>
 
+  <ExportEditsChoice disabled={busy} />
+
   {#if writesNotes && notePreview}
     <fieldset disabled={busy}>
       <legend class="panel-heading">Saved into the notebook</legend>
@@ -301,9 +311,13 @@
           in your StarNote folder; the sync folder itself is not changed.
         </p>
       {/if}
-      {#if notePreview.chosen.added + notePreview.chosen.deleted + notePreview.chosen.recoloured + notePreview.chosen.pagesRecoloured === 0}
+      {#if notePreview.chosen.added + notePreview.chosen.deleted + notePreview.chosen.moved + notePreview.chosen.recoloured + notePreview.chosen.pagesRecoloured === 0}
         <p class="muted">
-          Nothing has changed yet. Write, erase strokes or change colours, then save the notebook.
+          {#if studio.exportEdits === 'drive'}
+            Nothing changes: the notebook is saved as StarNote has it, without the edits made here.
+          {:else}
+            Nothing has changed yet. Write, erase strokes or change colours, then save the notebook.
+          {/if}
         </p>
       {:else}
         <ul class="list-disc space-y-0.5 pl-5">
@@ -312,6 +326,9 @@
           {/if}
           {#if notePreview.chosen.deleted}
             <li>{plural(notePreview.chosen.deleted, 'object')} removed</li>
+          {/if}
+          {#if notePreview.chosen.moved}
+            <li>{plural(notePreview.chosen.moved, 'object')} moved or resized</li>
           {/if}
           {#if notePreview.chosen.recoloured}
             <li>{plural(notePreview.chosen.recoloured, 'object')} in new colours</li>
@@ -362,10 +379,10 @@
     </fieldset>
   {/if}
 
-  {#if writesNotes && studio.notes.length}
+  {#if writesNotes && studio.shownNotes.length}
     <fieldset>
       <legend class="panel-heading">Your edits</legend>
-      <EditsStatus noteKeys={studio.notes.map((open) => open.key)} />
+      <EditsStatus noteKeys={studio.shownNotes.map((open) => open.key)} />
     </fieldset>
   {/if}
 
@@ -505,7 +522,7 @@
         <FolderDown size={18} />
         <span class="truncate">
           {#if writesNotes}
-            Save {plural(studio.notes.length, 'notebook')}…
+            Save {plural(studio.shownNotes.length, 'notebook')}…
           {:else}
             Save {plural(pages.length, 'page')}…
           {/if}

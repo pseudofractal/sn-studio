@@ -5,6 +5,7 @@
  */
 /* eslint-disable svelte/prefer-svelte-reactivity --
    the followed notebooks' maps and sets are bookkeeping that no view reads. */
+import { libraryFolderOf } from '../format/note';
 import { FormatError } from '../format/protobuf';
 import {
   applyChangeSet,
@@ -22,6 +23,7 @@ import {
   type SyncNotebookSummary,
 } from './api';
 import { mainProcessMessage, settings } from './settings.svelte';
+import { notebookSync } from './notebookSync.svelte';
 
 /** `inc/<yyyy-mm>/<changeSetId>.zip`. */
 const CHANGE_SET_PATH = /^inc\/(?:[^/]+\/)*([0-9a-f]{8}-[0-9a-f-]{27})\.zip$/;
@@ -80,6 +82,14 @@ class SyncLibrary {
   /** The folder the user chose, once one is open. */
   folder = $state<string | null>(null);
   notebooks = $state.raw<SyncNotebookSummary[]>([]);
+  /** True while the folder chosen last time is being opened at launch. */
+  isRestoring = $state(false);
+  /**
+   * Each notebook's StarNote library folder, read from its newest backup (the sync folder does not
+   * record folders): null for the top of the library, absent with no backup. Null until read.
+   */
+  folders = $state.raw<Map<string, string | null> | null>(null);
+  private isReadingFolders = false;
   private followed = new Map<string, FollowedNotebook>();
   private isListening = false;
   private hasTriedRestore = false;
@@ -89,11 +99,36 @@ class SyncLibrary {
   async restore(): Promise<void> {
     if (this.hasTriedRestore) return;
     this.hasTriedRestore = true;
+    this.isRestoring = true;
     try {
       const listing = await desktop().restoreSyncFolder();
       if (listing) this.show(listing);
     } catch (error) {
       studio.report('error', mainProcessMessage(error));
+    } finally {
+      this.isRestoring = false;
+    }
+  }
+
+  /** Read which library folder each notebook is in, once; the library dialog groups by them. */
+  async readFolders(): Promise<void> {
+    if (this.folders || this.isReadingFolders) return;
+    this.isReadingFolders = true;
+    try {
+      const records = await desktop().libraryRecords();
+      const folders = new Map<string, string | null>();
+      for (const [notebookId, noteInfo] of Object.entries(records)) {
+        try {
+          folders.set(notebookId, libraryFolderOf(noteInfo));
+        } catch (error) {
+          console.warn(`No library folder for ${notebookId}:`, error);
+        }
+      }
+      this.folders = folders;
+    } catch (error) {
+      studio.report('error', `StarNote's folders could not be read: ${mainProcessMessage(error)}`);
+    } finally {
+      this.isReadingFolders = false;
     }
   }
 
@@ -139,7 +174,10 @@ class SyncLibrary {
   /** Open a notebook by its ID, as the recent shelf names it. */
   async openById(notebookId: string, title: string): Promise<void> {
     const existing = this.followed.get(notebookId);
-    if (existing && studio.note(existing.noteKey)) return;
+    if (existing && studio.note(existing.noteKey)) {
+      studio.showNote(existing.noteKey);
+      return;
+    }
     const followed: FollowedNotebook = {
       noteKey: '',
       title,
@@ -166,6 +204,7 @@ class SyncLibrary {
     followed.noteKey = (await notebooks.openSynced(title, note, notebookId, noteFile)).key;
     this.followed.set(notebookId, followed);
     this.scheduleRetry(followed);
+    void notebookSync.checkOnOpen(notebookId);
   }
 
   /**
@@ -260,6 +299,7 @@ class SyncLibrary {
       if (followed.noteKey !== noteKey) continue;
       clearTimeout(followed.retryTimer);
       this.followed.delete(notebookId);
+      notebookSync.forget(notebookId);
     }
   }
 
@@ -270,6 +310,7 @@ class SyncLibrary {
     if (!studio.note(followed.noteKey)) {
       clearTimeout(followed.retryTimer);
       this.followed.delete(change.notebookId);
+      notebookSync.forget(change.notebookId);
       return;
     }
     await this.update(followed, change.paths);
@@ -290,6 +331,7 @@ class SyncLibrary {
       await this.readCovers(followed);
       const note = readSyncNote(followed.notebook, followed.files, followed.title);
       studio.updateSynced(followed.noteKey, note, changedObjects);
+      notebookSync.noteArrival(followed.notebook.id);
     } catch (error) {
       studio.report('error', `${followed.title} could not be updated: ${(error as Error).message}`);
     }

@@ -28,8 +28,31 @@ import {
   type PenChoice,
   type PenMemory,
 } from './edit/drawing';
+import {
+  inkFamilyOf,
+  normaliseBarInks,
+  normaliseBarWidths,
+  startingInks,
+  startingWidths,
+  withAddedSlot,
+  withoutSlot,
+  withSlot,
+  type BarInks,
+  type BarWidths,
+} from './edit/penBar';
 import { GeometryService } from './geometry/service';
+import {
+  composeLayers,
+  type Composition,
+  type EditLayer,
+  type Layer,
+  type LayerConflict,
+} from './edit/layers';
+import { uuid7 } from './journalEntries';
+import type { EditMark } from './edit/editHistory';
+import type { Affine } from './format/note';
 import type { OpenNote } from './render/scene';
+import { notebookText } from './reading/notebookText.svelte';
 import { pdfPages } from './render/pdfPages';
 import { forgetPictures } from './render/pipeline';
 import { APP_SLUG } from './brand';
@@ -54,30 +77,71 @@ export interface PageRef {
 export type Tool = 'pan' | 'pen' | 'erase' | 'select';
 export type SelectMode = 'click' | 'lasso' | 'rectangle';
 export type Workspace = 'edit' | 'print';
-export type SidePanelSection = 'colour' | 'pens' | 'page' | 'write' | 'export' | 'info';
+/** What exports and printing take: the edits made here, or the notebook as StarNote left it. */
+export type ExportEdits = 'edited' | 'drive';
+
+/** A notebook as an export or print takes it. */
+export interface ExportSource {
+  open: OpenNote;
+  removed: ReadonlySet<string>;
+  drawn: ReadonlySet<string>;
+  /** Objects moved, resized or recoloured here, as the notebook's file holds them. */
+  edited: ReadonlyMap<string, PageObject>;
+}
+
+const NO_EDITS: ReadonlySet<string> = new Set();
+const NO_EDITED_OBJECTS: ReadonlyMap<string, PageObject> = new Map();
+
+export type SidePanelSection = 'colour' | 'pens' | 'page' | 'write' | 'edits' | 'export' | 'info';
 
 /**
- * One step of the undo history: objects erased here, a stroke written here, or a change to the
- * page list (pages deleted, restored or moved), kept as the list before and after.
+ * One step of the undo history: an edit layer of a note (see `edit/layers.ts`), named by its id,
+ * or a change to a note's page list (pages deleted, restored or moved), kept as its list before
+ * and after. `at` orders steps from the journal among the steps of this session.
  */
 type Change =
-  | { kind: 'erase'; noteKey: string; uuids: string[] }
-  | { kind: 'draw'; noteKey: string; pageIndex: number; stroke: PageObject }
-  | { kind: 'pages'; before: PageRef[]; after: PageRef[] };
+  | { kind: 'layer'; noteKey: string; id: string; at: number }
+  | { kind: 'pages'; noteKey: string; before: PageRef[]; after: PageRef[]; at: number };
+
+/** An edit picked in the Edits panel: the page view scrolls to it and outlines it. */
+export interface EditFocus {
+  noteKey: string;
+  pageIndex: number;
+  marks: readonly EditMark[];
+  /** Grows with each pick, so picking the same edit again scrolls to it again. */
+  request: number;
+}
 
 /** Identifies a page in the page list: its note and its index in that note. */
 export function pageKey(ref: PageRef): string {
   return `${ref.noteKey}/${ref.pageIndex}`;
 }
 
-/** The history without a closed note: its changes go, and its pages leave page list changes. */
-function withoutNote(stack: Change[], noteKey: string): Change[] {
-  return stack.flatMap((change): Change[] => {
-    if (change.kind !== 'pages') return change.noteKey === noteKey ? [] : [change];
-    const before = change.before.filter((ref) => ref.noteKey !== noteKey);
-    const after = change.after.filter((ref) => ref.noteKey !== noteKey);
-    const isSame = before.length === after.length && before.every((ref, i) => ref === after[i]);
-    return isSame ? [] : [{ kind: 'pages', before, after }];
+/** A new layer's id and time. */
+function newStamp(): { id: string; at: number } {
+  const at = Date.now();
+  return { id: uuid7(at), at };
+}
+
+/** Objects as an edit names them, with the version of each it was made on. */
+function targetsOf(objects: readonly PageObject[]) {
+  return objects.map((object) => ({ uuid: object.uuid, modifiedMs: object.modifiedMs }));
+}
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const rest = { ...record };
+  delete rest[key];
+  return rest;
+}
+
+/**
+ * The history without a note's page list changes, and without its edits unless `keepsEdits` (its
+ * page list was rebuilt, but its edits name pages by UUID and still hold).
+ */
+function withoutNote(stack: Change[], noteKey: string, keepsEdits = false): Change[] {
+  return stack.filter((change) => {
+    if (change.noteKey !== noteKey) return true;
+    return change.kind === 'layer' && keepsEdits;
   });
 }
 
@@ -89,7 +153,12 @@ const PEN_STORAGE_KEY = `${APP_SLUG}.pen`;
 const PEN_MEMORY_STORAGE_KEY = `${APP_SLUG}.pens`;
 const WRITING_STORAGE_KEY = `${APP_SLUG}.writing`;
 const INK_COLOURS_STORAGE_KEY = `${APP_SLUG}.inkColours`;
+const BAR_INKS_STORAGE_KEY = `${APP_SLUG}.penBarInks`;
+const BAR_WIDTHS_STORAGE_KEY = `${APP_SLUG}.penBarWidths`;
+/** Widths this close, in millimetres, count as the same width. */
+const WIDTH_MATCH_MM = 0.005;
 const PAGE_VIEW_STORAGE_KEY = `${APP_SLUG}.pageView`;
+const EXPORT_EDITS_STORAGE_KEY = `${APP_SLUG}.exportEdits`;
 
 // Storage can be unavailable (private windows, blocked site data). Reads then fall back to
 // defaults and the data lasts for this session only.
@@ -138,13 +207,34 @@ function afterNextPaint(): Promise<void> {
 
 export class Studio {
   notes = $state.raw<OpenNote[]>([]);
-  pages = $state<PageRef[]>([]);
-  currentPage = $state(0);
+  /**
+   * The open notebook on screen; each open notebook has a tab. Null only when none is open.
+   * Notebooks not on screen stay open with their pages, place and edits.
+   */
+  activeNoteKey = $state<string | null>(null);
+  /** Whether the start page is shown in front of the open notebooks. */
+  isHomeShown = $state(false);
+  /** Every open notebook's page list, one notebook after another. */
+  private allPages = $state<PageRef[]>([]);
+  /** Each open notebook's current page, as a position in its own page list. */
+  private places = $state<Record<string, number>>({});
+  /** The page list of the notebook on screen; positions in it are what `currentPage` counts. */
+  pages = $derived(this.allPages.filter((ref) => ref.noteKey === this.activeNoteKey));
+  /** The notebook on screen as a list: what panels, exports and printing work on. */
+  shownNotes = $derived(this.notes.filter((open) => open.key === this.activeNoteKey));
   settings = $state<ViewSettings>(defaultSettings());
   /** Serialised settings shared by page views and thumbnails so it is computed once per change. */
   settingsKey = $derived(JSON.stringify(this.settings));
   /** noteKey -> removed object uuids */
   removed = $state.raw<Record<string, ReadonlySet<string>>>({});
+  /** noteKey -> the notebook as StarNote left it, which edits never change. */
+  private bases = $state.raw<Record<string, Note>>({});
+  /** noteKey -> the edit layers stacked on the base, oldest first. */
+  private layers = $state.raw<Record<string, readonly Layer[]>>({});
+  /** noteKey -> the layers stacked on the base; `open.note` is its note. */
+  private compositions = $state.raw<Record<string, Composition>>({});
+  /** The edit picked in the Edits panel, if any. */
+  editFocus = $state.raw<EditFocus | null>(null);
   tool = $state<Tool>('pan');
   /** How the Select tool picks objects on the page. */
   selectMode = $state<SelectMode>('click');
@@ -168,8 +258,16 @@ export class Studio {
   );
   /** Your own pen colours as `0xRRGGBB`, offered for every pen beside the note's colours. */
   inkColours = $state.raw<number[]>(normaliseInkColours(readStored(INK_COLOURS_STORAGE_KEY)));
+  /** The pen bar's inks: one set for ink pens, one for the highlighter. */
+  barInks = $state.raw<BarInks>(normaliseBarInks(readStored(BAR_INKS_STORAGE_KEY)));
+  /** The pen bar's widths by pen; a pen not listed uses `startingWidths`. */
+  private barWidths = $state.raw<BarWidths>(normaliseBarWidths(readStored(BAR_WIDTHS_STORAGE_KEY)));
   /** noteKey -> uuids of strokes written here; they are new objects when the note is saved. */
   drawn = $state.raw<Record<string, ReadonlySet<string>>>({});
+  /** What exports and printing take; remembered for next time. */
+  exportEdits = $state<ExportEdits>(
+    readStored(EXPORT_EDITS_STORAGE_KEY) === 'drive' ? 'drive' : 'edited',
+  );
   /** Objects selected on the page, waiting for removal or clearing. */
   selection = $state.raw<ReadonlySet<string>>(new Set());
   /** Whether the replay dialog is open; it replays the current page. */
@@ -182,7 +280,7 @@ export class Studio {
   print = $state<PrintSettings>(normalisePrintSettings(readStored(PRINT_STORAGE_KEY)));
   customThemes = $state.raw<Theme[]>(readStoredThemes());
   /** The open section of the side panel; null when it is folded away. */
-  sidePanelSection = $state<SidePanelSection | null>('colour');
+  sidePanelSection = $state<SidePanelSection | null>(null);
   layoutPreferences = $state<LayoutPreferences>(
     normaliseLayoutPreferences(readStored(LAYOUT_STORAGE_KEY)),
   );
@@ -220,6 +318,40 @@ export class Studio {
     }
   }
 
+  /** The position of the page on screen in `pages`. */
+  get currentPage(): number {
+    return this.activeNoteKey === null ? 0 : (this.places[this.activeNoteKey] ?? 0);
+  }
+
+  set currentPage(position: number) {
+    if (this.activeNoteKey !== null) this.places[this.activeNoteKey] = position;
+  }
+
+  /** Bring an open notebook to the screen, in front of the start page. */
+  showNote(noteKey: string): void {
+    if (!this.note(noteKey)) return;
+    if (this.activeNoteKey !== noteKey) {
+      this.selection = new Set();
+      this.pageSelection = new Set();
+    }
+    this.activeNoteKey = noteKey;
+    this.isHomeShown = false;
+  }
+
+  /** Show the start page; the open notebooks stay open behind it. */
+  showHome(): void {
+    this.isHomeShown = true;
+  }
+
+  /** Show the open notebook `steps` tabs along, wrapping around. */
+  showNeighbour(steps: number): void {
+    const count = this.notes.length;
+    if (count === 0) return;
+    const index = this.notes.findIndex((open) => open.key === this.activeNoteKey);
+    const next = (((index + steps) % count) + count) % count;
+    this.showNote(this.notes[next].key);
+  }
+
   get canUndo(): boolean {
     return this.undoStack.length > 0;
   }
@@ -232,11 +364,10 @@ export class Studio {
     return this.notes.find((note) => note.key === noteKey);
   }
 
-  /** "Page 3", or "notes.note · p3" when several notes are open. */
+  /** "Page 3": the page's number in its notebook. */
   pageLabel(ref: PageRef): string {
-    const found = this.pageOf(ref);
-    const number = found?.page.number ?? ref.pageIndex + 1;
-    return this.notes.length > 1 ? `${found?.open.fileName ?? ''} · p${number}` : `Page ${number}`;
+    const number = this.pageOf(ref)?.page.number ?? ref.pageIndex + 1;
+    return `Page ${number}`;
   }
 
   pageOf(ref: PageRef): { open: OpenNote; page: Page } | null {
@@ -312,14 +443,16 @@ export class Studio {
     return opened;
   }
 
-  /** Add an opened note's pages to the page list; the first note opened is shown at its start. */
+  /** Add an opened note with its pages and show it at its first page. */
   private addNote(open: OpenNote): void {
     this.notes = [...this.notes, open];
-    const firstNewPage = this.pages.length;
-    this.pages.push(
+    this.bases = { ...this.bases, [open.key]: open.note };
+    this.compositions = { ...this.compositions, [open.key]: composeLayers(open.note, []) };
+    this.allPages.push(
       ...open.note.pages.map((_, pageIndex) => ({ noteKey: open.key, pageIndex, included: true })),
     );
-    if (this.notes.length === 1) this.currentPage = firstNewPage;
+    this.places[open.key] = 0;
+    this.showNote(open.key);
   }
 
   /**
@@ -344,88 +477,78 @@ export class Studio {
   }
 
   /**
-   * Replace a synced note with its newer state from the folder. `changedObjects` are the objects
-   * the folder added or changed. Strokes written here stay on their pages, pages keep whether they
-   * are included, and the page in view stays in view.
+   * Replace a synced note's base with its newer state from the folder. `changedObjects` are the
+   * objects the folder added or changed. The edits made here are stacked on it again, pages keep
+   * whether they are included, and the page in view stays in view.
    */
   updateSynced(noteKey: string, note: Note, changedObjects: ReadonlySet<string>): void {
     const open = this.note(noteKey);
     if (!open) return;
-    const drawn = this.drawnFor(noteKey);
-    const writtenByPage = new Map(
-      open.note.pages.map((page) => [
-        page.uuid,
-        page.objects.filter((object) => drawn.has(object.uuid)),
-      ]),
-    );
-    const next: Note = {
-      ...note,
-      pages: note.pages.map((page) => {
-        const written = writtenByPage.get(page.uuid) ?? [];
-        return written.length ? { ...page, objects: [...page.objects, ...written] } : page;
-      }),
-    };
-    const stillThere = new Set(note.pages.map((page) => page.uuid));
-    const hiddenCount = [...writtenByPage]
-      .filter(([pageUuid]) => !stillThere.has(pageUuid))
-      .reduce((sum, [, written]) => sum + written.length, 0);
-    this.reportHiddenStrokes(open.fileName, hiddenCount);
     this.geometry.forgetObjects(noteKey, changedObjects);
-    this.notes = this.notes.map((other) =>
-      other.key === noteKey ? { ...open, note: next } : other,
-    );
+    this.bases = { ...this.bases, [noteKey]: note };
+    this.recompose(noteKey);
+    const next = this.note(noteKey)!.note;
     const pageIds = (pages: Page[]) => pages.map((page) => page.uuid).join();
     if (pageIds(open.note.pages) !== pageIds(next.pages))
       this.relistPages(noteKey, open.note, next);
   }
 
-  /** Rebuild a note's part of the page list after its pages were added to or moved. */
+  /** Rebuild a note's page list after its pages were added to or moved. */
   private relistPages(noteKey: string, before: Note, after: Note): void {
-    const ownRefs = this.pages.filter((ref) => ref.noteKey === noteKey);
+    const ownRefs = this.ownPages(noteKey);
     const included = new Map(
       ownRefs.map((ref) => [before.pages[ref.pageIndex]?.uuid, ref.included] as const),
     );
-    const currentRef = this.pages[this.currentPage];
-    const currentPageId =
-      currentRef?.noteKey === noteKey ? before.pages[currentRef.pageIndex]?.uuid : undefined;
-    const firstOwn = this.pages.findIndex((ref) => ref.noteKey === noteKey);
-    const others = this.pages.filter((ref) => ref.noteKey !== noteKey);
-    const insertAt =
-      firstOwn < 0
-        ? others.length
-        : this.pages.slice(0, firstOwn).filter((ref) => ref.noteKey !== noteKey).length;
+    const placeRef = ownRefs[this.places[noteKey] ?? 0];
+    const placePageId = placeRef ? before.pages[placeRef.pageIndex]?.uuid : undefined;
     const fresh = after.pages.map((page, pageIndex) => ({
       noteKey,
       pageIndex,
       included: included.get(page.uuid) ?? true,
     }));
-    this.pages = [...others.slice(0, insertAt), ...fresh, ...others.slice(insertAt)];
-    // The page that was in view, found again: by its UUID if it was this note's, else as is.
-    const shownPage = (): number => {
-      if (currentPageId !== undefined) {
-        return insertAt + after.pages.findIndex((page) => page.uuid === currentPageId);
-      }
-      return currentRef ? this.pages.indexOf(currentRef) : 0;
-    };
-    this.currentPage = Math.max(0, Math.min(shownPage(), this.pages.length - 1));
-    // Undo steps name pages by their index, which may now point elsewhere.
-    this.undoStack = withoutNote(this.undoStack, noteKey);
-    this.redoStack = withoutNote(this.redoStack, noteKey);
+    this.allPages = this.withOwnPages(noteKey, fresh);
+    // The page that was in view, found again by its UUID.
+    const placeIndex = after.pages.findIndex((page) => page.uuid === placePageId);
+    this.places[noteKey] = Math.max(0, Math.min(placeIndex, fresh.length - 1));
+    // Page list steps name pages by their index, which may now point elsewhere.
+    this.undoStack = withoutNote(this.undoStack, noteKey, true);
+    this.redoStack = withoutNote(this.redoStack, noteKey, true);
     this.pageSelection = new Set(
       [...this.pageSelection].filter((key) => !key.startsWith(`${noteKey}/`)),
     );
   }
 
+  /** A note's page list, in its order. */
+  private ownPages(noteKey: string): PageRef[] {
+    return this.allPages.filter((ref) => ref.noteKey === noteKey);
+  }
+
+  /** Every page list with the note's replaced by `refs`, where the note's list was. */
+  private withOwnPages(noteKey: string, refs: PageRef[]): PageRef[] {
+    const isOwn = (ref: PageRef) => ref.noteKey === noteKey;
+    const firstOwn = this.allPages.findIndex(isOwn);
+    const others = this.allPages.filter((ref) => !isOwn(ref));
+    const insertAt =
+      firstOwn < 0
+        ? others.length
+        : this.allPages.slice(0, firstOwn).filter((ref) => !isOwn(ref)).length;
+    return [...others.slice(0, insertAt), ...refs, ...others.slice(insertAt)];
+  }
+
   close(noteKey: string): void {
-    const currentRef = this.pages[this.currentPage];
+    const closedIndex = this.notes.findIndex((note) => note.key === noteKey);
     this.notes = this.notes.filter((note) => note.key !== noteKey);
-    this.pages = this.pages.filter((ref) => ref.noteKey !== noteKey);
+    this.allPages = this.allPages.filter((ref) => ref.noteKey !== noteKey);
+    delete this.places[noteKey];
     const remaining = { ...this.removed };
     delete remaining[noteKey];
     this.removed = remaining;
     const remainingDrawn = { ...this.drawn };
     delete remainingDrawn[noteKey];
     this.drawn = remainingDrawn;
+    this.bases = withoutKey(this.bases, noteKey);
+    this.layers = withoutKey(this.layers, noteKey);
+    this.compositions = withoutKey(this.compositions, noteKey);
     const revisions = { ...this.revisions };
     delete revisions[noteKey];
     this.revisions = revisions;
@@ -439,24 +562,29 @@ export class Studio {
     );
     this.geometry.forget(noteKey);
     pdfPages.forget(noteKey);
+    notebookText.forget(noteKey);
     forgetPictures(noteKey);
-    const stillOpen = currentRef ? this.pages.indexOf(currentRef) : -1;
-    this.currentPage = Math.max(0, Math.min(stillOpen, this.pages.length - 1));
+    if (this.activeNoteKey !== noteKey) return;
+    // The tab that took the closed one's place, else the one before it.
+    const neighbour = this.notes[Math.min(closedIndex, this.notes.length - 1)];
+    this.activeNoteKey = neighbour?.key ?? null;
+    if (!neighbour) this.isHomeShown = false;
   }
 
+  /** Move a page of the notebook on screen from position `from` to `to`. */
   movePage(from: number, to: number): void {
     if (to < 0 || to >= this.pages.length || from === to) return;
     const next = [...this.pages];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    this.changePages(next);
+    this.changeShownPages(next);
   }
 
   /** Move the pages with these keys, in their current order, to the start or end of the list. */
   movePagesTo(keys: ReadonlySet<string>, end: 'top' | 'bottom'): void {
     const moving = this.pages.filter((ref) => keys.has(pageKey(ref)));
     const staying = this.pages.filter((ref) => !keys.has(pageKey(ref)));
-    this.changePages(end === 'top' ? [...moving, ...staying] : [...staying, ...moving]);
+    this.changeShownPages(end === 'top' ? [...moving, ...staying] : [...staying, ...moving]);
   }
 
   /**
@@ -467,7 +595,7 @@ export class Studio {
   deletePages(keys: ReadonlySet<string>): boolean {
     const remaining = this.pages.filter((ref) => !keys.has(pageKey(ref)));
     if (remaining.length === 0 || remaining.length === this.pages.length) return false;
-    this.changePages(remaining);
+    this.changeShownPages(remaining);
     return true;
   }
 
@@ -475,95 +603,162 @@ export class Studio {
   deletedPageCount(noteKey: string): number {
     const open = this.note(noteKey);
     if (!open) return 0;
-    const shown = this.pages.filter((ref) => ref.noteKey === noteKey).length;
-    return open.note.pages.length - shown;
+    return open.note.pages.length - this.ownPages(noteKey).length;
   }
 
   /** Put the note's deleted pages back, each after the page before it in the notebook. */
   restoreDeletedPages(noteKey: string): void {
     const open = this.note(noteKey);
     if (!open || this.deletedPageCount(noteKey) === 0) return;
-    const next = [...this.pages];
+    const next = this.ownPages(noteKey);
     open.note.pages.forEach((_, pageIndex) => {
-      const isShown = next.some((ref) => ref.noteKey === noteKey && ref.pageIndex === pageIndex);
-      if (isShown) return;
-      const restored: PageRef = { noteKey, pageIndex, included: true };
-      let previous = -1;
-      next.forEach((ref, position) => {
-        if (ref.noteKey === noteKey && ref.pageIndex < pageIndex) previous = position;
-      });
-      const firstOfNote = next.findIndex((ref) => ref.noteKey === noteKey);
-      const position = previous >= 0 ? previous + 1 : firstOfNote >= 0 ? firstOfNote : next.length;
-      next.splice(position, 0, restored);
+      if (next.some((ref) => ref.pageIndex === pageIndex)) return;
+      const previous = next.findLastIndex((ref) => ref.pageIndex < pageIndex);
+      next.splice(previous + 1, 0, { noteKey, pageIndex, included: true });
     });
-    this.changePages(next);
+    this.changePages(noteKey, next);
+  }
+
+  /** Change the page list of the notebook on screen, undoably. */
+  private changeShownPages(next: PageRef[]): void {
+    if (this.activeNoteKey !== null) this.changePages(this.activeNoteKey, next);
   }
 
   /** Make a page list change that undo can take back. */
-  private changePages(next: PageRef[]): void {
-    this.record({ kind: 'pages', before: [...this.pages], after: next });
+  private changePages(noteKey: string, next: PageRef[]): void {
+    const before = this.ownPages(noteKey);
+    this.setPages(noteKey, next);
+    this.pushUndo({ kind: 'pages', noteKey, before, after: next, at: Date.now() });
   }
 
-  /** Show a page list, keeping the current page if it is still there. */
-  private setPages(next: PageRef[]): void {
-    const current = this.pages[this.currentPage];
-    const previousPosition = this.currentPage;
-    this.pages = next;
-    const position = current ? this.pages.indexOf(current) : -1;
-    this.currentPage =
-      position >= 0 ? position : Math.max(0, Math.min(previousPosition, this.pages.length - 1));
-    const shown = new Set(this.pages.map(pageKey));
+  /** Give a note this page list, keeping its current page if it is still there. */
+  private setPages(noteKey: string, next: PageRef[]): void {
+    const previousPosition = this.places[noteKey] ?? 0;
+    const current = this.ownPages(noteKey)[previousPosition];
+    this.allPages = this.withOwnPages(noteKey, next);
+    const position = current ? next.indexOf(current) : -1;
+    this.places[noteKey] =
+      position >= 0 ? position : Math.max(0, Math.min(previousPosition, next.length - 1));
+    const shown = new Set(this.allPages.map(pageKey));
     this.pageSelection = new Set([...this.pageSelection].filter((key) => shown.has(key)));
   }
 
   remove(noteKey: string, objects: PageObject[]): void {
-    const uuids = objects.map((object) => object.uuid);
-    if (uuids.length === 0) return;
-    this.record({ kind: 'erase', noteKey, uuids });
+    if (objects.length === 0) return;
+    this.recordEdit(noteKey, { ...newStamp(), kind: 'erase', targets: targetsOf(objects) });
     this.selection = new Set();
   }
 
-  /** Say so when strokes written here are not shown because their page is not in the notebook. */
-  private reportHiddenStrokes(fileName: string, count: number): void {
-    if (count === 0) return;
-    const strokes = count === 1 ? '1 stroke' : `${count} strokes`;
-    this.report(
-      'info',
-      `${strokes} written here in ${fileName} belong to a page the notebook no longer has, so they are not shown. They stay in the journal and come back with the page the next time the notebook opens.`,
-    );
+  /** Move or resize objects by `matrix`, a page-space affine (translate and scale only). */
+  transformObjects(noteKey: string, objects: PageObject[], matrix: Affine): void {
+    if (objects.length === 0) return;
+    this.recordEdit(noteKey, {
+      ...newStamp(),
+      kind: 'transform',
+      targets: targetsOf(objects),
+      matrix,
+    });
+  }
+
+  /** Give objects a new main colour, `0xRRGGBB`; each keeps its own alpha. */
+  recolourObjects(noteKey: string, objects: PageObject[], rgb: number): void {
+    if (objects.length === 0) return;
+    this.recordEdit(noteKey, {
+      ...newStamp(),
+      kind: 'recolour',
+      targets: targetsOf(objects),
+      rgb,
+    });
   }
 
   /**
-   * Bring back edits kept in the notebook's journal: objects erased and strokes written, each on
-   * its page by UUID. They count as edits the `.note` file does not hold, but cannot be undone.
+   * Stack the layers kept in the notebook's journal on it, just after it opened. Its edits made
+   * before can be undone and redone as if they were made now.
    */
-  restoreEdits(
-    noteKey: string,
-    removed: Iterable<string>,
-    strokes: { pageUuid: string; stroke: PageObject }[],
-  ): void {
-    const open = this.note(noteKey);
-    if (!open) return;
-    const pageIds = new Set(open.note.pages.map((page) => page.uuid));
-    const kept = strokes.filter(({ pageUuid }) => pageIds.has(pageUuid));
-    this.reportHiddenStrokes(open.fileName, strokes.length - kept.length);
-    const strokesByPage = Map.groupBy(kept, ({ pageUuid }) => pageUuid);
-    const pages = open.note.pages.map((page) => {
-      const added = strokesByPage.get(page.uuid);
-      return added
-        ? { ...page, objects: [...page.objects, ...added.map(({ stroke }) => stroke)] }
-        : page;
-    });
-    this.notes = this.notes.map((other) =>
-      other.key === noteKey ? { ...other, note: { ...other.note, pages } } : other,
-    );
-    this.removed = {
-      ...this.removed,
-      [noteKey]: new Set([...this.removedFor(noteKey), ...removed]),
-    };
-    const drawnUuids = kept.map(({ stroke }) => stroke.uuid);
-    this.drawn = { ...this.drawn, [noteKey]: new Set([...this.drawnFor(noteKey), ...drawnUuids]) };
+  restoreLayers(noteKey: string, layers: readonly Layer[]): void {
+    if (!this.bases[noteKey] || layers.length === 0) return;
+    this.layers = { ...this.layers, [noteKey]: [...(this.layers[noteKey] ?? []), ...layers] };
+    this.recompose(noteKey);
     this.bumpRevision(noteKey);
+    const composition = this.compositions[noteKey];
+    const steps = (edits: EditLayer[]): Change[] =>
+      edits.map((edit) => ({ kind: 'layer', noteKey, id: edit.id, at: edit.at }));
+    this.undoStack = [...steps(composition.undoable), ...this.undoStack].sort(
+      (a, b) => a.at - b.at,
+    );
+    this.redoStack = [...steps(composition.redoable), ...this.redoStack];
+  }
+
+  /** The layers of a note, oldest first, for the journal to keep. */
+  layersFor(noteKey: string): readonly Layer[] {
+    return this.layers[noteKey] ?? [];
+  }
+
+  /** The notebook as StarNote left it, without the edits made here. */
+  baseFor(noteKey: string): Note | undefined {
+    return this.bases[noteKey];
+  }
+
+  /** Edits of a note that do not fit its base as it is now, and are not shown. */
+  conflictsFor(noteKey: string): readonly LayerConflict[] {
+    return this.compositions[noteKey]?.conflicts ?? [];
+  }
+
+  /** Base objects shown moved, resized or recoloured by edits made here. */
+  changedFor(noteKey: string): ReadonlyMap<string, PageObject> {
+    return this.compositions[noteKey]?.changed ?? new Map();
+  }
+
+  /** Show the note's page with this UUID, if its page list has it. */
+  showPage(noteKey: string, pageUuid: string): void {
+    const pageIndex = this.note(noteKey)?.note.pages.findIndex((page) => page.uuid === pageUuid);
+    const position = this.ownPages(noteKey).findIndex((ref) => ref.pageIndex === pageIndex);
+    if (position < 0) return;
+    this.places[noteKey] = position;
+    this.showNote(noteKey);
+  }
+
+  /** The note's edits stacked on its base: what is shown, and what conflicts. */
+  compositionFor(noteKey: string): Composition | undefined {
+    return this.compositions[noteKey];
+  }
+
+  /** Show the page an edit is on and ask the page view to scroll to `marks` and outline them. */
+  focusEdit(noteKey: string, pageIndex: number, marks: readonly EditMark[]): void {
+    const position = this.ownPages(noteKey).findIndex((ref) => ref.pageIndex === pageIndex);
+    if (position < 0) return;
+    this.places[noteKey] = position;
+    this.showNote(noteKey);
+    this.editFocus = { noteKey, pageIndex, marks, request: (this.editFocus?.request ?? 0) + 1 };
+  }
+
+  clearEditFocus(): void {
+    this.editFocus = null;
+  }
+
+  get conflictCount(): number {
+    return Object.values(this.compositions).reduce((sum, c) => sum + c.conflicts.length, 0);
+  }
+
+  /** Settle a conflict by discarding the edit for `uuid`, or entirely when null. */
+  dropEdit(noteKey: string, editId: string, uuid: string | null): void {
+    this.addLayer(noteKey, {
+      ...newStamp(),
+      kind: 'drop',
+      op: editId,
+      uuids: uuid === null ? null : [uuid],
+    });
+    if (uuid === null) this.forgetSteps(new Set([editId]));
+  }
+
+  /** Settle a conflict by applying the edit to the version of `object` the notebook has now. */
+  reapplyEdit(noteKey: string, editId: string, object: PageObject): void {
+    this.addLayer(noteKey, {
+      ...newStamp(),
+      kind: 'rebase',
+      op: editId,
+      targets: targetsOf([object]),
+    });
   }
 
   drawnFor(noteKey: string): ReadonlySet<string> {
@@ -572,14 +767,64 @@ export class Studio {
 
   /** Add a stroke written here to a page. The note is replaced, so every view and export sees it. */
   addStroke(noteKey: string, pageIndex: number, stroke: PageObject): void {
-    this.record({ kind: 'draw', noteKey, pageIndex, stroke });
+    const page = this.bases[noteKey]?.pages[pageIndex];
+    if (!page) return;
+    this.recordEdit(noteKey, { ...newStamp(), kind: 'draw', page: page.uuid, stroke });
   }
 
-  /** Make a new change; it can be undone, and what was undone before can no longer be redone. */
-  private record(change: Change): void {
-    this.apply(change);
+  /** Make a new edit; it can be undone, and what was undone before can no longer be redone. */
+  private recordEdit(noteKey: string, edit: EditLayer): void {
+    this.addLayer(noteKey, edit);
+    this.pushUndo({ kind: 'layer', noteKey, id: edit.id, at: edit.at });
+  }
+
+  private pushUndo(change: Change): void {
     this.undoStack = [...this.undoStack, change];
     this.redoStack = [];
+  }
+
+  /** Stack one more layer on a note and show the result. */
+  private addLayer(noteKey: string, layer: Layer): void {
+    if (!this.bases[noteKey]) return;
+    this.layers = { ...this.layers, [noteKey]: [...(this.layers[noteKey] ?? []), layer] };
+    this.recompose(noteKey);
+    this.bumpRevision(noteKey);
+  }
+
+  /** Stack a note's layers on its base again and show the result everywhere. */
+  private recompose(noteKey: string): void {
+    const base = this.bases[noteKey];
+    if (!base) return;
+    const previous = this.compositions[noteKey];
+    const next = composeLayers(base, this.layers[noteKey] ?? []);
+    this.compositions = { ...this.compositions, [noteKey]: next };
+    if (previous) this.forgetEditedGeometry(noteKey, previous, next);
+    this.notes = this.notes.map((open) =>
+      open.key === noteKey ? { ...open, note: next.note } : open,
+    );
+    this.removed = { ...this.removed, [noteKey]: next.removed };
+    this.drawn = { ...this.drawn, [noteKey]: next.drawn };
+  }
+
+  /** Cached outlines are kept per object UUID; drop those of objects now shown differently. */
+  private forgetEditedGeometry(noteKey: string, previous: Composition, next: Composition): void {
+    const shown = (composition: Composition, uuid: string) =>
+      composition.changed.get(uuid) ?? composition.drawnObjects.get(uuid);
+    const uuids = new Set([
+      ...previous.changed.keys(),
+      ...previous.drawnObjects.keys(),
+      ...next.changed.keys(),
+      ...next.drawnObjects.keys(),
+    ]);
+    const differing = [...uuids].filter((uuid) => shown(previous, uuid) !== shown(next, uuid));
+    if (differing.length) this.geometry.forgetObjects(noteKey, new Set(differing));
+  }
+
+  /** Take steps of edits that are gone out of the undo and redo history. */
+  private forgetSteps(editIds: ReadonlySet<string>): void {
+    const keep = (change: Change) => change.kind !== 'layer' || !editIds.has(change.id);
+    this.undoStack = this.undoStack.filter(keep);
+    this.redoStack = this.redoStack.filter(keep);
   }
 
   /** When a stroke was last written, erased, undone or redone (Unix milliseconds). */
@@ -604,82 +849,44 @@ export class Studio {
     return this.notes.some((open) => this.hasUnsavedEdits(open.key));
   }
 
-  private apply(change: Change): void {
-    if (change.kind === 'pages') {
-      this.setPages(change.after);
-      return;
-    }
-    this.bumpRevision(change.noteKey);
-    if (change.kind === 'erase') {
-      const next = new Set(this.removedFor(change.noteKey));
-      for (const uuid of change.uuids) next.add(uuid);
-      this.removed = { ...this.removed, [change.noteKey]: next };
-      return;
-    }
-    const { noteKey, pageIndex, stroke } = change;
-    this.replacePageObjects(noteKey, pageIndex, (objects) => [...objects, stroke]);
-    this.drawn = { ...this.drawn, [noteKey]: new Set([...this.drawnFor(noteKey), stroke.uuid]) };
-  }
-
-  private revert(change: Change): void {
-    if (change.kind === 'pages') {
-      this.setPages(change.before);
-      return;
-    }
-    this.bumpRevision(change.noteKey);
-    if (change.kind === 'erase') {
-      const next = new Set(this.removedFor(change.noteKey));
-      for (const uuid of change.uuids) next.delete(uuid);
-      this.removed = { ...this.removed, [change.noteKey]: next };
-      return;
-    }
-    const { noteKey, pageIndex, stroke } = change;
-    this.replacePageObjects(noteKey, pageIndex, (objects) =>
-      objects.filter((object) => object.uuid !== stroke.uuid),
-    );
-    const drawn = new Set(this.drawnFor(noteKey));
-    drawn.delete(stroke.uuid);
-    this.drawn = { ...this.drawn, [noteKey]: drawn };
-  }
-
-  private replacePageObjects(
-    noteKey: string,
-    pageIndex: number,
-    edit: (objects: PageObject[]) => PageObject[],
-  ): void {
-    this.notes = this.notes.map((open) => {
-      if (open.key !== noteKey) return open;
-      const pages = open.note.pages.map((page, index) =>
-        index === pageIndex ? { ...page, objects: edit(page.objects) } : page,
-      );
-      return { ...open, note: { ...open.note, pages } };
-    });
-  }
-
   undo(): void {
     const last = this.undoStack[this.undoStack.length - 1];
     if (!last) return;
-    this.revert(last);
     this.undoStack = this.undoStack.slice(0, -1);
     this.redoStack = [...this.redoStack, last];
+    this.showNote(last.noteKey);
+    if (last.kind === 'pages') this.setPages(last.noteKey, last.before);
+    else this.addLayer(last.noteKey, { ...newStamp(), kind: 'undo', op: last.id });
   }
 
   redo(): void {
     const next = this.redoStack[this.redoStack.length - 1];
     if (!next) return;
-    this.apply(next);
     this.redoStack = this.redoStack.slice(0, -1);
     this.undoStack = [...this.undoStack, next];
+    this.showNote(next.noteKey);
+    if (next.kind === 'pages') this.setPages(next.noteKey, next.after);
+    else this.addLayer(next.noteKey, { ...newStamp(), kind: 'redo', op: next.id });
   }
 
-  /** Bring back everything erased here. Strokes written here stay. */
+  /** Bring back everything erased here, dropping the erases. Strokes written here stay. */
   restoreAll(): void {
-    for (const noteKey of Object.keys(this.removed)) {
-      if (this.removed[noteKey].size) this.bumpRevision(noteKey);
+    const dropped = new Set<string>();
+    for (const noteKey of Object.keys(this.layers)) {
+      if (!this.removedFor(noteKey).size) continue;
+      const erases = this.layers[noteKey].filter((layer) => layer.kind === 'erase');
+      const drops: Layer[] = erases.map((erase) => ({
+        ...newStamp(),
+        kind: 'drop',
+        op: erase.id,
+        uuids: null,
+      }));
+      this.layers = { ...this.layers, [noteKey]: [...this.layers[noteKey], ...drops] };
+      this.recompose(noteKey);
+      this.bumpRevision(noteKey);
+      for (const erase of erases) dropped.add(erase.id);
     }
-    this.removed = {};
-    this.undoStack = this.undoStack.filter((change) => change.kind !== 'erase');
-    this.redoStack = this.redoStack.filter((change) => change.kind !== 'erase');
+    this.forgetSteps(dropped);
   }
 
   get drawnCount(): number {
@@ -773,6 +980,85 @@ export class Studio {
     this.store(INK_COLOURS_STORAGE_KEY, colours);
   }
 
+  // Pen bar ------------------------------------------------------------------
+
+  /** The inks the pen bar shows for the pen in hand. */
+  get penBarInks(): number[] {
+    return this.barInks[inkFamilyOf(this.pen.kind)];
+  }
+
+  /** The widths the pen bar shows for the pen in hand. */
+  get penBarWidths(): number[] {
+    return this.barWidths[this.pen.kind] ?? startingWidths(this.pen.kind);
+  }
+
+  /** Change the bar's ink at `index`. A pen writing in the old ink takes the new one. */
+  setBarInk(index: number, rgb: number): void {
+    const inks = this.penBarInks;
+    const isInHand = inks[index] === this.pen.rgb;
+    this.setPenBarInks(withSlot(inks, index, rgb));
+    if (isInHand) this.choosePenColour(rgb);
+  }
+
+  /** Add an ink to the bar; returns its slot, or -1 when the bar is full. */
+  addBarInk(rgb: number): number {
+    const inks = this.penBarInks;
+    const next = withAddedSlot(inks, rgb);
+    if (next.length === inks.length) return -1;
+    this.setPenBarInks(next);
+    return next.length - 1;
+  }
+
+  removeBarInk(index: number): void {
+    this.setPenBarInks(withoutSlot(this.penBarInks, index));
+  }
+
+  /** Replace the bar's inks for the pen in hand: a palette taken up, or one imported. */
+  setPenBarInks(inks: number[]): void {
+    if (inks.length === 0) return;
+    this.barInks = { ...this.barInks, [inkFamilyOf(this.pen.kind)]: inks };
+    this.store(BAR_INKS_STORAGE_KEY, this.barInks);
+  }
+
+  resetBarInks(): void {
+    this.setPenBarInks(startingInks()[inkFamilyOf(this.pen.kind)]);
+  }
+
+  /** Change the bar's width at `index`. A pen writing at the old width takes the new one. */
+  setBarWidth(index: number, widthMm: number): void {
+    if (!Number.isFinite(widthMm)) return;
+    const widths = this.penBarWidths;
+    const isInHand = Math.abs(widths[index] - this.pen.widthMm) < WIDTH_MATCH_MM;
+    const width = clampPenWidthMm(widthMm);
+    this.setPenBarWidths(withSlot(widths, index, width));
+    if (isInHand) this.choosePenWidth(width);
+  }
+
+  /** Add a width to the bar; returns its slot, or -1 when the bar is full. */
+  addBarWidth(widthMm: number): number {
+    const widths = this.penBarWidths;
+    const next = withAddedSlot(widths, clampPenWidthMm(widthMm));
+    if (next.length === widths.length) return -1;
+    this.setPenBarWidths(next);
+    return next.length - 1;
+  }
+
+  removeBarWidth(index: number): void {
+    this.setPenBarWidths(withoutSlot(this.penBarWidths, index));
+  }
+
+  resetBarWidths(): void {
+    const others = { ...this.barWidths };
+    delete others[this.pen.kind];
+    this.barWidths = others;
+    this.store(BAR_WIDTHS_STORAGE_KEY, this.barWidths);
+  }
+
+  private setPenBarWidths(widths: number[]): void {
+    this.barWidths = { ...this.barWidths, [this.pen.kind]: widths };
+    this.store(BAR_WIDTHS_STORAGE_KEY, this.barWidths);
+  }
+
   /** Remember the pen, and every pen's colour and width, for the next visit. */
   private storePen(): void {
     this.hasChosenPen = true;
@@ -789,6 +1075,41 @@ export class Studio {
   // Print -------------------------------------------------------------------
 
   /** Remember the print settings for the next visit. */
+  setExportEdits(choice: ExportEdits): void {
+    this.exportEdits = choice;
+    this.store(EXPORT_EDITS_STORAGE_KEY, choice);
+  }
+
+  /**
+   * A notebook as exports and printing take it now: with its edits, or as StarNote left it. Its
+   * pages are the same either way, so page indexes hold for both.
+   */
+  exportSource(open: OpenNote): ExportSource {
+    const base = this.bases[open.key];
+    if (this.exportEdits === 'edited' || !base) return this.editedSource(open);
+    return {
+      open: { ...open, note: base },
+      removed: NO_EDITS,
+      drawn: NO_EDITS,
+      edited: NO_EDITED_OBJECTS,
+    };
+  }
+
+  /** A notebook with the edits made here, whatever exports are set to take. */
+  editedSource(open: OpenNote): ExportSource {
+    const base = this.bases[open.key];
+    const changed = this.changedFor(open.key);
+    const edited = new Map<string, PageObject>();
+    if (base && changed.size) {
+      for (const page of base.pages) {
+        for (const object of page.objects) {
+          if (changed.has(object.uuid)) edited.set(object.uuid, object);
+        }
+      }
+    }
+    return { open, removed: this.removedFor(open.key), drawn: this.drawnFor(open.key), edited };
+  }
+
   storePrintSettings(): void {
     this.store(PRINT_STORAGE_KEY, $state.snapshot(this.print));
   }

@@ -60,7 +60,7 @@
   const theme = $derived(
     studio.themes.find((candidate) => candidate.id === themeId) ?? studio.themes[0],
   );
-  const entries = $derived(palette(studio.notes.map((open) => open.note)));
+  const entries = $derived(palette(studio.shownNotes.map((open) => open.note)));
   const roles = $derived(
     (['page', 'grid', 'ink', 'fill'] as ColorRole[])
       .map((role) => ({ role, entries: entries.filter((entry) => entry.role === role) }))

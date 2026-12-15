@@ -281,7 +281,7 @@ async function runWelcomeTrial(appDir, profileDir, trialIndex) {
     const { cdp, spawnedAt, child, debugPort } = session;
     const readyInfo = await waitFor(async () => {
       return cdp.eval(`(() => {
-        const sheet = document.querySelector('.sheet');
+        const sheet = document.querySelector('.start');
         if (!sheet) return null;
         const rect = sheet.getBoundingClientRect();
         if (rect.width < 100 || rect.height < 100) return null;
@@ -503,6 +503,12 @@ async function runNotebookTrial(appDir, fixturePath, profileDir, trialIndex) {
     const zoomChanged = afterZoomSum !== beforeZoomSum;
 
     // 3. Theme restyle (click "Apply" in the Colours panel to apply the selected dark theme).
+    // The studio panels start closed; open them (on Colours) first.
+    await cdp.eval(`(() => {
+      if (document.querySelector('button[aria-label="Swap light and dark of every colour"]')) return;
+      document.querySelector('button[aria-label="Studio panels"]')?.click();
+    })()`);
+    await sleep(350);
     const beforeRestyleSum = afterZoomSum;
     const restyleStart = performance.now();
     const restyleClicked = await cdp.eval(`(() => {

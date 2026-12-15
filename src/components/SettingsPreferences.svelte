@@ -90,7 +90,7 @@
 </SettingsSection>
 
 <SettingsSection title="Panels">
-  <p class="muted">The page list and side panel keep the widths you drag them to.</p>
+  <p class="muted">The side bar and the studio panels keep the widths you drag them to.</p>
   <div>
     <button class="btn btn-sm btn-ghost" disabled={isLayoutDefault} onclick={resetLayout}>
       Reset panel widths

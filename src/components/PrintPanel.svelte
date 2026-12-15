@@ -8,6 +8,7 @@
   import { APP_SLUG } from '../lib/brand';
   import PanelExpandButton from './PanelExpandButton.svelte';
   import ResizablePanel from './ResizablePanel.svelte';
+  import ExportEditsChoice from './ExportEditsChoice.svelte';
 
   const PAPERS: { id: PaperSize; label: string }[] = [
     { id: 'a4', label: 'A4' },
@@ -53,9 +54,9 @@
       .filter((ref) => ref.included)
       .flatMap((ref): ExportPage[] => {
         const open = studio.note(ref.noteKey);
-        return open
-          ? [{ open, pageIndex: ref.pageIndex, removed: studio.removedFor(ref.noteKey) }]
-          : [];
+        if (!open) return [];
+        const { open: source, removed } = studio.exportSource(open);
+        return [{ open: source, pageIndex: ref.pageIndex, removed }];
       }),
   );
   const keepsPageColor = $derived(
@@ -79,7 +80,7 @@
   }
 
   async function makePdf() {
-    const baseName = studio.notes[0]?.fileName.replace(/\.note$/i, '') ?? APP_SLUG;
+    const baseName = studio.shownNotes[0]?.fileName.replace(/\.note$/i, '') ?? APP_SLUG;
     return exportPrintPdf(
       studio.geometry,
       pages,
@@ -136,6 +137,7 @@
     </button>
   </header>
   <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+    <ExportEditsChoice disabled={busy} />
     <div>
       <h3 class="panel-heading">Paper</h3>
       <select

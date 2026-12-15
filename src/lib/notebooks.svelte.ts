@@ -2,9 +2,15 @@
  * Opening and closing notebooks, from wherever they come: `.note` files chosen, dropped or on the
  * recent shelf, and notebooks in the StarNote sync folder. Every notebook takes the same path
  * once read: it opens in the studio, its edit journal is replayed onto it, and the recent shelf
- * remembers it with a cover of its first page.
+ * remembers it with the page it was left on and a picture of that page.
  */
-import { desktop, type LocalFile, type NotebookOrigin, type RecentNotebook } from './desktop/api';
+import {
+  desktop,
+  type LocalFile,
+  type NotebookOrigin,
+  type RecentNotebook,
+  type RecentPage,
+} from './desktop/api';
 // The sync library opens its notebooks through this module too; neither uses the other while
 // loading, so the import cycle is safe.
 import { syncLibrary } from './desktop/syncLibrary.svelte';
@@ -13,10 +19,15 @@ import { journal } from './journal.svelte';
 import type { OpenNote } from './render/scene';
 import { studio } from './studio.svelte';
 
-const COVER_WIDTH_PX = 240;
+/** Wide enough for the start page's large picture of the notebook opened last. */
+const COVER_WIDTH_PX = 480;
 const PAGE_UNITS_PER_INCH = 254;
 /** Covers are drawn a moment after opening, once the page itself is on screen. */
 const COVER_DELAY_MS = 1_500;
+/** The page a notebook was left on is kept once the reader stays on it this long. */
+const PLACE_SETTLE_MS = 2_000;
+
+type RecentEntry = Omit<RecentNotebook, 'coverUrl' | 'isMissing'>;
 
 function recentId(open: OpenNote): string {
   if (open.note.uuid) return open.note.uuid;
@@ -27,18 +38,36 @@ function recentId(open: OpenNote): string {
 const BACKUP_STAMP = /_\d{4}-\d{2}-\d{2}_\d{2}_\d{2}_\d{2}$/;
 
 /** The notebook's name, without `.note` or the time a backup was made. */
-function title(open: OpenNote): string {
+export function notebookName(open: OpenNote): string {
   return open.fileName.replace(/\.note$/i, '').replace(BACKUP_STAMP, '');
 }
 
-async function drawCover(open: OpenNote): Promise<Uint8Array | null> {
-  const page = open.note.pages[0];
+function recentEntry(open: OpenNote): RecentEntry {
+  return {
+    id: recentId(open),
+    origin: open.origin,
+    title: notebookName(open),
+    pageCount: open.note.pages.length,
+    openedAt: Date.now(),
+  };
+}
+
+/** Show the page the notebook was left on; returns its index, or 0 when the page is gone. */
+function reopenAt(open: OpenNote, place: RecentPage): number {
+  const pageIndex = open.note.pages.findIndex((page) => page.uuid === place.uuid);
+  if (pageIndex < 0) return 0;
+  studio.showPage(open.key, place.uuid);
+  return pageIndex;
+}
+
+async function drawCover(open: OpenNote, pageIndex: number): Promise<Uint8Array | null> {
+  const page = open.note.pages[pageIndex];
   if (!page || !studio.note(open.key)) return null;
   const dpi = COVER_WIDTH_PX / (page.width / PAGE_UNITS_PER_INCH);
   const { exportPages } = await import('./export');
   const result = await exportPages(
     studio.geometry,
-    [{ open, pageIndex: 0, removed: studio.removedFor(open.key) }],
+    [{ open, pageIndex, removed: studio.removedFor(open.key) }],
     $state.snapshot(studio.settings),
     { format: 'png', dpi, svgLayers: false, baseName: 'cover' },
     () => undefined,
@@ -93,12 +122,18 @@ class Notebooks {
   }
 
   private async openLocal(files: LocalFile[]): Promise<void> {
-    if (!files.length) return;
+    // A file open already is shown again rather than opened twice.
+    const openAt = (path: string) =>
+      studio.notes.find((open) => open.origin.kind === 'file' && open.origin.path === path);
+    const fresh = files.filter((file) => !openAt(file.path));
+    const shownAgain = files.findLast((file) => openAt(file.path));
+    if (shownAgain && !fresh.length) studio.showNote(openAt(shownAgain.path)!.key);
+    if (!fresh.length) return;
     const opened = await studio.showOpening(
-      files.map((file) => file.name),
+      fresh.map((file) => file.name),
       () =>
         studio.open(
-          files.map((local) => ({
+          fresh.map((local) => ({
             url: local.url,
             fileName: local.name,
             origin: { kind: 'file', path: local.path } satisfies NotebookOrigin,
@@ -122,6 +157,15 @@ class Notebooks {
 
   /** Replay the notebook's journal and remember it on the recent shelf. */
   private async adopt(open: OpenNote): Promise<void> {
+    this.adopting.add(open.key);
+    try {
+      await this.restore(open);
+    } finally {
+      this.adopting.delete(open.key);
+    }
+  }
+
+  private async restore(open: OpenNote): Promise<void> {
     try {
       await journal.attach(open);
     } catch (error) {
@@ -130,31 +174,47 @@ class Notebooks {
         `${open.fileName}: kept edits could not be read, so new edits are not kept either: ${(error as Error).message}`,
       );
     }
-    const entry = {
-      id: recentId(open),
-      origin: open.origin,
-      title: title(open),
-      pageCount: open.note.pages.length,
-      openedAt: Date.now(),
-    };
+    const previous = this.recent.find((notebook) => notebook.id === recentId(open));
+    const entry: RecentEntry = { ...recentEntry(open), lastPage: previous?.lastPage };
     this.recent = await desktop().rememberNotebook(entry, null);
+    const pageIndex = previous?.lastPage ? reopenAt(open, previous.lastPage) : 0;
     setTimeout(() => {
-      const save = () => void this.rememberCover(open, entry);
+      const save = () => void this.rememberPlace(open.key, pageIndex);
       if (typeof requestIdleCallback === 'function') requestIdleCallback(save, { timeout: 5_000 });
       else save();
     }, COVER_DELAY_MS);
   }
 
-  private async rememberCover(
-    open: OpenNote,
-    entry: Omit<RecentNotebook, 'coverUrl' | 'isMissing'>,
-  ): Promise<void> {
+  /** Notebooks still opening: their first page shows before the page they were left on. */
+  private adopting = new Set<string>();
+  private placeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The reader is on this page; keep it as the notebook's place once they stay a moment. */
+  notePlace(noteKey: string, pageIndex: number): void {
+    clearTimeout(this.placeTimer);
+    if (this.adopting.has(noteKey)) return;
+    this.placeTimer = setTimeout(
+      () => void this.rememberPlace(noteKey, pageIndex),
+      PLACE_SETTLE_MS,
+    );
+  }
+
+  /** Keep the page a notebook is on, with a picture of it, at the front of the recent shelf. */
+  private async rememberPlace(noteKey: string, pageIndex: number): Promise<void> {
+    const open = studio.note(noteKey);
+    const page = open?.note.pages[pageIndex];
+    if (!open || !page) return;
+    const entry: RecentEntry = {
+      ...recentEntry(open),
+      lastPage: { uuid: page.uuid, number: pageIndex + 1 },
+    };
     try {
-      const cover = await drawCover(open);
-      if (cover) this.recent = await desktop().rememberNotebook(entry, cover);
+      const cover = await drawCover(open, pageIndex);
+      this.recent = await desktop().rememberNotebook(entry, cover);
     } catch (error) {
       // The shelf works without a cover; say why it is missing.
       console.warn(`No cover for ${open.fileName}:`, error);
+      this.recent = await desktop().rememberNotebook(entry, null);
     }
   }
 
@@ -168,12 +228,12 @@ class Notebooks {
     const revision = studio.revisions[noteKey] ?? 0;
     const { exportNoteFiles } = await import('./export');
     const result = await exportNoteFiles(
-      [{ open, removed: studio.removedFor(noteKey), drawn: studio.drawnFor(noteKey) }],
+      [studio.editedSource(open)],
       $state.snapshot(studio.settings),
-      { baseName: title(open), deleteHidden: false },
+      { baseName: notebookName(open), deleteHidden: false },
     );
     const bytes = new Uint8Array(await result.blob.arrayBuffer());
-    const path = await desktop().saveNoteCopy(title(open), bytes);
+    const path = await desktop().saveNoteCopy(notebookName(open), bytes);
     studio.markSaved(noteKey, revision);
     return { path, problems: result.problems };
   }

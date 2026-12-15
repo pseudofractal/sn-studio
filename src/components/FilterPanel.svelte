@@ -28,12 +28,12 @@
 
   let expanded = $state<Record<number, boolean>>({});
   const hasPdfPages = $derived(
-    studio.notes.some((open) => open.note.pages.some((page) => page.pdf !== null)),
+    studio.shownNotes.some((open) => open.note.pages.some((page) => page.pdf !== null)),
   );
 
   const tree = $derived.by(() => {
     const kinds = new Map<number, KindBranch>();
-    for (const group of penGroups(studio.notes.map((open) => open.note))) {
+    for (const group of penGroups(studio.shownNotes.map((open) => open.note))) {
       let kind = kinds.get(group.kind);
       if (!kind) {
         kind = { kind: group.kind, name: group.kindName, colours: [], count: 0 };
@@ -51,13 +51,13 @@
     return [...kinds.values()];
   });
 
-  const items = $derived(itemCounts(studio.notes.map((open) => open.note)));
+  const items = $derived(itemCounts(studio.shownNotes.map((open) => open.note)));
   const hiddenPenKinds = $derived(
     studio.settings.hiddenKinds.filter((kind) => !ITEM_KINDS.includes(kind)),
   );
 
   const erasedCount = $derived(
-    studio.notes.reduce(
+    studio.shownNotes.reduce(
       (sum, open) =>
         sum +
         open.note.pages.reduce((n, page) => n + page.objects.filter((o) => o.deleted).length, 0),

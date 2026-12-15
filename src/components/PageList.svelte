@@ -1,4 +1,9 @@
 <script lang="ts">
+  /**
+   * The side bar's page thumbnails. A click shows a page; Ctrl+click and Shift+click pick several
+   * for the right-click menu (move, leave out of exports, export, print, delete); dragging moves
+   * a page; Delete deletes the picked pages.
+   */
   import {
     ArrowDown,
     ArrowDownToLine,
@@ -8,40 +13,37 @@
     Download,
     Eye,
     EyeOff,
-    FileText,
     Film,
     ListChecks,
     Printer,
     RotateCcw,
-    Save,
     Trash2,
     X,
   } from '@lucide/svelte';
-  import { notebooks } from '../lib/notebooks.svelte';
   import { pageKey, studio, type PageRef } from '../lib/studio.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
-  import { copyPageImage, exportOnly, printOnly, replay, saveNotebook } from './pageActions.svelte';
-  import ResizablePanel from './ResizablePanel.svelte';
+  import { copyPageImage, exportOnly, printOnly, replay } from './pageActions.svelte';
   import Thumbnail from './Thumbnail.svelte';
 
   let dragFrom = $state<number | null>(null);
   let dropTarget = $state<number | null>(null);
   /** Where a Shift+click range starts: the page last clicked without Shift. */
   let anchor = $state<string | null>(null);
+  let list: HTMLOListElement;
 
-  const includedCount = $derived(studio.pages.filter((ref) => ref.included).length);
-
-  function pageLabel(index: number): string {
-    return studio.pageLabel(studio.pages[index]);
-  }
+  const open = $derived(studio.shownNotes[0]);
+  const deletedCount = $derived(open ? studio.deletedPageCount(open.key) : 0);
 
   function plural(count: number, word: string): string {
     return `${count} ${word}${count === 1 ? '' : 's'}`;
   }
 
-  function setAll(included: boolean) {
-    for (const ref of studio.pages) ref.included = included;
-  }
+  // The current page's thumbnail is kept in view as the pages are read.
+  $effect(() => {
+    const position = studio.currentPage;
+    const item = list?.children[position] as HTMLElement | undefined;
+    item?.scrollIntoView({ block: 'nearest' });
+  });
 
   function onDrop(index: number) {
     if (dragFrom !== null) studio.movePage(dragFrom, index);
@@ -83,7 +85,8 @@
   }
 
   function deletePages(keys: ReadonlySet<string>) {
-    if (!studio.deletePages(keys)) studio.report('info', 'At least one page stays in the list.');
+    if (!studio.deletePages(keys))
+      studio.report('info', 'At least one page stays in the notebook.');
   }
 
   function pageMenu(ref: PageRef): MenuEntry[] {
@@ -142,34 +145,6 @@
     ];
   }
 
-  function notebookMenu(noteKey: string, fileName: string): MenuEntry[] {
-    const keys = new Set(studio.pages.filter((ref) => ref.noteKey === noteKey).map(pageKey));
-    const deleted = studio.deletedPageCount(noteKey);
-    return [
-      {
-        label: 'Select its pages',
-        icon: ListChecks,
-        disabled: keys.size === 0,
-        action: () => (studio.pageSelection = keys),
-      },
-      {
-        label: 'Export its pages…',
-        icon: Download,
-        disabled: keys.size === 0,
-        action: () => exportOnly(keys),
-      },
-      { label: 'Save notebook…', icon: Save, shortcut: 'Ctrl+S', action: saveNotebook },
-      {
-        label: deleted ? `Restore ${plural(deleted, 'deleted page')}` : 'No deleted pages',
-        icon: RotateCcw,
-        disabled: deleted === 0,
-        action: () => studio.restoreDeletedPages(noteKey),
-      },
-      'separator',
-      { label: `Close ${fileName}`, icon: X, action: () => void notebooks.close(noteKey) },
-    ];
-  }
-
   function onListKeydown(event: KeyboardEvent) {
     const isDelete = event.key === 'Delete' || event.key === 'Backspace';
     const ref = studio.pages[studio.currentPage];
@@ -179,141 +154,164 @@
   }
 </script>
 
-<ResizablePanel
-  panel="pageList"
-  side="left"
-  label="Pages"
-  class="border-r border-[var(--line)] bg-base-200"
->
-  <div class="border-b border-[var(--line)] p-2">
-    <h2 class="panel-heading">Notes</h2>
-    <ul class="space-y-1">
-      {#each studio.notes as open (open.key)}
-        {@const deleted = studio.deletedPageCount(open.key)}
-        <li
-          class="flex items-center gap-1"
-          {@attach menu(() => notebookMenu(open.key, open.fileName))}
-        >
-          <FileText size={16} class="shrink-0" />
-          <span class="min-w-0 flex-1 truncate" title={open.fileName}>{open.fileName}</span>
-          {#if deleted}
-            <button
-              class="btn btn-ghost btn-xs gap-1 px-1"
-              title={`Restore ${plural(deleted, 'deleted page')}`}
-              aria-label={`Restore ${plural(deleted, 'deleted page')} of ${open.fileName}`}
-              onclick={() => studio.restoreDeletedPages(open.key)}
-            >
-              <RotateCcw size={12} />
-              {deleted}
-            </button>
-          {/if}
-          <button
-            class="btn btn-ghost btn-xs btn-square"
-            aria-label={`Close ${open.fileName}`}
-            title="Close"
-            onclick={() => notebooks.close(open.key)}
-          >
-            <X size={14} />
-          </button>
-        </li>
-      {/each}
-    </ul>
-  </div>
-  <div class="px-2 pt-2">
-    <span class="muted">{includedCount} of {studio.pages.length} pages exported</span>
-  </div>
-  <div class="flex flex-wrap items-center gap-1 px-2 pb-1">
-    <button class="btn btn-ghost btn-xs" onclick={() => setAll(true)}>All</button>
-    <button class="btn btn-ghost btn-xs" onclick={() => setAll(false)}>None</button>
+{#if deletedCount || studio.pageSelection.size > 1}
+  <div class="list-notes">
+    {#if deletedCount && open}
+      <button class="tool" onclick={() => studio.restoreDeletedPages(open.key)}>
+        <RotateCcw size={16} /> Restore {plural(deletedCount, 'deleted page')}
+      </button>
+    {/if}
     {#if studio.pageSelection.size > 1}
       <button
-        class="btn btn-ghost btn-xs ml-auto gap-1 px-1"
+        class="tool"
         title="Clear the picked pages; right-click one of them for what to do with them"
         onclick={() => (studio.pageSelection = new Set())}
       >
-        {studio.pageSelection.size} picked <X size={12} />
+        {studio.pageSelection.size} picked <X size={16} />
       </button>
     {/if}
   </div>
-  <!-- Delete removes the picked pages while focus is in the list. -->
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <ol
-    class="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 pb-4"
-    aria-label="Pages"
-    onkeydown={onListKeydown}
-  >
-    {#each studio.pages as ref, index (pageKey(ref))}
-      {@const isPicked = studio.pageSelection.size > 1 && studio.pageSelection.has(pageKey(ref))}
-      <li
-        class={[
-          'rounded-md p-1.5 transition-colors',
-          index === studio.currentPage
-            ? 'bg-primary/20 ring-1 ring-primary'
-            : isPicked
-              ? 'bg-primary/10 ring-1 ring-primary/50'
-              : 'hover:bg-base-300',
-          dropTarget === index && dragFrom !== index && 'ring-2 ring-secondary',
-          !ref.included && 'opacity-50',
-        ]}
-        draggable="true"
-        {@attach menu(() => pageMenu(ref))}
-        ondragstart={(event) => {
-          dragFrom = index;
-          event.dataTransfer?.setData('text/plain', String(index));
-        }}
-        ondragover={(event) => {
-          if (dragFrom === null) return;
-          event.preventDefault();
-          event.stopPropagation();
-          dropTarget = index;
-        }}
-        ondrop={(event) => {
-          if (dragFrom === null) return;
-          event.preventDefault();
-          event.stopPropagation();
-          onDrop(index);
-        }}
-        ondragend={() => {
-          dragFrom = null;
-          dropTarget = null;
-        }}
+{/if}
+<!-- Delete removes the picked pages while focus is in the list. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<ol bind:this={list} class="thumbs" aria-label="Pages" onkeydown={onListKeydown}>
+  {#each studio.pages as ref, index (pageKey(ref))}
+    {@const isCurrent = index === studio.currentPage}
+    {@const isPicked = studio.pageSelection.size > 1 && studio.pageSelection.has(pageKey(ref))}
+    {@const label = studio.pageLabel(ref)}
+    <li
+      class={[
+        'thumb',
+        isCurrent && 'is-current',
+        isPicked && 'is-picked',
+        dropTarget === index && dragFrom !== index && 'is-drop-target',
+        !ref.included && 'is-left-out',
+      ]}
+      draggable="true"
+      {@attach menu(() => pageMenu(ref))}
+      ondragstart={(event) => {
+        dragFrom = index;
+        event.dataTransfer?.setData('text/plain', String(index));
+      }}
+      ondragover={(event) => {
+        if (dragFrom === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dropTarget = index;
+      }}
+      ondrop={(event) => {
+        if (dragFrom === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onDrop(index);
+      }}
+      ondragend={() => {
+        dragFrom = null;
+        dropTarget = null;
+      }}
+    >
+      <button
+        class="thumb-button"
+        onclick={(event) => onPageClick(event, index)}
+        aria-label={`Show ${label}${ref.included ? '' : ', left out of exports'}`}
+        aria-current={isCurrent ? 'page' : undefined}
+        aria-pressed={isPicked}
+        title={ref.included ? label : `${label}, left out of exports`}
       >
-        <button
-          class="block w-full cursor-pointer"
-          onclick={(event) => onPageClick(event, index)}
-          aria-label={`Show ${pageLabel(index)}`}
-          aria-current={index === studio.currentPage ? 'page' : undefined}
-          aria-pressed={isPicked}
-        >
-          <Thumbnail pageRef={ref} />
-        </button>
-        <div class="mt-1 flex items-center gap-1">
-          <input
-            type="checkbox"
-            class="checkbox checkbox-xs"
-            bind:checked={ref.included}
-            aria-label={`Include ${pageLabel(index)} in exports`}
-            title="Include in exports"
-          />
-          <span class="min-w-0 flex-1 truncate" title={pageLabel(index)}>{pageLabel(index)}</span>
-          <button
-            class="btn btn-ghost btn-xs btn-square"
-            aria-label="Move up"
-            disabled={index === 0}
-            onclick={() => studio.movePage(index, index - 1)}
-          >
-            <ArrowUp size={14} />
-          </button>
-          <button
-            class="btn btn-ghost btn-xs btn-square"
-            aria-label="Move down"
-            disabled={index === studio.pages.length - 1}
-            onclick={() => studio.movePage(index, index + 1)}
-          >
-            <ArrowDown size={14} />
-          </button>
-        </div>
-      </li>
-    {/each}
-  </ol>
-</ResizablePanel>
+        <span class="sheet"><Thumbnail pageRef={ref} /></span>
+        <span class="number">
+          {#if !ref.included}<EyeOff size={14} />{/if}
+          {index + 1}
+        </span>
+      </button>
+    </li>
+  {/each}
+</ol>
+
+<style>
+  .list-notes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0 0.5rem 0.5rem;
+  }
+
+  .thumbs {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: 0.875rem 0.75rem;
+    margin: 0;
+    padding: 0.25rem 0.75rem 1rem;
+    list-style: none;
+  }
+
+  .thumb {
+    border-radius: 0.375rem;
+  }
+
+  .thumb-button {
+    display: grid;
+    justify-items: center;
+    gap: 0.375rem;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .thumb-button:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .sheet {
+    display: block;
+    width: 100%;
+    border-radius: 2px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 0.25rem 0.5rem -0.25rem rgb(0 0 0 / 0.2);
+  }
+
+  .thumb-button:hover .sheet {
+    box-shadow:
+      0 0 0 1px var(--join-outline),
+      0 0.375rem 0.75rem -0.25rem rgb(0 0 0 / 0.25);
+  }
+
+  .number {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .is-current .thumb-button {
+    color: var(--color-primary);
+    font-weight: 600;
+  }
+
+  .is-current .sheet {
+    box-shadow:
+      0 0 0 2px var(--color-primary),
+      0 0.375rem 0.75rem -0.25rem rgb(0 0 0 / 0.25);
+  }
+
+  .is-picked .sheet {
+    box-shadow:
+      0 0 0 2px color-mix(in oklab, var(--color-primary) 55%, transparent),
+      0 0.375rem 0.75rem -0.25rem rgb(0 0 0 / 0.25);
+  }
+
+  .is-drop-target {
+    outline: 2px dashed var(--color-secondary);
+    outline-offset: 3px;
+  }
+
+  .is-left-out .sheet {
+    opacity: 0.5;
+  }
+</style>

@@ -1,22 +1,23 @@
 /**
  * The edit journal: every edit made here is kept on disk as it happens, in small entries in the
- * save folder (see `desktop/journal.cts`), and replayed when the notebook is opened again.
+ * save folder (see `desktop/journal.cts`), and stacked on the notebook again when it opens.
  *
- * An entry holds what changed since the entry before it: objects erased or brought back, and
- * strokes written or taken away. Entries are named by version-7 UUIDs, so they sort by time, and
- * each one is a plain set change, so replaying them in order gives the edits as they were left.
+ * An entry holds the edit layers made since the entry before it (see `edit/layers.ts`): strokes
+ * drawn, objects erased, moved, resized or recoloured, undo and redo, and answers to conflicts.
+ * Entries are named by version-7 UUIDs, so they sort by time; the journal is only ever appended
+ * to. Entries of version 1, which held the edits as set changes, are still read.
  *
  * Entries are keyed by the notebook's UUID, which a `.note` file and the sync folder share, so
  * edits made to a notebook from either show up in the other.
  */
 import { desktop } from './desktop/api';
+import { uuid7, type JournalEntry } from './journalEntries';
 import {
-  JOURNAL_VERSION,
-  replayEntries,
-  storedStroke,
-  uuid7,
-  type JournalEntry,
-} from './journalEntries';
+  LAYER_JOURNAL_VERSION,
+  layersFromEntries,
+  storedLayer,
+  type LayerEntry,
+} from './edit/layers';
 import type { OpenNote } from './render/scene';
 import { studio } from './studio.svelte';
 
@@ -24,12 +25,6 @@ import { studio } from './studio.svelte';
 const QUIET_MS = 800;
 /** A journal folder name the main process accepts (`JOURNAL_KEY` in `desktop/journal.cts`). */
 const JOURNAL_KEY = /^[\w-]{1,128}$/;
-
-/** What the journal holds for a notebook: the edits as written so far. */
-interface Written {
-  removed: Set<string>;
-  drawn: Set<string>;
-}
 
 export interface JournalStatus {
   /** When the last entry was written (Unix ms), or null before the first. */
@@ -47,27 +42,12 @@ async function journalKey(open: OpenNote): Promise<string> {
   return `file-${hex.join('').slice(0, 32)}`;
 }
 
-/** Where a drawn stroke is: its page UUID, found among the note's pages. */
-function drawnStrokes(open: OpenNote, uuids: Iterable<string>): JournalEntry['drawn'] {
-  const wanted = new Set(uuids);
-  const found: NonNullable<JournalEntry['drawn']> = [];
-  for (const page of open.note.pages) {
-    for (const object of page.objects) {
-      if (wanted.has(object.uuid)) found.push({ page: page.uuid, stroke: storedStroke(object) });
-    }
-  }
-  return found;
-}
-
-function difference(from: ReadonlySet<string>, without: ReadonlySet<string>): string[] {
-  return [...from].filter((uuid) => !without.has(uuid));
-}
-
 class Journal {
   /** noteKey -> how its journal is doing. */
   status = $state.raw<Record<string, JournalStatus>>({});
   private keys = new Map<string, string>();
-  private written = new Map<string, Written>();
+  /** noteKey -> how many of its layers the journal holds. */
+  private written = new Map<string, number>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** Writes run one after another, so entries land in the order they were made. */
   private writing: Promise<void> = Promise.resolve();
@@ -79,15 +59,11 @@ class Journal {
   async attach(open: OpenNote): Promise<number> {
     const key = await journalKey(open);
     const entries = (await desktop().readJournal(key)).map(
-      (json) => JSON.parse(json) as JournalEntry,
+      (json) => JSON.parse(json) as JournalEntry | LayerEntry,
     );
-    const { removed, strokes } = replayEntries(entries);
-    if (removed.size || strokes.length) studio.restoreEdits(open.key, removed, strokes);
+    studio.restoreLayers(open.key, layersFromEntries(entries));
     this.keys.set(open.key, key);
-    this.written.set(open.key, {
-      removed: new Set(studio.removedFor(open.key)),
-      drawn: new Set(studio.drawnFor(open.key)),
-    });
+    this.written.set(open.key, studio.layersFor(open.key).length);
     const lastAt = entries.at(-1)?.at ?? null;
     this.setStatus(open.key, { savedAt: lastAt, isWriting: false, error: null });
     return entries.length;
@@ -126,26 +102,18 @@ class Journal {
     for (const [noteKey, key] of this.keys) {
       const open = studio.note(noteKey);
       const written = this.written.get(noteKey);
-      if (!open || !written) continue;
-      const removed = studio.removedFor(noteKey);
-      const drawn = studio.drawnFor(noteKey);
-      const newlyDrawn = difference(drawn, written.drawn);
-      const entry: JournalEntry = {
-        v: JOURNAL_VERSION,
+      if (!open || written === undefined) continue;
+      const layers = studio.layersFor(noteKey);
+      if (layers.length === written) continue;
+      const entry: LayerEntry = {
+        v: LAYER_JOURNAL_VERSION,
         at: Date.now(),
-        removed: difference(removed, written.removed),
-        restored: difference(written.removed, removed),
-        drawn: newlyDrawn.length ? drawnStrokes(open, newlyDrawn) : [],
-        undrawn: difference(written.drawn, drawn),
+        layers: layers.slice(written).map(storedLayer),
       };
-      const isEmpty = [entry.removed, entry.restored, entry.drawn, entry.undrawn].every(
-        (list) => !list?.length,
-      );
-      if (isEmpty) continue;
       this.setStatus(noteKey, { ...this.status[noteKey], isWriting: true });
       try {
         await desktop().appendJournal(key, uuid7(entry.at), JSON.stringify(entry));
-        this.written.set(noteKey, { removed: new Set(removed), drawn: new Set(drawn) });
+        this.written.set(noteKey, layers.length);
         this.setStatus(noteKey, { savedAt: entry.at, isWriting: false, error: null });
       } catch (error) {
         const message = (error as Error).message;

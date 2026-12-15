@@ -1,19 +1,21 @@
 /**
- * Widths of the page list (left) and the side panel (right), in CSS pixels.
+ * Widths of the side bar (left, `pageList`) and the studio panel (right, `sidePanel`), in CSS
+ * pixels.
  *
- * By default the page list takes `PAGE_LIST_SHARE` of the window and the side panel, with its icon
- * rail, takes what is left after `VIEW_SHARE` for the page view. A width the user dragged to
+ * By default the side bar takes `PAGE_LIST_SHARE` of the window and the studio panel takes what is
+ * left after `VIEW_SHARE` for the page view. A width the user dragged to
  * replaces the default. Whatever is stored, the page view keeps at least `MIN_VIEW_WIDTH`: the
  * side panel gives way first, then the page list.
  */
 
-export const PAGE_LIST_SHARE = 0.1;
-export const VIEW_SHARE = 0.6;
+export const PAGE_LIST_SHARE = 0.18;
+export const VIEW_SHARE = 0.58;
 /** Share of the window taken by an expanded side panel. */
 export const EXPANDED_SIDE_SHARE = 0.5;
 
-export const RAIL_WIDTH = 44;
-export const MIN_PAGE_LIST_WIDTH = 150;
+/** Width of icon columns beside the panels; the studio's icons now sit inside it. */
+export const RAIL_WIDTH = 0;
+export const MIN_PAGE_LIST_WIDTH = 200;
 export const MIN_SIDE_PANEL_WIDTH = 260;
 export const MIN_VIEW_WIDTH = 360;
 

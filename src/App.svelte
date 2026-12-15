@@ -1,44 +1,34 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import {
-    FileUp,
-    Film,
-    Download,
-    FolderOutput,
-    Moon,
-    Redo2,
-    Save,
-    Settings,
-    Sun,
-    Undo2,
-  } from '@lucide/svelte';
-  import { studio, type Workspace } from './lib/studio.svelte';
+  import { Download, FileUp, Home, Moon, Printer, Redo2, Save, Sun, Undo2 } from '@lucide/svelte';
+  import { studio } from './lib/studio.svelte';
+  import { reader } from './lib/reader.svelte';
   import { appearance } from './lib/appearance.svelte';
   import { desktop } from './lib/desktop/api';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
   import { userFonts } from './lib/userFonts.svelte';
-  import { APP_NAME } from './lib/brand';
   import Welcome from './components/Welcome.svelte';
   import Messages from './components/Messages.svelte';
   import { WRITING_PENS } from './lib/edit/drawing';
   import { contextMenu, type MenuEntry } from './lib/contextMenu.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
-  import Logo from './components/Logo.svelte';
   import StarSpinner from './components/StarSpinner.svelte';
+  import TabStrip from './components/TabStrip.svelte';
+  import {
+    exportCurrent,
+    printCurrent,
+    saveNoteCopy,
+    toggleStudio,
+  } from './components/readerActions';
 
   const loadWorkspace = () => import('./components/EditorWorkspace.svelte');
-  const loadPresetsMenu = () => import('./components/PresetsMenu.svelte');
-
-  const WORKSPACES: { id: Workspace; label: string }[] = [
-    { id: 'edit', label: 'Edit' },
-    { id: 'print', label: 'Print' },
-  ];
 
   let dragging = $state(false);
   let isSettingsOpen = $state(false);
   let isArchiveOpen = $state(false);
   let isSyncSetupOpen = $state(false);
+  let isAboutOpen = $state(false);
 
   onMount(() => {
     void notebooks.load();
@@ -57,9 +47,10 @@
     untrack(() => journal.editsChanged());
   });
 
-  // Picking up the pen (P, the toolbar) shows the pen's settings in the side panel.
+  // The page shown is kept as its notebook's place, so the start page can reopen it there.
   $effect(() => {
-    if (studio.tool === 'pen') untrack(() => (studio.sidePanelSection = 'write'));
+    const ref = studio.pages[studio.currentPage];
+    if (ref) untrack(() => notebooks.notePlace(ref.noteKey, ref.pageIndex));
   });
 
   async function openFiles(files: FileList | null | undefined) {
@@ -84,14 +75,51 @@
     openFiles(event.dataTransfer?.files);
   }
 
+  /**
+   * Shortcuts with Ctrl (or Cmd) that work wherever the focus is, even in a text field: they name
+   * an action rather than text editing. Returns whether the key was one of them.
+   */
+  function onCommandKey(event: KeyboardEvent, key: string): boolean {
+    const isReading = isNotebookShown;
+    if (key === 'tab' || key === 'pagedown' || key === 'pageup') {
+      const backwards = key === 'pageup' || (key === 'tab' && event.shiftKey);
+      studio.showNeighbour(backwards ? -1 : 1);
+    } else if (key === 'o') void notebooks.choose();
+    else if (key === 'w' && isReading && studio.activeNoteKey) {
+      void notebooks.close(studio.activeNoteKey);
+    } else if (key === 'f' && isReading) reader.openSearch();
+    else if (key === 'g' && isReading) reader.focusPageField();
+    else if (key === 'b' && isReading) reader.toggleRail();
+    else if (key === '.' && isReading) toggleStudio();
+    else if (key === 'e' && isReading) void exportCurrent();
+    else if (key === 'p' && isReading) printCurrent();
+    else if (key === 's' && isReading) void saveNoteCopy();
+    else if ((key === '=' || key === '+') && isReading) reader.zoomIn();
+    else if (key === '-' && isReading) reader.zoomOut();
+    else if (key === '0' && isReading) reader.actualSize();
+    else return false;
+    return true;
+  }
+
   function onKeydown(event: KeyboardEvent) {
     contextMenu.noteKeyboardMenu(event);
     // The open menu takes the keys; shortcuts wait until it closes.
     if (contextMenu.open) return;
-    const target = event.target as HTMLElement;
-    if (target.closest('input, textarea, select, dialog')) return;
     const withCommand = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
+    const target = event.target as HTMLElement;
+    const isInDialog = target.closest('dialog') !== null;
+    if (event.altKey && event.key === 'Home') {
+      event.preventDefault();
+      if (studio.notes.length) studio.showHome();
+      return;
+    }
+    if (withCommand && !isInDialog && onCommandKey(event, key)) {
+      event.preventDefault();
+      return;
+    }
+    if (target.closest('input, textarea, select, dialog')) return;
+    if (!isNotebookShown) return;
     const isRedo = withCommand && ((key === 'z' && event.shiftKey) || key === 'y');
     const penNumber = Number(event.key);
     const isPenKey =
@@ -105,41 +133,43 @@
     } else if (withCommand && key === 'z') {
       event.preventDefault();
       studio.undo();
-    } else if (withCommand && key === 's') {
-      event.preventDefault();
-      saveNotebook();
-    } else if (withCommand) {
+    } else if (withCommand || event.altKey) {
       return;
     } else if (isPenKey) {
       studio.tool = 'pen';
       studio.choosePen(WRITING_PENS[penNumber - 1].kind);
+      reader.isPenOpen = true;
     } else if (event.key === '[' || event.key === ']') {
       studio.stepPenWidth(event.key === ']' ? 1 : -1);
     } else if (event.key === 'PageDown' || event.key === 'ArrowRight') {
       studio.currentPage = Math.min(studio.currentPage + 1, studio.pages.length - 1);
     } else if (event.key === 'PageUp' || event.key === 'ArrowLeft') {
       studio.currentPage = Math.max(studio.currentPage - 1, 0);
-    } else if (event.key === 'v') studio.tool = 'pan';
-    else if (event.key === 'p') studio.tool = 'pen';
-    else if (event.key === 'e') studio.tool = 'erase';
-    else if (event.key === 'l') studio.tool = 'select';
-  }
-
-  /** Export lives in the editor's side panel. */
-  function openExport() {
-    studio.workspace = 'edit';
-    studio.sidePanelSection = 'export';
-  }
-
-  /** Ctrl+S: the export panel, ready to save the notebook as .note. */
-  async function saveNotebook() {
-    if (!hasNotes) return;
-    const { chooseExportFormat } = await import('./components/ExportPanel.svelte');
-    chooseExportFormat('note');
-    openExport();
+    } else if (event.key === 'Home') {
+      studio.currentPage = 0;
+    } else if (event.key === 'End') {
+      studio.currentPage = studio.pages.length - 1;
+    } else if (event.key === 'Escape' && reader.isPenOpen) {
+      reader.isPenOpen = false;
+      studio.tool = 'pan';
+    } else if (key === 'v') studio.tool = 'pan';
+    else if (key === 'p') {
+      studio.tool = 'pen';
+      reader.isPenOpen = true;
+    } else if (key === 'e') studio.tool = 'erase';
+    else if (key === 'l') studio.tool = 'select';
+    else if (key === 't') reader.setTwoPages(!reader.twoPages);
+    else if (key === 'd') reader.setDarkPages(!reader.darkPages);
+    else if (key === 'f') void reader.toggleFullScreen();
+    else if (event.key === 'W') reader.fitPage();
+    else if (key === 'w') reader.fitWidth();
+    else return;
+    event.preventDefault();
   }
 
   const hasNotes = $derived(studio.notes.length > 0);
+  /** A notebook is on screen, rather than the start page. */
+  const isNotebookShown = $derived(hasNotes && !studio.isHomeShown);
 
   const openingLabel = $derived.by(() => {
     const names = studio.openingFileNames;
@@ -151,7 +181,19 @@
   function appMenu(): MenuEntry[] {
     const themeName = appearance.theme === 'mocha' ? 'light' : 'dark';
     return [
-      { label: 'Open notes…', icon: FileUp, action: () => void notebooks.choose() },
+      {
+        label: 'Open a .note file…',
+        icon: FileUp,
+        shortcut: 'Ctrl+O',
+        action: () => void notebooks.choose(),
+      },
+      {
+        label: 'Home',
+        icon: Home,
+        shortcut: 'Alt+Home',
+        disabled: !isNotebookShown,
+        action: () => studio.showHome(),
+      },
       'separator',
       {
         label: 'Undo',
@@ -169,13 +211,26 @@
       },
       'separator',
       {
-        label: 'Save notebook…',
+        label: 'Export PDF or images…',
+        icon: Download,
+        shortcut: 'Ctrl+E',
+        disabled: !isNotebookShown,
+        action: () => void exportCurrent(),
+      },
+      {
+        label: 'Print…',
+        icon: Printer,
+        shortcut: 'Ctrl+P',
+        disabled: !isNotebookShown,
+        action: printCurrent,
+      },
+      {
+        label: 'Save .note copy…',
         icon: Save,
         shortcut: 'Ctrl+S',
-        disabled: !hasNotes,
-        action: saveNotebook,
+        disabled: !isNotebookShown,
+        action: () => void saveNoteCopy(),
       },
-      { label: 'Export…', icon: Download, disabled: !hasNotes, action: openExport },
       'separator',
       {
         label: `Switch to the ${themeName} theme`,
@@ -211,82 +266,25 @@
 />
 
 <div class="flex h-full flex-col">
-  <header class="flex items-center gap-2 border-b border-[var(--line)] bg-base-200 px-3 py-2">
-    <Logo theme={appearance.theme} class="h-7 w-7 shrink-0" />
-    <h1 class="mr-2 text-base font-semibold">{APP_NAME}</h1>
-    {#if hasNotes}
-      <!-- Before anything is open, the welcome page has its own button. -->
-      <button class="btn btn-sm btn-primary" onclick={() => notebooks.choose()}>
-        <FileUp size={18} /> Open notes
-      </button>
-    {/if}
-    {#if hasNotes}
-      <div class="join ml-2" role="tablist" aria-label="Workspace">
-        {#each WORKSPACES as workspace (workspace.id)}
-          <button
-            role="tab"
-            class={[
-              'btn btn-sm join-item',
-              studio.workspace === workspace.id && 'btn-active btn-neutral',
-            ]}
-            aria-selected={studio.workspace === workspace.id}
-            onclick={() => (studio.workspace = workspace.id)}
-          >
-            {workspace.label}
-          </button>
-        {/each}
-      </div>
-    {/if}
-    <div class="flex-1"></div>
-    {#if hasNotes}
-      {#await loadPresetsMenu() then { default: PresetsMenu }}
-        <PresetsMenu />
-      {/await}
-      <button
-        class="btn btn-sm"
-        onclick={() => (studio.isReplayOpen = true)}
-        disabled={!studio.current}
-      >
-        <Film size={18} /> Replay
-      </button>
-      <button class="btn btn-sm btn-secondary" onclick={openExport}>
-        <Download size={18} /> Export
-      </button>
-    {/if}
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      onclick={() => (isArchiveOpen = true)}
-      aria-label="Export notebooks as PDFs"
-      title="Export every notebook in a StarNote folder as PDFs"
-    >
-      <FolderOutput size={18} />
-    </button>
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      onclick={() => (isSettingsOpen = true)}
-      aria-label="Settings"
-      title="Settings"
-    >
-      <Settings size={18} />
-    </button>
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      onclick={() => appearance.toggle()}
-      aria-label={appearance.theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
-      title={appearance.theme === 'mocha' ? 'Use light theme' : 'Use dark theme'}
-    >
-      {#if appearance.theme === 'mocha'}<Sun size={18} />{:else}<Moon size={18} />{/if}
-    </button>
-  </header>
+  {#if !reader.isFullScreen}
+    <TabStrip
+      onExportFolder={() => (isArchiveOpen = true)}
+      onAbout={() => (isAboutOpen = true)}
+      onSettings={() => (isSettingsOpen = true)}
+    />
+  {/if}
 
   {#if hasNotes}
-    {#await loadWorkspace() then { default: EditorWorkspace }}
-      <EditorWorkspace />
-    {/await}
-  {:else}
+    <!-- Kept while the start page shows, so each notebook's place and zoom wait behind it. -->
+    <div class={['flex min-h-0 flex-1 flex-col', !isNotebookShown && 'hidden']}>
+      {#await loadWorkspace() then { default: EditorWorkspace }}
+        <EditorWorkspace />
+      {/await}
+    </div>
+  {/if}
+  {#if !isNotebookShown}
     <Welcome
       onOpen={() => notebooks.choose()}
-      onExportPdfs={() => (isArchiveOpen = true)}
       onSetUpSync={() => (isSyncSetupOpen = true)}
       {dragging}
     />
@@ -301,6 +299,12 @@
   {#if isArchiveOpen}
     {#await import('./components/ArchiveDialog.svelte') then { default: ArchiveDialog }}
       <ArchiveDialog onClose={() => (isArchiveOpen = false)} />
+    {/await}
+  {/if}
+
+  {#if isAboutOpen}
+    {#await import('./components/AboutDialog.svelte') then { default: AboutDialog }}
+      <AboutDialog onClose={() => (isAboutOpen = false)} />
     {/await}
   {/if}
 

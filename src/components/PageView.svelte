@@ -1,32 +1,23 @@
 <script lang="ts">
   import {
-    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Copy,
     Download,
     Eraser,
     GalleryVertical,
-    Hand,
     EyeOff,
-    Lasso,
     Maximize,
-    MousePointer2,
     MoveHorizontal,
-    PenLine,
     Pipette,
     Redo2,
-    RotateCcw,
     Scan,
-    SquareDashed,
     Trash2,
     Undo2,
     X,
-    ZoomIn,
-    ZoomOut,
   } from '@lucide/svelte';
   import { untrack } from 'svelte';
-  import { pageKey, studio, type PageRef, type SelectMode, type Tool } from '../lib/studio.svelte';
+  import { pageKey, studio, type PageRef } from '../lib/studio.svelte';
   import { userFonts } from '../lib/userFonts.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { argbToRgba, rgbHex } from '../lib/edit/color';
@@ -46,6 +37,7 @@
   import {
     inkPoint,
     noteBrush,
+    noteInkColours,
     strokeArgb,
     strokeObject,
     type PenChoice,
@@ -75,6 +67,7 @@
     mostVisiblePage,
     pageNearest,
     pagesWithin,
+    spreadPages,
     stackPages,
     type PageSize,
     type PageStack,
@@ -90,12 +83,22 @@
     type ViewFrame,
   } from '../lib/render/view';
   import StarSpinner from './StarSpinner.svelte';
+  import PagePositionRail, { type PositionMark } from './PagePositionRail.svelte';
+  import { reader } from '../lib/reader.svelte';
+  import { notebookText } from '../lib/reading/notebookText.svelte';
+  import SelectionFrame from './SelectionFrame.svelte';
+  import { unionRect } from '../lib/edit/editHistory';
+  import { boundsOf, canMove, canRecolour, scaleAbout, translation } from '../lib/edit/objectEdits';
 
   const MIN_ZOOM = 0.05; // CSS pixels per page unit
   const MAX_ZOOM = 8;
-  const ZOOM_STEP = 1.25;
   const WHEEL_ZOOM_RATE = 0.002; // per wheel pixel
   const FIT_PADDING = 24; // CSS pixels around the page when fitting
+  /** Space between an edit's outline and what it outlines, and the smallest outline, in CSS px. */
+  const OUTLINE_MARGIN_PX = 6;
+  const MIN_OUTLINE_PX = 12;
+  /** A zoom within this share of the fit-width zoom counts as fitted to the width. */
+  const FITTED_ZOOM_TOLERANCE = 0.005;
   const ERASER_TOLERANCE = 4; // CSS pixels
   /** A sharp page is rendered once the zoom has not changed for this long. */
   const ZOOM_SETTLE_MS = 150;
@@ -106,12 +109,16 @@
    * many small steps, which are applied directly so the page follows the fingers.
    */
   const NOTCHED_WHEEL_PIXELS = 50;
+  /** Wheel events further apart than this start a new gesture (a new swipe or wheel turn). */
+  const WHEEL_GESTURE_GAP_MS = 200;
   /** Share of the remaining distance an eased scroll covers per 60 Hz frame. */
   const SCROLL_EASING = 0.3;
   const CLICK_CYCLE_TOLERANCE_PX = 8;
   const FRAME_MS = 1000 / 60;
   /** Space between pages scrolling continuously, in page units (6 mm). */
   const PAGE_GAP = 60;
+  /** Space between two pages side by side, in page units (1 mm). */
+  const SPREAD_FOLD = 10;
   /**
    * Pages prepared and drawn ahead past the ones on screen in the direction the view last moved
    * (down the pages scrolling, or the way pages were turned), so they show finished.
@@ -223,11 +230,9 @@
   /** The page the lasso or rectangle is drawn on. */
   let lassoKey: string | null = null;
   /** The page the selection was made on. */
-  let selectionKey: string | null = null;
+  let selectionKey = $state<string | null>(null);
   let rectStart: Point | null = null;
   let lastSelectClick: { clientX: number; clientY: number } | null = null;
-  let selectMenuOpen = $state(false);
-  let selectMenuGroup: HTMLDivElement;
   let drag: { startX: number; startY: number; offsetX: number; offsetY: number } | null = null;
   /** One page at a time: the page last fitted to the view's width, with the crop setting. */
   let fittedPage = '';
@@ -273,26 +278,18 @@
   let zoomSettleTimer: ReturnType<typeof setTimeout> | undefined;
   let scrollTarget: Offset | null = null;
   let scrollFrame = 0;
-
-  const tools: { id: Exclude<Tool, 'select'>; label: string; key: string; icon: typeof Hand }[] = [
-    { id: 'pan', label: 'Move', key: 'V', icon: Hand },
-    { id: 'pen', label: 'Write', key: 'P', icon: PenLine },
-    { id: 'erase', label: 'Erase a stroke', key: 'E', icon: Eraser },
-  ];
-  const SELECT_MODES: { id: SelectMode; label: string; icon: typeof MousePointer2 }[] = [
-    { id: 'click', label: 'Click to select', icon: MousePointer2 },
-    { id: 'lasso', label: 'Freeform lasso', icon: Lasso },
-    { id: 'rectangle', label: 'Rectangle select', icon: SquareDashed },
-  ];
-  const activeSelectMode = $derived(
-    SELECT_MODES.find((mode) => mode.id === studio.selectMode) ?? SELECT_MODES[0],
-  );
+  let wheelFrame = 0;
+  /** Touchpad steps not yet applied; they are applied together on the next frame. */
+  let pendingWheel: Offset = { x: 0, y: 0 };
+  let lastWheelTime = -Infinity;
+  /** Whether the wheel gesture in progress comes from a touchpad rather than a notched wheel. */
+  let isTouchpadGesture = false;
 
   const currentPageKey = $derived.by(() => {
     const ref = studio.pages[studio.currentPage];
     return ref ? pageKey(ref) : null;
   });
-  const documentKey = $derived(studio.notes.map((open) => open.key).join('|'));
+  const documentKey = $derived(studio.activeNoteKey ?? '');
 
   $effect(() => {
     void [studio.tool, studio.selectMode];
@@ -305,31 +302,28 @@
   });
 
   $effect(() => {
-    if (!selectMenuOpen) return;
-    const onOutsideDown = (event: PointerEvent) => {
-      if (!selectMenuGroup?.contains(event.target as Node)) selectMenuOpen = false;
-    };
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') selectMenuOpen = false;
-    };
-    window.addEventListener('pointerdown', onOutsideDown);
-    window.addEventListener('keydown', onEscape);
-    return () => {
-      window.removeEventListener('pointerdown', onOutsideDown);
-      window.removeEventListener('keydown', onEscape);
-    };
-  });
-
-  $effect(() => {
     // The toolbar above can wrap onto another row (the pen options, a selection's buttons); the
     // page stays where it is on screen instead of jumping with the view's top edge.
     let viewTop: number | null = null;
     const observer = new ResizeObserver(([entry]) => {
+      // Pages fitted to the width stay fitted when the view narrows or widens (the side bar or
+      // the studio panels opening), with the same line at the top of the view.
+      const fittedZoom = fitWidthZoom(layout.stack.width);
+      const wasWidthFitted =
+        size.width > 0 && Math.abs(zoom - fittedZoom) <= fittedZoom * FITTED_ZOOM_TOLERANCE;
+      const isWidthChanged = entry.contentRect.width !== size.width;
       size = { width: entry.contentRect.width, height: entry.contentRect.height };
       const top = container.getBoundingClientRect().top;
       const shift = viewTop === null ? 0 : top - viewTop;
       viewTop = top;
       if (scrollTarget) scrollTarget = { ...scrollTarget, y: scrollTarget.y - shift };
+      if (wasWidthFitted && isWidthChanged) {
+        stopScrollAnimation();
+        const topLine = (offset.y - shift) / zoom;
+        zoom = fitWidthZoom(layout.stack.width);
+        offset = clampOffset({ x: offset.x, y: topLine * zoom });
+        return;
+      }
       offset = clampOffset({ x: offset.x, y: offset.y - shift });
     });
     observer.observe(container);
@@ -338,6 +332,7 @@
       observer.disconnect();
       clearTimeout(zoomSettleTimer);
       cancelAnimationFrame(scrollFrame);
+      cancelAnimationFrame(wheelFrame);
     };
   });
 
@@ -427,9 +422,25 @@
     return studio.continuousScroll ? currentPageKey : singleKey;
   }
 
+  /** The box `fit` shows: the page, or the pair of pages it is in side by side. */
+  function fittedBox(key: string | null): Rect | null {
+    const box = boxOf(layout, key);
+    if (!box || !key || !reader.twoPages || !studio.continuousScroll) return box;
+    const index = layout.keyIndex.get(key)!;
+    // Pages pair up 0 and 1, 2 and 3, and so on.
+    const partner = layout.stack.boxes[index % 2 === 0 ? index + 1 : index - 1];
+    if (!partner) return box;
+    return {
+      left: Math.min(box.left, partner.left),
+      top: Math.min(box.top, partner.top),
+      right: Math.max(box.right, partner.right),
+      bottom: Math.max(box.bottom, partner.bottom),
+    };
+  }
+
   function fit() {
     const key = fittedKey();
-    const box = boxOf(layout, key);
+    const box = fittedBox(key);
     if (!key || !box || !size.width) return;
     stopScrollAnimation();
     const { width, height } = boxSize(box);
@@ -438,7 +449,7 @@
       (size.height - 2 * FIT_PADDING) / height,
     );
     zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitted));
-    offset = clampOffset({ x: 0, y: (size.height - height * zoom) / 2 - box.top * zoom });
+    offset = clampOffset({ x: 0, y: (size.height - height * zoom) / 2 - box.top * zoom }, zoom);
     noteScrolledTo(key);
   }
 
@@ -502,7 +513,10 @@
       keyIndex.set(keys[index], index);
       return placedSize(keys[index], studio.pageOf(ref)?.page);
     });
-    return { keys, keyIndex, stack: stackPages(sizes, PAGE_GAP) };
+    const stack = reader.twoPages
+      ? spreadPages(sizes, PAGE_GAP, SPREAD_FOLD)
+      : stackPages(sizes, PAGE_GAP);
+    return { keys, keyIndex, stack };
   }
 
   /**
@@ -531,7 +545,7 @@
   }
 
   $effect(() => {
-    void [studio.continuousScroll, singleKey, slotsRevision, studio.notes];
+    void [studio.continuousScroll, reader.twoPages, singleKey, slotsRevision, studio.notes];
     void studio.pages.map(pageKey);
     updateLayout();
   });
@@ -571,6 +585,71 @@
     });
   });
 
+  /** The page of the edit picked in the Edits panel, when it is in the notebook on screen. */
+  const focusedKey = $derived.by(() => {
+    const focus = studio.editFocus;
+    if (!focus || focus.noteKey !== studio.activeNoteKey) return null;
+    return `${focus.noteKey}/${focus.pageIndex}`;
+  });
+  /** The `editFocus` request the view last scrolled to. */
+  let shownFocusRequest = 0;
+
+  /** Where a page box is in the view, in CSS pixels; null while its page is not placed and drawn. */
+  function viewBox(key: string, box: Rect) {
+    if (!boxOf(layout, key)) return null;
+    const topLeft = viewPoint(key, box.left, box.top);
+    const bottomRight = viewPoint(key, box.right, box.bottom);
+    if (!topLeft || !bottomRight) return null;
+    return {
+      left: topLeft.x,
+      top: topLeft.y,
+      width: bottomRight.x - topLeft.x,
+      height: bottomRight.y - topLeft.y,
+    };
+  }
+
+  /** An edit picked in the Edits panel: its outlines are centred once its page is drawn. */
+  $effect(() => {
+    const focus = studio.editFocus;
+    const key = focusedKey;
+    void [slotsRevision, layout];
+    if (!focus || !key || focus.request === shownFocusRequest) return;
+    untrack(() => {
+      const box = unionRect(focus.marks.map((mark) => mark.rect));
+      // With nothing to outline, turning to the page (the current page follows) is all there is.
+      if (!box) {
+        shownFocusRequest = focus.request;
+        return;
+      }
+      const shown = viewBox(key, box);
+      if (!shown) return;
+      stopScrollAnimation();
+      offset = clampOffset({
+        x: offset.x + size.width / 2 - (shown.left + shown.width / 2),
+        y: offset.y + size.height / 2 - (shown.top + shown.height / 2),
+      });
+      if (studio.continuousScroll) noteScrolledTo(key);
+      shownFocusRequest = focus.request;
+    });
+  });
+
+  /** The picked edit's outlines in the view, a little larger than what they outline. */
+  const focusOutlines = $derived.by(() => {
+    void [slotsRevision, zoom, offset, layout];
+    const focus = studio.editFocus;
+    const key = focusedKey;
+    if (!focus || !key) return [];
+    return focus.marks.flatMap((mark, index) => {
+      const shown = viewBox(key, mark.rect);
+      if (!shown) return [];
+      const width = Math.max(shown.width, MIN_OUTLINE_PX) + 2 * OUTLINE_MARGIN_PX;
+      const height = Math.max(shown.height, MIN_OUTLINE_PX) + 2 * OUTLINE_MARGIN_PX;
+      const left = shown.left + shown.width / 2 - width / 2;
+      const top = shown.top + shown.height / 2 - height / 2;
+      return [{ id: `${focus.request}-${index}`, tone: mark.tone, left, top, width, height }];
+    });
+  });
+
   /** Switch between continuous scrolling and one page at a time, keeping the current page put. */
   function setContinuousScroll(isContinuous: boolean) {
     const key = currentPageKey;
@@ -589,6 +668,102 @@
     if (!isContinuous || !key) return;
     if (key === shownKey) noteScrolledTo(key);
     else scrollToPage(key);
+  }
+
+  $effect(() =>
+    reader.attach({
+      zoomBy: (factor) => zoomAt(factor, size.width / 2, size.height / 2),
+      actualSize: () => zoomAt(CSS_PIXELS_PER_PAGE_UNIT / zoom, size.width / 2, size.height / 2),
+      fitPage: fit,
+      fitWidth,
+      setContinuousScroll,
+    }),
+  );
+
+  $effect(() => {
+    reader.zoomPercent = Math.round((zoom / CSS_PIXELS_PER_PAGE_UNIT) * 100);
+  });
+
+  /** Two pages side by side scroll continuously, and fill the width when turned on or off. */
+  $effect(() => {
+    const isSpread = reader.twoPages;
+    untrack(() => {
+      if (isSpread && !studio.continuousScroll) setContinuousScroll(true);
+      if (layout.keys.length) fitWidth();
+    });
+  });
+
+  /** Where a page of the page list sits along the whole notebook, from 0 at the top to 1. */
+  function positionFraction(position: number): number {
+    const count = studio.pages.length;
+    if (!studio.continuousScroll || !layout.stack.height) return count ? position / count : 0;
+    const box = layout.stack.boxes[position];
+    return box ? box.top / layout.stack.height : 0;
+  }
+
+  /** Contents headings and search hits along the position rail. */
+  const positionMarks = $derived.by((): PositionMark[] => {
+    void layout;
+    const noteKey = studio.activeNoteKey;
+    if (!noteKey) return [];
+    const positionOf = new Map(studio.pages.map((ref, position) => [ref.pageIndex, position]));
+    const marks: PositionMark[] = [];
+    const contents = notebookText.contentsState(noteKey);
+    if (contents?.status === 'ready') {
+      for (const entry of contents.entries) {
+        const position = entry.pageIndex === null ? undefined : positionOf.get(entry.pageIndex);
+        if (position === undefined || entry.depth > 0) continue;
+        marks.push({
+          kind: 'heading',
+          fraction: positionFraction(position),
+          position,
+          label: entry.title,
+        });
+      }
+    }
+    if (reader.searchNoteKey === noteKey) {
+      const hitPositions = new Set<number>();
+      for (const hit of reader.searchHits) {
+        const position = positionOf.get(hit.pageIndex);
+        if (position !== undefined) hitPositions.add(position);
+      }
+      for (const position of hitPositions) {
+        marks.push({
+          kind: 'hit',
+          fraction: positionFraction(position),
+          position,
+          label: `Found on page ${position + 1}`,
+        });
+      }
+    }
+    return marks;
+  });
+
+  /** The part of the notebook on screen, as fractions of the whole. */
+  const positionThumb = $derived.by(() => {
+    const count = studio.pages.length;
+    if (!count) return { start: 0, end: 0 };
+    if (!studio.continuousScroll || !layout.stack.height) {
+      return { start: studio.currentPage / count, end: (studio.currentPage + 1) / count };
+    }
+    const view = viewRect();
+    const height = layout.stack.height;
+    const start = Math.max(0, Math.min(1, view.top / height));
+    const end = Math.max(start, Math.min(1, view.bottom / height));
+    return { start, end };
+  });
+
+  /** Move to the place `fraction` of the way through the notebook, as the position rail asks. */
+  function scrubTo(fraction: number) {
+    const count = studio.pages.length;
+    if (!count) return;
+    if (!studio.continuousScroll || !layout.stack.height) {
+      studio.currentPage = Math.max(0, Math.min(count - 1, Math.floor(fraction * count)));
+      return;
+    }
+    stopScrollAnimation();
+    const centre = fraction * layout.stack.height;
+    offset = clampOffset({ x: offset.x, y: size.height / 2 - centre * zoom });
   }
 
   /** The pages to have scenes for, as "first:last" positions, which changes less than the view. */
@@ -1297,17 +1472,43 @@
       );
       return;
     }
-    const isNotched =
-      event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
-      Math.max(Math.abs(delta.x), Math.abs(delta.y)) >= NOTCHED_WHEEL_PIXELS;
-    if (!isNotched) {
-      stopScrollAnimation();
-      offset = clampOffset({ x: offset.x - delta.x, y: offset.y - delta.y });
+    const isNewGesture = event.timeStamp - lastWheelTime > WHEEL_GESTURE_GAP_MS;
+    lastWheelTime = event.timeStamp;
+    const isLargeWholeStep =
+      Math.max(Math.abs(delta.x), Math.abs(delta.y)) >= NOTCHED_WHEEL_PIXELS &&
+      Number.isInteger(delta.x) &&
+      Number.isInteger(delta.y);
+    const isNotchedStep = event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || isLargeWholeStep;
+    // The kind of device is decided per gesture: a touchpad swipe starts with small steps and its
+    // fast middle sends large ones, which must still follow the fingers rather than be eased.
+    if (isNewGesture) isTouchpadGesture = !isNotchedStep;
+    else if (!isNotchedStep) isTouchpadGesture = true;
+    if (isTouchpadGesture) {
+      followWheel(delta);
       return;
     }
     const start = scrollTarget ?? offset;
     scrollTarget = clampOffset({ x: start.x - delta.x, y: start.y - delta.y });
     animateScroll();
+  }
+
+  /**
+   * Move the pages with a touchpad. Steps are gathered and applied once a frame, as touchpads send
+   * several per frame. An eased scroll still running takes the steps on, so its remaining distance
+   * is not lost.
+   */
+  function followWheel(delta: Offset) {
+    if (scrollTarget) {
+      scrollTarget = clampOffset({ x: scrollTarget.x - delta.x, y: scrollTarget.y - delta.y });
+      return;
+    }
+    pendingWheel = { x: pendingWheel.x + delta.x, y: pendingWheel.y + delta.y };
+    if (wheelFrame) return;
+    wheelFrame = requestAnimationFrame(() => {
+      wheelFrame = 0;
+      offset = clampOffset({ x: offset.x - pendingWheel.x, y: offset.y - pendingWheel.y });
+      pendingWheel = { x: 0, y: 0 };
+    });
   }
 
   function selectAtPoint(event: PointerEvent, target: PageTarget) {
@@ -1584,6 +1785,78 @@
     return entries;
   }
 
+  /** The selected objects still shown, on the page they were selected on. */
+  const selected = $derived.by(() => {
+    const ref = studio.pages.find((candidate) => pageKey(candidate) === selectionKey);
+    const found = ref ? studio.pageOf(ref) : null;
+    if (!ref || !found || !studio.selection.size) return null;
+    const removed = studio.removedFor(ref.noteKey);
+    const objects = found.page.objects.filter(
+      (object) => studio.selection.has(object.uuid) && !removed.has(object.uuid),
+    );
+    return {
+      key: pageKey(ref),
+      noteKey: ref.noteKey,
+      note: found.open.note,
+      movable: objects.filter(canMove),
+      recolourable: objects.filter(canRecolour),
+    };
+  });
+
+  /** Colours offered for recolouring the selection: the notebook's inks, then your own. */
+  const RECOLOUR_SWATCHES = 6;
+  const OPAQUE_ALPHA = 0xff000000;
+  const recolourChoices = $derived.by(() => {
+    if (!selected?.recolourable.length) return [];
+    const fromNote = noteInkColours(selected.note, false, RECOLOUR_SWATCHES);
+    return [...new Set([...fromNote, ...studio.inkColours])];
+  });
+
+  /** Where a page point is in the view, in CSS pixels; null when the page is not drawn. */
+  function viewPoint(key: string, x: number, y: number): { x: number; y: number } | null {
+    const target = pageTarget(key);
+    if (!target) return null;
+    const origin = pageOrigin(key);
+    const { viewport } = target.scene;
+    return { x: origin.x + (x - viewport.left) * zoom, y: origin.y + (y - viewport.top) * zoom };
+  }
+
+  /** The frame around the movable part of the selection, in CSS pixels in the view. */
+  const selectionFrame = $derived.by(() => {
+    void [slotsRevision, zoom, offset, layout];
+    if (studio.tool !== 'select' || !selected?.movable.length) return null;
+    const box = boundsOf(selected.movable)!;
+    const topLeft = viewPoint(selected.key, box.left, box.top);
+    const bottomRight = viewPoint(selected.key, box.right, box.bottom);
+    if (!topLeft || !bottomRight) return null;
+    return {
+      left: topLeft.x,
+      top: topLeft.y,
+      width: bottomRight.x - topLeft.x,
+      height: bottomRight.y - topLeft.y,
+    };
+  });
+
+  function moveSelection(dx: number, dy: number) {
+    if (!selected) return;
+    studio.transformObjects(selected.noteKey, selected.movable, translation(dx / zoom, dy / zoom));
+  }
+
+  function resizeSelection(scale: number, anchor: { x: number; y: number }) {
+    if (!selected) return;
+    const target = pageTarget(selected.key);
+    if (!target) return;
+    const origin = pageOrigin(selected.key);
+    const x = (anchor.x - origin.x) / zoom + target.scene.viewport.left;
+    const y = (anchor.y - origin.y) / zoom + target.scene.viewport.top;
+    studio.transformObjects(selected.noteKey, selected.movable, scaleAbout(x, y, scale));
+  }
+
+  function recolourSelection(rgb: number) {
+    if (!selected) return;
+    studio.recolourObjects(selected.noteKey, selected.recolourable, rgb);
+  }
+
   /** Remove the selected objects from the page they were selected on. */
   function removeSelection() {
     const ref = studio.pages.find((candidate) => pageKey(candidate) === selectionKey);
@@ -1643,189 +1916,11 @@
   );
 </script>
 
-<section class="flex min-w-0 flex-1 flex-col bg-base-300">
-  <div
-    class="flex flex-wrap items-center gap-1 border-b border-[var(--line)] bg-base-200 px-2 py-1"
-  >
-    <div class="relative" bind:this={selectMenuGroup}>
-      <div class="join">
-        {#each tools as tool (tool.id)}
-          <button
-            class={['btn btn-sm join-item', studio.tool === tool.id && 'btn-active btn-primary']}
-            onclick={() => (studio.tool = tool.id)}
-            title={`${tool.label} (${tool.key})`}
-            aria-label={tool.label}
-            aria-pressed={studio.tool === tool.id}
-          >
-            <tool.icon size={18} />
-          </button>
-        {/each}
-        <button
-          class={['btn btn-sm join-item', studio.tool === 'select' && 'btn-active btn-primary']}
-          onclick={() => (studio.tool = 'select')}
-          title={`${activeSelectMode.label} (L)`}
-          aria-label={activeSelectMode.label}
-          aria-pressed={studio.tool === 'select'}
-        >
-          <activeSelectMode.icon size={18} />
-        </button>
-        <button
-          class={[
-            'btn btn-sm join-item px-1.5',
-            studio.tool === 'select' && 'btn-active btn-primary',
-          ]}
-          onclick={() => (selectMenuOpen = !selectMenuOpen)}
-          title="Select mode"
-          aria-label="Choose select mode"
-          aria-haspopup="menu"
-          aria-expanded={selectMenuOpen}
-        >
-          <ChevronDown size={14} />
-        </button>
-      </div>
-      {#if selectMenuOpen}
-        <ul
-          class="menu absolute right-0 top-full z-30 mt-1 w-52 rounded-box border border-[var(--line)] bg-base-200 p-1 shadow-lg"
-          role="menu"
-          aria-label="Select mode"
-        >
-          {#each SELECT_MODES as mode (mode.id)}
-            <li role="none">
-              <button
-                role="menuitemradio"
-                aria-checked={studio.selectMode === mode.id}
-                class={[studio.selectMode === mode.id && 'menu-active']}
-                onclick={() => {
-                  studio.selectMode = mode.id;
-                  studio.tool = 'select';
-                  selectMenuOpen = false;
-                }}
-              >
-                <mode.icon size={16} />
-                <span>{mode.label}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </div>
-    <div class="join">
-      <button
-        class="btn btn-sm join-item"
-        onclick={() => studio.undo()}
-        disabled={!studio.canUndo}
-        title="Undo the last erase or stroke (Ctrl+Z)"
-        aria-label="Undo"
-      >
-        <Undo2 size={18} />
-      </button>
-      <button
-        class="btn btn-sm join-item"
-        onclick={() => studio.redo()}
-        disabled={!studio.canRedo}
-        title="Redo (Ctrl+Shift+Z)"
-        aria-label="Redo"
-      >
-        <Redo2 size={18} />
-      </button>
-    </div>
-    {#if studio.removedCount}
-      <button
-        class="btn btn-sm btn-ghost"
-        onclick={() => studio.restoreAll()}
-        title="Bring back every erased-by-hand object"
-      >
-        <RotateCcw size={18} /> Restore {studio.removedCount}
-      </button>
-    {/if}
-    {#if studio.selection.size}
-      <button class="btn btn-sm btn-error" onclick={removeSelection}>
-        Remove {studio.selection.size} selected
-      </button>
-      <button class="btn btn-sm btn-ghost" onclick={() => (studio.selection = new Set())}
-        >Cancel</button
-      >
-    {/if}
-    <div class="flex-1"></div>
-    {#if currentProgress !== null}
-      <progress class="progress progress-primary w-24" value={currentProgress} max="1"></progress>
-    {/if}
-    {#if failures.length}
-      <span
-        class="badge badge-warning"
-        title={failures.map((failure) => `${failure.uuid}: ${failure.message}`).join('\n')}
-      >
-        {failures.length} object{failures.length === 1 ? '' : 's'} not drawn
-      </span>
-    {/if}
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      aria-label="Zoom out"
-      onclick={() => zoomAt(1 / ZOOM_STEP, size.width / 2, size.height / 2)}
-    >
-      <ZoomOut size={18} />
-    </button>
-    <span class="w-12 text-center tabular-nums"
-      >{Math.round((zoom / CSS_PIXELS_PER_PAGE_UNIT) * 100)}%</span
-    >
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      aria-label="Zoom in"
-      onclick={() => zoomAt(ZOOM_STEP, size.width / 2, size.height / 2)}
-    >
-      <ZoomIn size={18} />
-    </button>
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      aria-label="Fit page"
-      title="Fit page"
-      onclick={fit}
-    >
-      <Maximize size={18} />
-    </button>
-    <button
-      class="btn btn-sm btn-ghost btn-square"
-      aria-label="Fit width"
-      title="Fit width"
-      onclick={fitWidth}
-    >
-      <MoveHorizontal size={18} />
-    </button>
-    <button
-      class={['btn btn-sm btn-ghost btn-square', studio.continuousScroll && 'btn-active']}
-      aria-label="Scroll pages continuously"
-      title="Scroll pages continuously"
-      aria-pressed={studio.continuousScroll}
-      onclick={() => setContinuousScroll(!studio.continuousScroll)}
-    >
-      <GalleryVertical size={18} />
-    </button>
-    <div class="join">
-      <button
-        class="btn btn-sm join-item"
-        aria-label="Previous page"
-        disabled={studio.currentPage === 0}
-        onclick={() => studio.currentPage--}
-      >
-        <ChevronLeft size={18} />
-      </button>
-      <span class="join-item flex items-center bg-base-100 px-2 tabular-nums">
-        {studio.currentPage + 1} / {studio.pages.length}
-      </span>
-      <button
-        class="btn btn-sm join-item"
-        aria-label="Next page"
-        disabled={studio.currentPage >= studio.pages.length - 1}
-        onclick={() => studio.currentPage++}
-      >
-        <ChevronRight size={18} />
-      </button>
-    </div>
-  </div>
+<section class="desk relative flex min-w-0 flex-1 flex-col">
   <div bind:this={container} class="relative min-h-0 flex-1 overflow-hidden">
     <canvas
       bind:this={canvas}
-      class="absolute inset-0 h-full w-full touch-none"
+      class={['absolute inset-0 h-full w-full touch-none', reader.darkPages && 'dark-pages']}
       style:cursor
       onwheel={onWheel}
       onpointerdown={onPointerDown}
@@ -1835,7 +1930,26 @@
       onpointerleave={() => (hovered = null)}
       {@attach menu(pageMenu)}
     ></canvas>
-    <div bind:this={inkGroup} class="pointer-events-none absolute inset-0">
+    {#each focusOutlines as outline (outline.id)}
+      <div
+        class={['edit-outline', `is-${outline.tone}`]}
+        style:left="{outline.left}px"
+        style:top="{outline.top}px"
+        style:width="{outline.width}px"
+        style:height="{outline.height}px"
+      >
+        {#if outline.tone !== 'edit'}
+          <span class="edit-outline-label">{outline.tone === 'ours' ? 'Yours' : 'StarNote'}</span>
+        {/if}
+      </div>
+    {/each}
+    {#if selectionFrame}
+      <SelectionFrame box={selectionFrame} onMove={moveSelection} onResize={resizeSelection} />
+    {/if}
+    <div
+      bind:this={inkGroup}
+      class={['pointer-events-none absolute inset-0', reader.darkPages && 'dark-pages']}
+    >
       <canvas bind:this={settledInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
       <canvas bind:this={tailInkCanvas} class="absolute inset-0 h-full w-full"></canvas>
     </div>
@@ -1877,9 +1991,151 @@
       </div>
     {/if}
   </div>
+  <PagePositionRail
+    marks={positionMarks}
+    thumb={positionThumb}
+    pageCount={studio.pages.length}
+    onScrub={scrubTo}
+  />
+  {#if studio.selection.size}
+    <div class="floating-bar selection-bar" role="toolbar" aria-label="Selection">
+      <span class="px-1">{studio.selection.size} selected</span>
+      {#if recolourChoices.length}
+        <div class="flex items-center gap-1" role="group" aria-label="Recolour the selection">
+          {#each recolourChoices as rgb (rgb)}
+            {@const hex = rgbHex(argbToRgba((OPAQUE_ALPHA | rgb) >>> 0))}
+            <button
+              class="h-6 w-6 rounded-full border border-[var(--line)]"
+              style:background-color={hex}
+              title={`Recolour ${selected!.recolourable.length} selected to ${hex}`}
+              aria-label={`Recolour to ${hex}`}
+              onclick={() => recolourSelection(rgb)}
+            ></button>
+          {/each}
+        </div>
+      {/if}
+      <button class="btn btn-sm btn-error" onclick={removeSelection}>Remove</button>
+      <button class="btn btn-sm btn-ghost" onclick={() => (studio.selection = new Set())}>
+        Cancel
+      </button>
+    </div>
+  {/if}
+  {#if currentProgress !== null || failures.length}
+    <div class="floating-bar page-notes" aria-live="polite">
+      {#if currentProgress !== null}
+        <progress
+          class="progress progress-primary w-24"
+          value={currentProgress}
+          max="1"
+          aria-label="Drawing the page"
+        ></progress>
+      {/if}
+      {#if failures.length}
+        <span
+          class="text-warning"
+          title={failures.map((failure) => `${failure.uuid}: ${failure.message}`).join('\n')}
+        >
+          {failures.length} object{failures.length === 1 ? '' : 's'} not drawn
+        </span>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 <style>
+  /* Dotted paper behind the pages, the grid of the app's logo. */
+  .desk {
+    background-color: var(--desk);
+    background-image: radial-gradient(circle at 1px 1px, var(--desk-dot) 1px, transparent 1.4px);
+    background-size: 1.375rem 1.375rem;
+  }
+
+  /* Dark pages on screen only: light paper turns dark and ink keeps its hue. */
+  .dark-pages {
+    filter: invert(0.9) hue-rotate(180deg);
+  }
+
+  .edit-outline {
+    position: absolute;
+    pointer-events: none;
+    border: 2px solid var(--color-primary);
+    border-radius: 0.375rem;
+  }
+  /* The page around a picked edit dims for a moment, to draw the eye to it. */
+  .edit-outline.is-edit {
+    animation: edit-spotlight 1.6s ease-out forwards;
+  }
+  @keyframes edit-spotlight {
+    from {
+      box-shadow: 0 0 0 9999px color-mix(in oklab, var(--color-base-content) 22%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 9999px transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .edit-outline.is-edit {
+      animation: none;
+    }
+  }
+  .edit-outline.is-ours {
+    border: 2px dashed var(--color-error);
+    background: color-mix(in oklab, var(--color-error) 8%, transparent);
+  }
+  .edit-outline.is-theirs {
+    border-color: var(--color-success);
+    background: color-mix(in oklab, var(--color-success) 8%, transparent);
+  }
+  .edit-outline-label {
+    position: absolute;
+    bottom: 100%;
+    left: -2px;
+    margin-bottom: 0.25rem;
+    padding: 0 0.375rem;
+    border-radius: 0.25rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    /* Both label colours are mid-tone in every theme; white reads on them in light and dark. */
+    color: white;
+    text-shadow: 0 1px 1px rgb(0 0 0 / 35%);
+  }
+  /* Your version is labelled below its box and StarNote's above, so the two never overlap. */
+  .is-ours .edit-outline-label {
+    top: 100%;
+    bottom: auto;
+    margin: 0.25rem 0 0;
+    background: var(--color-error);
+  }
+  .is-theirs .edit-outline-label {
+    background: var(--color-success);
+  }
+  .floating-bar {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 999px;
+    background: var(--color-base-100);
+    box-shadow: var(--float-shadow);
+  }
+
+  .selection-bar {
+    top: 1rem;
+    left: 50%;
+    translate: -50% 0;
+    padding-left: 1rem;
+  }
+
+  .page-notes {
+    bottom: 1.5rem;
+    left: 1rem;
+    padding-inline: 1rem;
+  }
+
   /* The view stays usable underneath while a page loads. */
   .page-loading {
     position: absolute;

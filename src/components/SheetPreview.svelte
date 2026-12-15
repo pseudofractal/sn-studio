@@ -58,7 +58,8 @@
     const print = $state.snapshot(studio.print);
     void userFonts.revision;
     const settings = printViewSettings($state.snapshot(studio.settings), print);
-    const removed = studio.removedFor(pageRef.noteKey);
+    const { open: source, removed } = studio.exportSource(found.open);
+    const page = source.note.pages[pageRef.pageIndex];
     const sheetWidth = drawWidth.current;
     const guides = showGuides ? print.margins : null;
     const run = ++generation;
@@ -66,8 +67,8 @@
       if (run !== generation) return;
       const { scene } = await prepareScene(
         studio.geometry,
-        found.open,
-        found.page,
+        source,
+        page,
         settings,
         removed,
         'pieces',

@@ -8,7 +8,7 @@
   import { APP_NAME } from '../lib/brand';
   import { userFonts } from '../lib/userFonts.svelte';
 
-  const openFonts = $derived(noteFonts(studio.notes.map((open) => open.note)));
+  const openFonts = $derived(noteFonts(studio.shownNotes.map((open) => open.note)));
   let fontInput: HTMLInputElement;
   let pendingFontTarget = $state<string | undefined>(undefined);
 
@@ -19,7 +19,7 @@
   }
 
   const summaries = $derived(
-    studio.notes.map((open) => ({
+    studio.shownNotes.map((open) => ({
       open,
       summary: summarise(open.note),
       recordings: recordings(open.note),

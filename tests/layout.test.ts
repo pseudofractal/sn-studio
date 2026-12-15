@@ -15,10 +15,10 @@ import {
 import { formatPageRange, PageRangeError, parsePageRange } from '../src/lib/pageRange';
 
 describe('panel widths', () => {
-  it('splits a wide window 10 / 60 / 30 by default', () => {
+  it('splits a wide window 18 / 58 / 24 by default', () => {
     const widths = resolveLayout(1920, defaultLayoutPreferences());
-    expect(widths.pageList).toBe(192);
-    expect(widths.sidePanel + RAIL_WIDTH).toBe(576);
+    expect(widths.pageList).toBe(346);
+    expect(widths.sidePanel + RAIL_WIDTH).toBe(461);
   });
 
   it('keeps dragged widths', () => {

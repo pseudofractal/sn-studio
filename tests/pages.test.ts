@@ -91,14 +91,51 @@ describe('page list', () => {
   });
 
   it('forgets a closed notebook in the page history', async () => {
-    await openNote('a', 2);
+    const first = await openNote('a', 2);
     const second = await openNote('b', 2);
-    studio.deletePages(keysOf(0, 3));
-    expect(order()).toEqual(['a.note:2', 'b.note:1']);
-    studio.close(second);
+    studio.deletePages(keysOf(0));
+    studio.showNote(first);
+    studio.deletePages(keysOf(0));
     expect(order()).toEqual(['a.note:2']);
+    studio.close(second);
     studio.undo();
     expect(order()).toEqual(['a.note:1', 'a.note:2']);
     expect(studio.canUndo).toBe(false);
+  });
+
+  it('shows one notebook at a time, each at its own page', async () => {
+    const first = await openNote('a', 3);
+    studio.currentPage = 2;
+    const second = await openNote('b', 2);
+    expect(studio.activeNoteKey).toBe(second);
+    expect(order()).toEqual(['b.note:1', 'b.note:2']);
+    expect(studio.currentPage).toBe(0);
+    studio.showNote(first);
+    expect(order()).toEqual(['a.note:1', 'a.note:2', 'a.note:3']);
+    expect(studio.currentPage).toBe(2);
+  });
+
+  it('undoes a page change in the notebook it was made in', async () => {
+    const first = await openNote('a', 3);
+    studio.deletePages(keysOf(1));
+    await openNote('b', 2);
+    studio.undo();
+    expect(studio.activeNoteKey).toBe(first);
+    expect(order()).toEqual(['a.note:1', 'a.note:2', 'a.note:3']);
+  });
+
+  it('shows the next tab when the notebook on screen closes', async () => {
+    const first = await openNote('a', 1);
+    const second = await openNote('b', 1);
+    const third = await openNote('c', 1);
+    studio.showNote(second);
+    studio.close(second);
+    expect(studio.activeNoteKey).toBe(third);
+    studio.close(third);
+    expect(studio.activeNoteKey).toBe(first);
+    studio.showHome();
+    studio.close(first);
+    expect(studio.activeNoteKey).toBeNull();
+    expect(studio.isHomeShown).toBe(false);
   });
 });
