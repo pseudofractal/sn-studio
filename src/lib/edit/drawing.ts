@@ -228,8 +228,10 @@ function countPageInk(objects: readonly PageObject[]): PageInk {
 }
 
 /** A few colours to start from when a note has little ink of its own. */
-const STARTER_INK: readonly number[] = [0x000000, 0x1e66f5, 0xd20f39, 0x40a02b, 0x8839ef];
-const STARTER_HIGHLIGHTER: readonly number[] = [0xffd60a, 0x7ee787, 0xff8fc7, 0x79c0ff, 0xffa657];
+export const STARTER_INK: readonly number[] = [0x000000, 0x1e66f5, 0xd20f39, 0x40a02b, 0x8839ef];
+export const STARTER_HIGHLIGHTER: readonly number[] = [
+  0xffd60a, 0x7ee787, 0xff8fc7, 0x79c0ff, 0xffa657,
+];
 
 /**
  * Colours to offer for a pen: the note's own for that kind of pen (highlighter or ink), most used

@@ -204,3 +204,49 @@ export const MOCHA_TO_LATTE: Record<string, string> = {
 export const LATTE_TO_MOCHA: Record<string, string> = Object.fromEntries(
   Object.entries(MOCHA_TO_LATTE).map(([mocha, latte]) => [latte, mocha]),
 );
+
+/** Hue in degrees (0 to 360), saturation and value from 0 to 1. */
+export interface Hsv {
+  h: number;
+  s: number;
+  v: number;
+}
+
+const DEGREES_PER_TURN = 360;
+const HUE_SECTOR_DEGREES = 60;
+
+/** A `0xRRGGBB` colour as hue, saturation and value. Greys keep hue 0. */
+export function rgbToHsv(rgb: number): Hsv {
+  const r = ((rgb >> 16) & 0xff) / BYTE;
+  const g = ((rgb >> 8) & 0xff) / BYTE;
+  const b = (rgb & 0xff) / BYTE;
+  const max = Math.max(r, g, b);
+  const chroma = max - Math.min(r, g, b);
+  let hueSector = 0;
+  if (chroma > 0) {
+    if (max === r) hueSector = ((g - b) / chroma + 6) % 6;
+    else if (max === g) hueSector = (b - r) / chroma + 2;
+    else hueSector = (r - g) / chroma + 4;
+  }
+  return { h: hueSector * HUE_SECTOR_DEGREES, s: max === 0 ? 0 : chroma / max, v: max };
+}
+
+/** Hue, saturation and value as a `0xRRGGBB` colour. */
+export function hsvToRgb({ h, s, v }: Hsv): number {
+  const hue = ((h % DEGREES_PER_TURN) + DEGREES_PER_TURN) % DEGREES_PER_TURN;
+  const channel = (offset: number) => {
+    const k = (offset + hue / HUE_SECTOR_DEGREES) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  const byte = (value: number) => Math.round(Math.min(1, Math.max(0, value)) * BYTE);
+  return ((byte(channel(5)) << 16) | (byte(channel(3)) << 8) | byte(channel(1))) >>> 0;
+}
+
+/** `#rrggbb`, `rrggbb` or `#rgb` typed by hand as `0xRRGGBB`, or null when it is not one. */
+export function parseTypedHex(text: string): number | null {
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text.trim());
+  if (!match) return null;
+  const digits =
+    match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join('') : match[1];
+  return parseInt(digits, 16);
+}
