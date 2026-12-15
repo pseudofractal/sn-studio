@@ -226,7 +226,7 @@ export const startTopics: readonly HelpTopic[] = [
         items: [
           '**Switching:** click a tab, press [[Ctrl+Tab]] or [[Ctrl+Shift+Tab]], or use [[Ctrl+Page Down]] and [[Ctrl+Page Up]]. Each notebook keeps its own page and its own undo history.',
           '**Closing:** click the cross on a tab, press [[Ctrl+W]], or middle-click the tab. Right-click a tab for **Close** and **Close other notebooks**. Closing a notebook shows the next one; closing the last one returns to the start page.',
-          '**Opening another:** the **+** beside the tabs opens a `.note` file, the same as [[Ctrl+O]].',
+          '**Opening another:** open a `.note` file with [[Ctrl+O]], the open box on the start page, or by dropping it on the window. The **+** beside the tabs and the star at the left both go back to the start page.',
           '**Home:** click the star tab, press [[Alt+Home]], or close every notebook.',
         ],
       },

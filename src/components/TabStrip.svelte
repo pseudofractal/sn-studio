@@ -126,10 +126,10 @@
     {/each}
   </div>
   <button
-    class="tool open-button"
-    aria-label="Open a .note file"
-    title="Open a .note file (Ctrl+O)"
-    onclick={() => void notebooks.choose()}
+    class="tool start-button"
+    aria-label="Start page"
+    title="Start page (Alt+Home)"
+    onclick={() => studio.showHome()}
   >
     <Plus size={18} />
   </button>
@@ -379,7 +379,7 @@
     }
   }
 
-  .open-button {
+  .start-button {
     flex: none;
     margin: 0 0 0.25rem 0.25rem;
   }

@@ -95,7 +95,8 @@ settings. The Reading tab brings the side bar, scrolling, two pages and dark pag
 and Sync controls whether opening a synced notebook checks Google Drive automatically.
 
 Each open notebook is a tab along the top, like a browser's; the star at the left end of the tabs
-goes back to the start page, and **+** opens a `.note` file. Under the tabs is the reading toolbar:
+and the **+** beside them both go back to the start page. Open a `.note` file with **Ctrl+O**, the
+open box on the start page, or by dropping it on the window. Under the tabs is the reading toolbar:
 the side bar, the page field, zoom and the reading options on the left; search, the sync and edits
 status, **Studio** (the recolour, show and hide, page, write, edits and info panels) and **Export**
 (PDF or images, print, a `.note` copy, replay video) on the right. The round button at the bottom of
