@@ -72,6 +72,16 @@ folder's notebooks, with **Browse folders** to find any of them by its StarNote 
 a box to open another: click it, or drop a file anywhere on the window. What the app can do is
 under **About** (the info button at the top right).
 
+Help is built into the app: click the question mark button at the top right, or press `?` for
+**Keyboard shortcuts** or `Ctrl+/` for Help. The dialog has 16 searchable, illustrated pages
+covering shortcuts, the start page and tabs, getting around, reading options, where edits go,
+resolving conflicts, sync and StarNote, writing, export and print recipes, export formats, colours,
+files and troubleshooting. The sync pages have separate **Windows**, **macOS** and **Linux** tabs
+that open on this computer's tab: **Sync and StarNote** explains what changes on each system,
+**Set up Google Drive sync** gives the full setup steps, and **Sync troubleshooting** has checks
+for each. Help ships with the app, so it works offline. The status button and About link to the
+relevant pages.
+
 Each open notebook is a tab along the top, like a browser's; the star at the left end of the tabs
 goes back to the start page, and **+** opens a `.note` file. Under the tabs is the reading toolbar:
 the side bar, the page field, zoom and the reading options on the left; search, the sync and edits
@@ -203,32 +213,38 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
   top right.
 - **Keep your work:** An edit journal that keeps every change as you make it, dated `.note`
   copies, a start page that reopens notebooks where you left them, presets, and resizable panels.
+- **Help:** A built-in searchable Help dialog with 16 illustrated pages on shortcuts, the start
+  page and tabs, getting around, reading options, edits and conflicts, writing, export recipes and
+  formats, colours, files and troubleshooting. Sync and StarNote has three pages with Windows,
+  macOS and Linux tabs for how syncing works, full setup steps and troubleshooting.
 
 ## Keyboard shortcuts
 
-| Keys                                | Action                                 |
-| ----------------------------------- | -------------------------------------- |
-| `Ctrl+O`                            | Open a `.note` file                    |
-| `Ctrl+Tab`, `Ctrl+Page Down` / `Up` | Next / previous notebook tab           |
-| `Ctrl+W`                            | Close the notebook                     |
-| `Alt+Home`                          | Start page                             |
-| `←`, `→`, `Page Up`, `Page Down`    | Previous / next page                   |
-| `Home` / `End`                      | First / last page                      |
-| `Ctrl+G`                            | Page field: a number, heading or words |
-| `Ctrl+F`                            | Search the notebook                    |
-| `Ctrl+B`                            | Show or hide the side bar              |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`      | Zoom in / out / printed size           |
-| `W` / `Shift+W`                     | Fit width / fit page                   |
-| `T`, `D`, `F`                       | Two pages, dark pages, full screen     |
-| `V`, `P`, `E`, `L`                  | Move, write, erase, select tools       |
-| `1`–`6`                             | Pick a pen                             |
-| `[` / `]`                           | Thinner / thicker pen                  |
-| `Esc`                               | Put the pens away                      |
-| `Ctrl+Z` / `Ctrl+Shift+Z`, `Y`      | Undo / redo                            |
-| `Ctrl+.`                            | Show or hide the studio panels         |
-| `Ctrl+E` / `Ctrl+P` / `Ctrl+S`      | Export / print / save a `.note` copy   |
-| `Delete` / `Backspace`              | Delete picked pages (in the side bar)  |
-| `Menu` / `Shift+F10`                | Context menu for focused item          |
+| Keys                                | Action                                   |
+| ----------------------------------- | ---------------------------------------- |
+| `Ctrl+O`                            | Open a `.note` file                      |
+| `Ctrl+Tab`, `Ctrl+Page Down` / `Up` | Next / previous notebook tab             |
+| `Ctrl+W`                            | Close the notebook                       |
+| `Alt+Home`                          | Start page                               |
+| `?`                                 | Keyboard shortcuts (outside text fields) |
+| `Ctrl+/`                            | Help                                     |
+| `←`, `→`, `Page Up`, `Page Down`    | Previous / next page                     |
+| `Home` / `End`                      | First / last page                        |
+| `Ctrl+G`                            | Page field: a number, heading or words   |
+| `Ctrl+F`                            | Search the notebook                      |
+| `Ctrl+B`                            | Show or hide the side bar                |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`      | Zoom in / out / printed size             |
+| `W` / `Shift+W`                     | Fit width / fit page                     |
+| `T`, `D`, `F`                       | Two pages, dark pages, full screen       |
+| `V`, `P`, `E`, `L`                  | Move, write, erase, select tools         |
+| `1`–`6`                             | Pick a pen                               |
+| `[` / `]`                           | Thinner / thicker pen                    |
+| `Esc`                               | Put the pens away                        |
+| `Ctrl+Z` / `Ctrl+Shift+Z`, `Y`      | Undo / redo                              |
+| `Ctrl+.`                            | Show or hide the studio panels           |
+| `Ctrl+E` / `Ctrl+P` / `Ctrl+S`      | Export / print / save a `.note` copy     |
+| `Delete` / `Backspace`              | Delete picked pages (in the side bar)    |
+| `Menu` / `Shift+F10`                | Context menu for focused item            |
 
 On macOS, use `Cmd` instead of `Ctrl`.
 

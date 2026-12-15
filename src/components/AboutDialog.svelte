@@ -1,8 +1,12 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte';
+  import { ChevronRight, CircleQuestionMark, X } from '@lucide/svelte';
   import { APP_NAME, DISCLAIMER } from '../lib/brand';
+  import type { HelpTopicId } from '../lib/help/types';
 
-  const { onClose }: { onClose: () => void } = $props();
+  const {
+    onClose,
+    onOpenHelp,
+  }: { onClose: () => void; onOpenHelp: (topicId: HelpTopicId) => void } = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -10,9 +14,10 @@
     dialog.showModal();
   });
 
-  const abilityGroups = [
+  const abilityGroups: { title: string; helpTopic: HelpTopicId; items: string[] }[] = [
     {
       title: 'Read',
+      helpTopic: 'around',
       items: [
         'Notebooks side by side in tabs',
         'Two pages at once, like a book',
@@ -22,6 +27,7 @@
     },
     {
       title: 'Recolour',
+      helpTopic: 'colours',
       items: [
         'Change any ink or page colour',
         'Apply one of 30 colour themes',
@@ -31,6 +37,7 @@
     },
     {
       title: 'Leave things out',
+      helpTopic: 'colours',
       items: [
         'Hide highlighters or a single pen',
         'Hide the dots, lines or pictures',
@@ -40,6 +47,7 @@
     },
     {
       title: 'Write and arrange',
+      helpTopic: 'writing',
       items: [
         "Write with the app's six pens",
         'Erase, move, resize and recolour',
@@ -49,6 +57,7 @@
     },
     {
       title: 'Print and export',
+      helpTopic: 'export',
       items: [
         'Print on any paper size',
         'Greyscale or black ink',
@@ -79,7 +88,15 @@
     <section class="grid gap-x-8 gap-y-5 sm:grid-cols-2" aria-label="What it does">
       {#each abilityGroups as group (group.title)}
         <div>
-          <h3 class="mb-1 font-semibold">{group.title}</h3>
+          <h3 class="mb-1 font-semibold">
+            <button
+              class="about-topic"
+              title={`Open Help: ${group.title}`}
+              onclick={() => onOpenHelp(group.helpTopic)}
+            >
+              {group.title}<ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </h3>
           <ul class="list-disc space-y-0.5 pl-5">
             {#each group.items as item (item)}
               <li>{item}</li>
@@ -88,9 +105,38 @@
         </div>
       {/each}
     </section>
-    <p class="muted">{DISCLAIMER}</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="muted">{DISCLAIMER}</p>
+      <button class="btn btn-sm" onclick={() => onOpenHelp('overview')}>
+        <CircleQuestionMark size={16} /> Open Help
+      </button>
+    </div>
   </div>
   <form method="dialog" class="modal-backdrop">
     <button>close</button>
   </form>
 </dialog>
+
+<style>
+  .about-topic {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+  }
+
+  .about-topic:hover {
+    color: var(--color-primary);
+  }
+
+  .about-topic:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+</style>

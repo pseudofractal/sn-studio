@@ -1,10 +1,22 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { Download, FileUp, Home, Moon, Printer, Redo2, Save, Sun, Undo2 } from '@lucide/svelte';
+  import {
+    CircleQuestionMark,
+    Download,
+    FileUp,
+    Home,
+    Moon,
+    Printer,
+    Redo2,
+    Save,
+    Sun,
+    Undo2,
+  } from '@lucide/svelte';
   import { studio } from './lib/studio.svelte';
   import { reader } from './lib/reader.svelte';
   import { appearance } from './lib/appearance.svelte';
   import { desktop } from './lib/desktop/api';
+  import { help } from './lib/help.svelte';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
   import { userFonts } from './lib/userFonts.svelte';
@@ -87,7 +99,8 @@
     } else if (key === 'o') void notebooks.choose();
     else if (key === 'w' && isReading && studio.activeNoteKey) {
       void notebooks.close(studio.activeNoteKey);
-    } else if (key === 'f' && isReading) reader.openSearch();
+    } else if (key === '/') help.open('shortcuts');
+    else if (key === 'f' && isReading) reader.openSearch();
     else if (key === 'g' && isReading) reader.focusPageField();
     else if (key === 'b' && isReading) reader.toggleRail();
     else if (key === '.' && isReading) toggleStudio();
@@ -119,6 +132,11 @@
       return;
     }
     if (target.closest('input, textarea, select, dialog')) return;
+    if (event.key === '?' && !withCommand && !event.altKey) {
+      event.preventDefault();
+      help.open('shortcuts');
+      return;
+    }
     if (!isNotebookShown) return;
     const isRedo = withCommand && ((key === 'z' && event.shiftKey) || key === 'y');
     const penNumber = Number(event.key);
@@ -233,6 +251,12 @@
       },
       'separator',
       {
+        label: 'Help',
+        icon: CircleQuestionMark,
+        shortcut: '?',
+        action: () => help.open(),
+      },
+      {
         label: `Switch to the ${themeName} theme`,
         icon: appearance.theme === 'mocha' ? Sun : Moon,
         action: () => appearance.toggle(),
@@ -269,6 +293,7 @@
   {#if !reader.isFullScreen}
     <TabStrip
       onExportFolder={() => (isArchiveOpen = true)}
+      onHelp={() => help.open()}
       onAbout={() => (isAboutOpen = true)}
       onSettings={() => (isSettingsOpen = true)}
     />
@@ -304,7 +329,29 @@
 
   {#if isAboutOpen}
     {#await import('./components/AboutDialog.svelte') then { default: AboutDialog }}
-      <AboutDialog onClose={() => (isAboutOpen = false)} />
+      <AboutDialog
+        onClose={() => (isAboutOpen = false)}
+        onOpenHelp={(topicId) => {
+          isAboutOpen = false;
+          help.open(topicId);
+        }}
+      />
+    {/await}
+  {/if}
+
+  {#if help.isOpen}
+    {#await import('./components/HelpDialog.svelte') then { default: HelpDialog }}
+      <HelpDialog
+        onClose={() => help.close()}
+        onOpenSetup={() => {
+          help.close();
+          isSyncSetupOpen = true;
+        }}
+        onOpenSettings={() => {
+          help.close();
+          isSettingsOpen = true;
+        }}
+      />
     {/await}
   {/if}
 

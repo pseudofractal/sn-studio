@@ -4,8 +4,9 @@
    * StarNote (the sync ring, which syncs when clicked), whether the edits made here are kept, and
    * whether any of them clash with changes made in StarNote. The details open under it.
    */
-  import { Check, FileClock, RotateCcw, TriangleAlert } from '@lucide/svelte';
+  import { Check, CircleQuestionMark, FileClock, RotateCcw, TriangleAlert } from '@lucide/svelte';
   import { notebookSync, syncLabel } from '../lib/desktop/notebookSync.svelte';
+  import { help } from '../lib/help.svelte';
   import { studio } from '../lib/studio.svelte';
   import EditsStatus from './EditsStatus.svelte';
   import Popover from './Popover.svelte';
@@ -75,6 +76,15 @@
                   Drive has copied them.
                 {/if}
               </p>
+              <button
+                class="help-link"
+                onclick={() => {
+                  close();
+                  help.open('sync');
+                }}
+              >
+                <CircleQuestionMark size={16} /> How sync works
+              </button>
             </div>
           </section>
         {/if}
@@ -94,6 +104,15 @@
                 <RotateCcw size={16} /> Bring back {erasedCount} erased
               </button>
             {/if}
+            <button
+              class="help-link"
+              onclick={() => {
+                close();
+                help.open('edits');
+              }}
+            >
+              <CircleQuestionMark size={16} /> How edits are kept
+            </button>
           </div>
         </section>
         <section class="status-row">
@@ -111,15 +130,26 @@
                 {conflictsText} with changes made in StarNote since. Each needs you to keep your edit
                 or StarNote's.
               </p>
-              <button
-                class="btn btn-sm btn-primary mt-2"
-                onclick={() => {
-                  studio.sidePanelSection = 'edits';
-                  close();
-                }}
-              >
-                Show conflicts
-              </button>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  class="btn btn-sm btn-primary mt-2"
+                  onclick={() => {
+                    studio.sidePanelSection = 'edits';
+                    close();
+                  }}
+                >
+                  Show conflicts
+                </button>
+                <button
+                  class="help-link mt-2"
+                  onclick={() => {
+                    close();
+                    help.open('edits');
+                  }}
+                >
+                  <CircleQuestionMark size={16} /> What conflicts mean
+                </button>
+              </div>
             {:else}
               <p>None.</p>
             {/if}
@@ -182,5 +212,29 @@
     margin: 0;
     color: var(--muted);
     line-height: 1.45;
+  }
+
+  .help-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--color-primary);
+    font: inherit;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .help-link:hover {
+    text-decoration: underline;
+  }
+
+  .help-link:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 </style>

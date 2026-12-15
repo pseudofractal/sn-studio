@@ -3,7 +3,16 @@
    * The window's top strip: Home, a tab for each open notebook, a button to open another, and the
    * app-wide buttons. Notebooks stay open behind Home and behind each other's tabs.
    */
-  import { FolderOutput, Info, Moon, Plus, Settings, Sun, X } from '@lucide/svelte';
+  import {
+    CircleQuestionMark,
+    FolderOutput,
+    Info,
+    Moon,
+    Plus,
+    Settings,
+    Sun,
+    X,
+  } from '@lucide/svelte';
   import { appearance } from '../lib/appearance.svelte';
   import { APP_NAME } from '../lib/brand';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
@@ -15,9 +24,15 @@
 
   let {
     onExportFolder,
+    onHelp,
     onAbout,
     onSettings,
-  }: { onExportFolder: () => void; onAbout: () => void; onSettings: () => void } = $props();
+  }: {
+    onExportFolder: () => void;
+    onHelp: () => void;
+    onAbout: () => void;
+    onSettings: () => void;
+  } = $props();
 
   const isHomeActive = $derived(studio.isHomeShown || studio.notes.length === 0);
 
@@ -126,6 +141,9 @@
       title="Export every notebook in a StarNote folder as PDFs"
     >
       <FolderOutput size={18} />
+    </button>
+    <button class="tool" onclick={onHelp} aria-label="Help" title="Help (?)">
+      <CircleQuestionMark size={18} />
     </button>
     <button
       class="tool"
