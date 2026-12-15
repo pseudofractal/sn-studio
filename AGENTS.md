@@ -85,23 +85,39 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   pixel budget). PDF export and printing embed those pages as vectors (`pdf.ts`), SVG export as
   PNG images. `vite.config.ts` serves pdf.js's helper files at `pdfjs/` and copies them into the
   build, so no file comes from another site.
-- `src/lib/studio.svelte.ts` — application state, with undo and redo and per-note edit
-  revisions; `src/lib/notebooks.svelte.ts` — opening, the recent shelf, saving dated `.note`
+- `src/lib/studio.svelte.ts` — application state: each note's read-only base, its edit layers and
+  their composition, undo and redo, and what exports take (`exportSource`, `editedSource`);
+  `src/lib/edit/layers.ts` — the layer model: draw, erase, transform and recolour edits, each
+  naming the `modifiedMs` of the objects it acted on, and undo, redo, drop and rebase layers that
+  act on an edit; `composeLayers` stacks them on the base and reports conflicts where StarNote
+  changed or deleted an edited object since (an erase of a deleted object is dropped silently);
+  `src/lib/edit/conflicts.ts` — conflicts as Edits panel items; `src/lib/edit/objectEdits.ts` —
+  which objects can be moved or recoloured, and the move and resize matrices;
+  `src/lib/notebooks.svelte.ts` — opening, the recent shelf, saving dated `.note`
   copies and closing; `src/lib/journal.svelte.ts` — the edit journal: small dated gzip entries
-  per notebook in the save folder, replayed when the notebook opens again (the entry format and
-  replay are in `src/lib/journalEntries.ts`);
+  per notebook in the save folder, replayed when the notebook opens again (version 2 entries
+  hold layers; version 1 entries, from before layers, are read as erase and draw layers by
+  `layersFromEntries`; the v1 format is in `src/lib/journalEntries.ts`);
   `src/lib/userFonts.svelte.ts` — user-supplied `.ttf`/`.otf` fonts kept by the desktop app;
   `src/lib/saveFile.ts` — the save dialog; `src/lib/layout.ts` — panel widths;
   `src/lib/appearance.svelte.ts` — the dark, light or system theme;
   `src/lib/pageRange.ts` — page range text; `src/lib/storageMigration.ts` — copies settings
   saved under the old name (Inkstar).
-- `src/components/` — Svelte 5 components (runes). `SidePanel.svelte` holds the sections
-  (`ColourPanel`, `WritePanel`, `ExportPanel` and others); `Logo` draws the header mark in
+- `src/components/` — Svelte 5 components (runes). The reading view: `TabStrip` (notebook tabs,
+  the start page tab, and the export folder, About, Settings and theme buttons), `ReaderToolbar`
+  (with `PageField`, `StatusSpot`, `Popover` menus and the actions in `readerActions.ts`),
+  `ReaderRail` (the side bar: `PageList`, `ContentsView`, `SearchView`), `PageView` (the pages,
+  with `PagePositionRail`) and `PenPalette`, laid out by `EditorWorkspace`; their shared state
+  (side bar, two pages, dark pages, full screen, zoom, search) is `src/lib/reader.svelte.ts`, and
+  contents and text search live in `src/lib/reading/`. `SidePanel.svelte` (the studio panels)
+  holds the sections (`ColourPanel`, `WritePanel`, `ExportPanel` and others); `Logo` draws the mark in
   Mocha or Latte (kept in sync with `public/icon.svg`, which stays Mocha for the browser icon);
-  `PenSample` draws a pen's sample stroke; `EditsStatus` (journal state and "Save .note copy") is
+  `PenSample` draws a pen's sample stroke; `EditsPanel` lists each notebook's edits and
+  conflicts; `SelectionFrame` moves and resizes the selection; `ExportEditsChoice` picks the
+  edited or StarNote notebook for export and print; `EditsStatus` (journal state and "Save .note copy") is
   shared by the Write and Export sections; `SettingsDialog` holds `SettingsFolders` (sync, StarNote, save and
   export folders, each a `FolderSetting`) and `SettingsPreferences` (theme, finger writing, recent
-  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page with the recent and synced notebooks;
+  shelf, panel widths), each setting a `SettingsSection`; `Welcome` is the start page: the notebook opened last (`notebooks.notePlace` keeps the page each notebook was left on, with a picture of it), other recent notebooks, the synced notebooks with `LibraryDialog` grouping them by StarNote library folder (read from backups by `syncLibrary.readFolders`), local files, and the open-file box; `AboutDialog` holds what the app does;
   `SyncSetupDialog` is the Google Drive setup guide (`SyncSetupWindows`, `SyncSetupMac`, and for
   Linux `LinuxSetupSummary`, `SyncSetupLinux`, `LinuxGoogleClient`, `LinuxInstallRclone`,
   `LinuxKeepCopied`; shared `SetupStep`, `GuideLink`, `CommandBlock`, `FindStarNoteFolder`;
@@ -127,7 +143,7 @@ There is no browser build: the page always runs inside the desktop shell, so cod
   export (`pdfImport.test.ts`), settings migration, sync folder replay and its `.note` writer
   (`syncFolder.test.ts`; `syncParity.test.ts` checks both against real backups), and
   parity with the Python reference. `noteFixture.ts` builds
-  small synthetic notes. `shapes.test.ts` covers every shape geometry. `desktop.test.ts` covers the main process (path guards, the journal,
+  small synthetic notes. `shapes.test.ts` covers every shape geometry. `layers.test.ts` covers stacking edit layers, undo and redo, conflicts and their resolution, and reading version 1 journals. `desktop.test.ts` covers the main process (path guards, the journal,
   reading plain, wrapped, library and zip64 backups) through the compiled modules:
   `buildDesktop.ts` runs `tsc -p desktop` before the tests and `desktopModules.ts` loads
   `dist-desktop/`, because Vite cannot load `.cts` files.

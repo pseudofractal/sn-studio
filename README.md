@@ -2,7 +2,8 @@
 
 An unofficial desktop studio for StarNote `.note` notebooks: recolour, filter, write, print, and
 export to PDF, PNG, SVG, or JSON, and follow StarNote's Google Drive sync folder as it changes.
-Everything runs on your computer; the window makes no network requests.
+Everything runs on your computer; the window makes no network requests. With the Linux guide's
+rclone copy, the app starts rclone to bring an open notebook up to date (see Privacy).
 
 SN Studio is not made by or affiliated with the makers of StarNote.
 
@@ -64,15 +65,30 @@ npm run icons         # redraw build/icon*.png and public/icon.png from the SVG 
 build needs a Mac. Pushing a tag `v<version>` that matches `package.json` runs
 `.github/workflows/release.yml`, which builds all three platforms and drafts a release with them.
 
-Open `.note` files with **Open notes**, by dropping them on the window, or from the recent shelf.
-Several notebooks can be open at once.
+The start page shows the notebook you opened last, as a large picture of the page you left it on;
+**Continue** opens it there. Beside it are your other recent notebooks and the StarNote sync
+folder's notebooks, with **Browse folders** to find any of them by its StarNote library folder
+(read from your backups). Along the bottom are the `.note` files you opened from this computer and
+a box to open another: click it, or drop a file anywhere on the window. What the app can do is
+under **About** (the info button at the top right).
+
+Each open notebook is a tab along the top, like a browser's; the star at the left end of the tabs
+goes back to the start page, and **+** opens a `.note` file. Under the tabs is the reading toolbar:
+the side bar, the page field, zoom and the reading options on the left; search, the sync and edits
+status, **Studio** (the recolour, show and hide, page, write, edits and info panels) and **Export**
+(PDF or images, print, a `.note` copy, replay video) on the right. The round button at the bottom of
+the page opens the pens; Esc puts them away. The pen bar holds up to ten inks and ten line
+widths: click one to use it, double-click it (or right-click) to change it with a colour wheel, a
+hex code or a width slider, and **+** adds one. Its palette button fills the inks from your colours,
+the notebook's inks, a colour theme or a palette file. Ink pens and the highlighter keep their own
+inks, and each pen its own widths.
 
 ## The sync folder
 
 SN Studio can follow StarNote's Google Drive sync folder. Bring the folder to your computer
-yourself, with Google Drive for desktop, rclone, or a similar tool, then choose it on the start
-page (the `StarNote` folder, or any folder above `sync/v1/<account>/document`). **Set up Google
-Drive sync** on the start page walks through it:
+yourself, with Google Drive for desktop, rclone, or a similar tool, then choose it in the setup
+guide or in **Settings** (the `StarNote` folder, or any folder above
+`sync/v1/<account>/document`). **Set up sync** on the start page opens the guide:
 
 - **Windows and macOS:** turn on sync in StarNote, install Drive for desktop, make the `StarNote`
   folder available offline, and find it on this computer.
@@ -91,17 +107,47 @@ AI agent. A pasted client secret is replaced by a placeholder. Notebooks update 
 soon as the copy on your computer changes, which depends on how often your sync tool pulls from
 Drive.
 
+With the Linux guide's copy in `~/StarNote`, a ring next to undo and redo shows where an open
+synced notebook stands with Drive, and a click syncs it now. The app runs `rclone copy` for that
+one notebook's folder when the notebook opens and when the ring is clicked. A short turning arc
+means rclone is checking Drive. A growing arc shows how much of the new files it has copied. A
+green ring means the notebook was up to date at the last check, and a red ring with an
+exclamation mark means the sync failed. Hover over the ring for the time of the last sync, the
+reason for a failure, and a countdown to the copy timer's next run (asked of systemd). The ring is
+not shown for other sync folders, on Windows and macOS, or in the Flatpak build.
+
 The folder holds no notebook titles. A notebook takes the title of its newest manual backup
 (`<title>_<date>.note` in the `StarNote` folder), else the name of its PDF, else a short ID.
 
 ## Where your edits go
 
+The notebook from Drive is read-only. Each edit made here (a stroke written, an object erased,
+moved, resized or recoloured, and each undo and redo) is a layer on top of it, kept in order.
+The page you see is the notebook with every layer applied.
+
+When StarNote changes the notebook after you edit it, the layers are applied to the new version:
+
+- If StarNote made the same change (you erased a stroke and it was deleted in StarNote too), your
+  edit goes away silently.
+- If StarNote changed or deleted an object you edited, the StarNote version is shown and the
+  **Edits** panel (and the status button in the toolbar) lists the clash. Apply your edit again
+  to the new version, or keep the StarNote version and drop your edit.
+
+The **Edits** panel lists the edits as a history, newest first, with a heading for each day.
+Writing on one page with one pen and no pause longer than two minutes is one entry ("Wrote 24
+strokes with the ballpoint"). Pick an entry to scroll to it; the page view outlines it. Its
+dropdown gives the details: the pen, ink and width, how far something moved, the colour before
+and after, and whether the edit is shown, undone or discarded. A conflict shows your edit and the
+StarNote version line by line, like a diff: yours in red, StarNote's in green. The page outlines
+both, labelled **Yours** and **StarNote**. Filter by kind of edit, by status or to the current
+page, and switch between newest and oldest first.
+
 Edits are kept in a save folder, `StarNote/SN Studio` by default (`Documents/SN Studio` before a
 sync folder is chosen); **Settings** changes it.
 
-- **Journal:** every stroke written or erased is kept within a second, as a small dated entry
-  under `journal/<notebook>/<yyyy-mm>/`. Opening the notebook again replays them, so nothing is
-  lost when the window closes.
+- **Journal:** every layer is kept within a second, as a small dated entry under
+  `journal/<notebook>/<yyyy-mm>/`. Opening the notebook again replays them, with the undo history,
+  so nothing is lost when the window closes.
 - **Dated copies:** **Save .note copy** writes the whole notebook with its edits as
   `<title>_<yyyy-mm-dd_hh_mm_ss>.note`, named like StarNote's backups. A notebook from the sync
   folder is written as a new `.note` from the folder, with the title, page order and library
@@ -114,7 +160,9 @@ warns about this.
 ## Privacy
 
 Nothing leaves your computer: no uploads, analytics, remote fonts, or network requests (the window
-blocks them). SN Studio stores:
+blocks them). The one exception is rclone. With the Linux guide's copy, the app runs `rclone copy`
+for a synced notebook when it opens and when you click the sync ring, and rclone downloads from
+your Drive with its read-only sign-in. The app does not read rclone's config. SN Studio stores:
 
 - **Settings** (theme, layout, pens, colours, presets, print options) in the window's
   `localStorage`, and the sync, save and export folders in `settings.json` in its user data
@@ -132,35 +180,55 @@ blocks them). SN Studio stores:
 - **Show and hide:** Toggle page colour, template dots/lines, PDF pages, pictures, text boxes, stickers,
   tables, tags, tape, pen kinds, ink colours, or stroke widths. Show erased ink in red or play/save
   voice recordings in Info.
-- **Read:** Scroll through every page in one column, or turn off continuous scrolling to show one
-  page at a time. The page counter and page list follow the page that fills most of the view.
+- **Read:** Scroll through every page in one column, show two pages side by side like an open
+  book, or turn off continuous scrolling to show one page at a time. Dark pages invert the page
+  colours for reading at night, and full screen hides everything but the pages. The side bar has the
+  page thumbnails, the contents of an imported PDF (its bookmarks), and search through the PDF's
+  text and typed text boxes. The page field takes a page number, a heading from the contents, or
+  words to search for. The bar at the right edge shows where you are, with marks at chapters and
+  search matches; drag it to move through the notebook.
 - **Write and arrange:** Draw with six pens (stylus pressure-sensitive) and your own colour palette,
-  erase by stroke or selection (click, freeform lasso, or rectangle) with undo, combine notebooks,
+  select strokes, shapes, tape, pictures and stickers (click, freeform lasso, or rectangle) to
+  erase, move, resize or recolour them, with undo, combine notebooks,
   reorder/crop/delete pages, and change templates. Right-click (or Shift+F10 / Menu key) for
   context menus.
 - **Print and export:** Preview and print on standard or page sizes with margins, trimming, page
   numbers, and colour/greyscale/print/black-ink modes. Export PDF, PNG, layered SVG, JSON, replay
-  video, or `.note` (keep your original `.note` as a backup).
+  video, or `.note` (keep your original `.note` as a backup). Each export and print takes the
+  notebook with your edits (the default) or the StarNote copy without them.
 - **Export a StarNote folder as PDFs:** Choose the StarNote folder from your Drive and an empty
   folder, and every notebook in its backups becomes a PDF in a subfolder named after its library
   folder in StarNote (`Classes/Thesis.pdf`). Notebooks' own backups and whole-library backups are
-  both read, and the newest backup of each notebook is used. Open it from the folder button in the
-  header or **Export as PDFs** on the start page.
+  both read, and the newest backup of each notebook is used. Open it from the folder button at the
+  top right.
 - **Keep your work:** An edit journal that keeps every change as you make it, dated `.note`
-  copies, a recent notebooks shelf, presets, and resizable panels.
+  copies, a start page that reopens notebooks where you left them, presets, and resizable panels.
 
 ## Keyboard shortcuts
 
-| Keys                             | Action                            |
-| -------------------------------- | --------------------------------- |
-| `V`, `P`, `E`, `L`               | Move, write, erase, select tools  |
-| `1`–`6`                          | Pick a pen                        |
-| `[` / `]`                        | Thinner / thicker pen             |
-| `←`, `→`, `Page Up`, `Page Down` | Previous / next page              |
-| `Ctrl+Z` / `Ctrl+Shift+Z`, `Y`   | Undo / redo                       |
-| `Ctrl+S`                         | Save as `.note`                   |
-| `Delete` / `Backspace`           | Delete picked pages (in the list) |
-| `Menu` / `Shift+F10`             | Context menu for focused item     |
+| Keys                                | Action                                 |
+| ----------------------------------- | -------------------------------------- |
+| `Ctrl+O`                            | Open a `.note` file                    |
+| `Ctrl+Tab`, `Ctrl+Page Down` / `Up` | Next / previous notebook tab           |
+| `Ctrl+W`                            | Close the notebook                     |
+| `Alt+Home`                          | Start page                             |
+| `←`, `→`, `Page Up`, `Page Down`    | Previous / next page                   |
+| `Home` / `End`                      | First / last page                      |
+| `Ctrl+G`                            | Page field: a number, heading or words |
+| `Ctrl+F`                            | Search the notebook                    |
+| `Ctrl+B`                            | Show or hide the side bar              |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0`      | Zoom in / out / printed size           |
+| `W` / `Shift+W`                     | Fit width / fit page                   |
+| `T`, `D`, `F`                       | Two pages, dark pages, full screen     |
+| `V`, `P`, `E`, `L`                  | Move, write, erase, select tools       |
+| `1`–`6`                             | Pick a pen                             |
+| `[` / `]`                           | Thinner / thicker pen                  |
+| `Esc`                               | Put the pens away                      |
+| `Ctrl+Z` / `Ctrl+Shift+Z`, `Y`      | Undo / redo                            |
+| `Ctrl+.`                            | Show or hide the studio panels         |
+| `Ctrl+E` / `Ctrl+P` / `Ctrl+S`      | Export / print / save a `.note` copy   |
+| `Delete` / `Backspace`              | Delete picked pages (in the side bar)  |
+| `Menu` / `Shift+F10`                | Context menu for focused item          |
 
 On macOS, use `Cmd` instead of `Ctrl`.
 
