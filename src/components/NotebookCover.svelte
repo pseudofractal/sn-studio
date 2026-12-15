@@ -11,6 +11,7 @@
   .notebook-cover {
     display: block;
     overflow: hidden;
+    aspect-ratio: 210 / 297;
     border: 1px solid var(--line);
     border-radius: 0.25rem;
     background: var(--color-base-200);
@@ -19,11 +20,15 @@
       border-color 150ms ease-out;
   }
 
+  /* Once there is a picture, its own page proportions shape the cover (A4 or otherwise). */
+  .notebook-cover:has(img) {
+    aspect-ratio: auto;
+  }
+
   .notebook-cover img {
     display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: top;
+    height: auto;
+    object-fit: contain;
   }
 </style>

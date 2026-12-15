@@ -186,7 +186,6 @@
   }
 
   .book :global(.cover) {
-    aspect-ratio: 3 / 4;
     margin-bottom: 0.25rem;
   }
 

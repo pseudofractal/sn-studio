@@ -318,12 +318,35 @@
     text-align: left;
   }
 
+  /* Fit the page picture inside the hero column at its own proportions, never cropped. */
   .hero :global(.hero-page) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
     min-height: 0;
-    box-shadow: 0 1.25rem 2.5rem -1.25rem rgb(0 0 0 / 0.6);
+    aspect-ratio: auto;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
   }
 
-  .hero:hover:not(:disabled) :global(.hero-page) {
+  .hero :global(.hero-page img) {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border: 1px solid var(--line);
+    border-radius: 0.25rem;
+    background: var(--color-base-200);
+    box-shadow: 0 1.25rem 2.5rem -1.25rem rgb(0 0 0 / 0.6);
+    transition: border-color 150ms ease-out;
+  }
+
+  .hero:hover:not(:disabled) :global(.hero-page img) {
     border-color: var(--color-primary);
   }
 
@@ -380,7 +403,7 @@
   }
 
   .recent :global(.recent-page) {
-    height: 4.5rem;
+    width: 100%;
     margin-bottom: 0.25rem;
   }
 
@@ -418,7 +441,6 @@
 
   .book :global(.cover) {
     width: 100%;
-    aspect-ratio: 3 / 4;
   }
 
   .is-large h3 {
@@ -469,7 +491,6 @@
 
   .file :global(.file-page) {
     width: 2.25rem;
-    height: 2.75rem;
     flex: none;
   }
 
