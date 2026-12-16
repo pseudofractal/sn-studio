@@ -168,13 +168,12 @@
     position: sticky;
     top: 0;
     z-index: 1;
-    padding-top: 0.25rem;
     background: var(--color-base-100);
   }
 
   .search-box {
     position: relative;
-    margin: 0 0.75rem 0.625rem;
+    margin: 0 0 0.5rem;
   }
 
   .search-box :global(.search-icon) {
@@ -194,12 +193,18 @@
   .sources {
     display: flex;
     gap: 0.25rem;
-    margin: 0 0.75rem 0.75rem;
+    margin: 0 0 0.75rem;
   }
 
   .sources .tool {
-    padding: 0 0.625rem;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 0.375rem;
     border: 1px solid var(--line);
+  }
+
+  .sources .tool[aria-pressed='false'] {
+    color: var(--muted);
   }
 
   .sources .tool[aria-pressed='true'] {
@@ -208,14 +213,14 @@
 
   .note {
     margin: 0;
-    padding: 1rem;
+    padding: 0.75rem 0 1rem;
     color: var(--muted);
     line-height: 1.5;
   }
 
   .count {
     margin: 0;
-    padding: 0 1rem 0.375rem;
+    padding: 0 0 0.375rem;
     color: var(--muted);
   }
 
@@ -223,7 +228,7 @@
     display: grid;
     gap: 0.125rem;
     margin: 0;
-    padding: 0 0.75rem 1rem;
+    padding: 0 0 1rem;
     list-style: none;
   }
 
@@ -240,6 +245,7 @@
     font: inherit;
     line-height: 1.4;
     text-align: left;
+    transition: background-color 120ms ease;
   }
 
   .hit:hover:not(:disabled) {
@@ -276,5 +282,11 @@
     border-radius: 2px;
     background: color-mix(in oklab, var(--color-warning) 38%, transparent);
     color: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hit {
+      transition: none;
+    }
   }
 </style>

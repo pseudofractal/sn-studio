@@ -171,7 +171,7 @@
   <button
     class="tool"
     aria-label="Search this notebook"
-    title="Search this notebook (Ctrl+F)"
+    title="Search notebook (Ctrl+F)"
     aria-pressed={reader.isRailOpen && reader.railView === 'search'}
     onclick={() => reader.openSearch()}
   >
@@ -185,17 +185,17 @@
     class="tool"
     aria-pressed={isStudioOpen}
     aria-label="Studio panels"
-    title="Studio panels: colours, show and hide, page, write, edits, info (Ctrl+.)"
+    title="Studio panels (Ctrl+.)"
     onclick={toggleStudio}
   >
     <SlidersHorizontal size={18} /><span class="studio-word">Studio</span>
   </button>
-  <Popover label="Export" triggerClass="btn btn-sm btn-primary ml-1" panelClass="w-80">
+  <Popover label="Export" triggerClass="btn btn-sm btn-primary ml-1" panelClass="w-[21rem]">
     {#snippet trigger()}
       <Download size={18} /><span class="export-word">Export</span><ChevronDown size={14} />
     {/snippet}
     {#snippet children(close)}
-      <ul class="menu w-72 p-0">
+      <ul class="menu w-full p-0">
         <li>
           <button role="menuitem" onclick={() => (close(), exportCurrent())}>
             <FileDown size={18} /> Export PDF or images {@render keys(['Ctrl', 'E'])}
@@ -248,6 +248,10 @@
     display: flex;
     gap: 0.25rem;
     margin-left: auto;
+  }
+
+  .toolbar :global(.menu button) {
+    white-space: nowrap;
   }
 
   :global(.menu-check) {

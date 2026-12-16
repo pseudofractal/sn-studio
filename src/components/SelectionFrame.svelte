@@ -122,7 +122,7 @@
   style:top={`${shown.top}px`}
   style:width={`${shown.width}px`}
   style:height={`${shown.height}px`}
-  title="Drag to move; drag a corner to resize"
+  title="Drag to move. Drag a corner to resize."
   onpointerdown={(event) => start(event, null)}
   onpointermove={follow}
   onpointerup={finish}

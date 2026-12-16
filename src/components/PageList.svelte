@@ -184,7 +184,7 @@
     {#if studio.pageSelection.size > 1}
       <button
         class="tool"
-        title="Clear the picked pages; right-click one of them for what to do with them"
+        title="Clear selection"
         onclick={() => (studio.pageSelection = new Set())}
       >
         {studio.pageSelection.size} picked <X size={16} />
@@ -258,7 +258,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
-    padding: 0 0.5rem 0.5rem;
+    padding: 0 0.25rem 0.5rem;
   }
 
   .thumbs {
@@ -266,7 +266,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.875rem 0.75rem;
     margin: 0;
-    padding: 0.25rem 0.75rem 1rem;
+    padding: 0 0 1rem;
     list-style: none;
   }
 
@@ -291,6 +291,11 @@
     color: var(--muted);
     font: inherit;
     font-variant-numeric: tabular-nums;
+    transition: color 120ms ease;
+  }
+
+  .thumb-button:hover {
+    color: var(--color-base-content);
   }
 
   .thumb-button:focus-visible {
@@ -305,18 +310,20 @@
     box-shadow:
       0 0 0 1px var(--line),
       0 0.25rem 0.5rem -0.25rem rgb(0 0 0 / 0.2);
-  }
-
-  .thumb-button:hover .sheet {
-    box-shadow:
-      0 0 0 1px var(--join-outline),
-      0 0.375rem 0.75rem -0.25rem rgb(0 0 0 / 0.25);
+    transition: box-shadow 140ms ease;
   }
 
   .number {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
+  }
+
+  .thumb-button:hover .sheet,
+  .is-current .thumb-button:hover .sheet {
+    box-shadow:
+      0 0 0 2px var(--color-primary),
+      0 0.375rem 0.75rem -0.25rem rgb(0 0 0 / 0.25);
   }
 
   .is-current .thumb-button {
@@ -343,5 +350,12 @@
 
   .is-left-out .sheet {
     opacity: 0.5;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .thumb-button,
+    .sheet {
+      transition: none;
+    }
   }
 </style>

@@ -274,9 +274,7 @@
         style:--i={4}
         aria-pressed={studio.tool === 'select'}
         aria-label={`Select: ${selectMode.label}`}
-        title={studio.tool === 'select'
-          ? `${selectMode.label}; click again for another way to select (L)`
-          : `Select (L)`}
+        title={studio.tool === 'select' ? `${selectMode.label} (L)` : 'Select (L)'}
         onclick={cycleSelectMode}
       >
         <selectMode.icon size={20} />
@@ -292,7 +290,7 @@
           style:--swatch={hex(rgb)}
           aria-pressed={index === chosenInk}
           aria-label={`Ink ${hex(rgb)}`}
-          title={`${hex(rgb)}. Double-click to change it.`}
+          title={`${hex(rgb)}. Double-click to change`}
           onclick={() => pickInk(rgb)}
           ondblclick={() => openEditor('ink', index)}
           {@attach menu(() => slotMenu('ink', index))}
@@ -305,7 +303,7 @@
           class="palette-button add item"
           style:--i={firstInkOrder + inks.length}
           aria-label="Add an ink"
-          title={`Add an ink (up to ${MAX_BAR_SLOTS})`}
+          title="Add an ink"
           onclick={() => void addSlot('ink')}
         >
           <Plus size={16} />
@@ -323,7 +321,7 @@
           style:--dot={dotSize(widthMm)}
           aria-pressed={index === chosenWidth}
           aria-label={`Line width ${widthMm} mm`}
-          title={`${widthMm} mm. Double-click to change it; [ and ] step.`}
+          title={`${widthMm} mm. Double-click to change`}
           onclick={() => pickWidth(widthMm)}
           ondblclick={() => openEditor('width', index)}
           {@attach menu(() => slotMenu('width', index))}
@@ -336,7 +334,7 @@
           class="palette-button add item"
           style:--i={firstWidthOrder + widths.length}
           aria-label="Add a line width"
-          title={`Add a line width (up to ${MAX_BAR_SLOTS})`}
+          title="Add a line width"
           onclick={() => void addSlot('width')}
         >
           <Plus size={16} />
@@ -368,7 +366,7 @@
       class="palette-button item"
       style:--i={undoOrder + 2}
       aria-label="All pens, colours and widths"
-      title="All pens, colours and widths: the Write panel"
+      title="Open the Write panel"
       onclick={() => (studio.sidePanelSection = 'write')}
     >
       <Settings2 size={20} />
@@ -378,7 +376,7 @@
       class="palette-button item"
       style:--i={undoOrder + 4}
       aria-label="Put the pen tools away"
-      title="Put the pen tools away (Esc)"
+      title="Put pens away (Esc)"
       onclick={putAway}
     >
       <ChevronDown size={20} />
@@ -466,6 +464,10 @@
     border-radius: 999px;
     background: transparent;
     color: inherit;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      box-shadow 120ms ease;
   }
 
   .palette-button:hover:not(:disabled) {
@@ -482,7 +484,8 @@
     outline-offset: 1px;
   }
 
-  .palette-button[aria-pressed='true'] {
+  .palette-button[aria-pressed='true'],
+  .palette-button[aria-pressed='true']:hover:not(:disabled) {
     background: color-mix(in oklab, var(--ink) 16%, var(--color-base-100));
     box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 45%, transparent);
   }
@@ -557,6 +560,11 @@
     height: var(--dot);
     border-radius: 999px;
     background: currentColor;
+    transition: transform 180ms;
+  }
+
+  .width:hover span {
+    transform: scale(1.12);
   }
 
   /* Items rise into place one after another as the palette opens. */
@@ -577,7 +585,9 @@
       animation: none;
     }
 
-    .ink span {
+    .palette-button,
+    .ink span,
+    .width span {
       transition: none;
     }
   }

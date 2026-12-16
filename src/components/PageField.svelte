@@ -112,7 +112,7 @@
 </script>
 
 <div class="page-field">
-  <label class="field" title="Type a page number, a heading or words to find (Ctrl+G)">
+  <label class="field" title="Page number, heading or words (Ctrl+G)">
     <input
       bind:this={input}
       value={isEditing ? text : pageNumberText}
@@ -169,8 +169,10 @@
     border-radius: var(--radius-field);
     color: var(--muted);
     font-variant-numeric: tabular-nums;
+    transition: background-color 120ms ease;
   }
 
+  .field:hover,
   .field:focus-within {
     background: var(--hover);
   }
@@ -244,6 +246,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .field,
     input {
       transition: none;
     }

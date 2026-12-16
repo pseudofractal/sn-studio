@@ -41,7 +41,7 @@
           <h3 class="mb-1 font-semibold">
             <button
               class="about-topic"
-              title={`Open Help: ${group.title}`}
+              title={`Open the ${group.title} help topic`}
               onclick={() => onOpenHelp(group.helpTopic)}
             >
               {group.title}<ChevronRight size={16} aria-hidden="true" />
@@ -79,6 +79,7 @@
     color: inherit;
     font: inherit;
     font-weight: 600;
+    transition: color 120ms ease;
   }
 
   .about-topic:hover {

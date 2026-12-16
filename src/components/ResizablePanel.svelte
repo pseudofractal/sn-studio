@@ -68,7 +68,7 @@
     aria-label={`${label} width`}
     aria-valuenow={width}
     tabindex="0"
-    title="Drag to resize, double-click to reset"
+    title="Drag to resize. Double-click to reset."
     class={[
       'group absolute inset-y-0 z-10 w-3 cursor-col-resize touch-none outline-none',
       side === 'left' ? '-right-1.5' : '-left-1.5',

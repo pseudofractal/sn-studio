@@ -412,6 +412,7 @@
     font: inherit;
     line-height: 1.35;
     text-align: left;
+    transition: background-color 120ms ease;
   }
 
   .result:hover,
@@ -465,6 +466,9 @@
     font: inherit;
     line-height: 1.3;
     text-align: left;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   .settings-tab :global(svg) {
@@ -596,6 +600,11 @@
   @media (prefers-reduced-motion: reduce) {
     .settings-body :global(.is-found) {
       animation: none;
+    }
+
+    .settings-tab,
+    .result {
+      transition: none;
     }
   }
 

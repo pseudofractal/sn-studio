@@ -51,7 +51,7 @@
           class={['entry', index === currentEntry && 'is-current', entry.depth === 0 && 'is-top']}
           style:padding-left={`${0.5 + entry.depth * 1}rem`}
           disabled={entry.position === undefined}
-          title={entry.position === undefined ? 'This page is not in the notebook' : entry.title}
+          title={entry.position === undefined ? 'Page not in the notebook' : entry.title}
           aria-current={index === currentEntry ? 'location' : undefined}
           onclick={() => {
             if (entry.position !== undefined) studio.currentPage = entry.position;
@@ -78,9 +78,9 @@
   .contents-list {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.0625rem;
+    gap: 0.125rem;
     margin: 0;
-    padding: 0 0.75rem 1rem;
+    padding: 0 0 1rem;
     list-style: none;
   }
 
@@ -96,6 +96,9 @@
     color: var(--muted);
     font: inherit;
     text-align: left;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   .entry.is-top {
@@ -105,6 +108,7 @@
 
   .entry:hover:not(:disabled) {
     background: var(--hover);
+    color: var(--color-base-content);
   }
 
   .entry:disabled {
@@ -136,5 +140,11 @@
     color: var(--muted);
     font-weight: 400;
     font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .entry {
+      transition: none;
+    }
   }
 </style>

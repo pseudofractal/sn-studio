@@ -89,11 +89,7 @@
     <div class="flex items-center gap-2">
       <h2 class="text-lg font-semibold">Set up Google Drive sync</h2>
       <span class="flex-1"></span>
-      <button
-        class="btn btn-ghost btn-sm"
-        title="Copy this guide as Markdown, for example to paste into a chat or an AI agent"
-        onclick={copyGuide}
-      >
+      <button class="btn btn-ghost btn-sm" title="Copy this guide as Markdown" onclick={copyGuide}>
         {#if guideCopy.isCopied}
           <Check size={16} aria-hidden="true" /> Copied
         {:else}

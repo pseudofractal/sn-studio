@@ -108,7 +108,7 @@
   }
 </script>
 
-<section class="space-y-4">
+<section class="space-y-5">
   <div>
     <h3 class="panel-heading">Page</h3>
     <label class="flex cursor-pointer items-center gap-2 py-1">
@@ -121,7 +121,7 @@
     </label>
     <label
       class="flex cursor-pointer items-center gap-2 py-1"
-      title="The dots, ruled lines or grid behind the page"
+      title="Dots, ruled lines or grid behind the page"
     >
       <input
         type="checkbox"
@@ -133,7 +133,7 @@
     {#if hasCoverPictures}
       <label
         class="flex cursor-pointer items-center gap-2 py-1"
-        title="Full-page cover pictures, separate from the dotted background"
+        title="Full-page cover pictures, separate from the template"
       >
         <input
           type="checkbox"
@@ -176,14 +176,14 @@
   </div>
 
   <div>
-    <h3 class="panel-heading" title="Strokes removed with the eraser stay in the file">
+    <h3 class="panel-heading" title="Erased strokes stay in the notebook file">
       Erased ink <span class="normal-case">({erasedCount})</span>
     </h3>
     <div class="join w-full">
       {#each ERASED_MODES as option (option.mode)}
         <input
           type="radio"
-          class="btn btn-xs join-item flex-1"
+          class="btn btn-sm join-item flex-1"
           name="erased-mode"
           aria-label={option.label}
           value={option.mode}
@@ -201,7 +201,7 @@
         <li>
           <div class="flex items-center gap-1">
             <button
-              class="btn btn-ghost btn-xs btn-square"
+              class="btn btn-ghost btn-sm btn-square"
               aria-label={expanded[kind.kind] ? `Collapse ${kind.name}` : `Expand ${kind.name}`}
               aria-expanded={!!expanded[kind.kind]}
               onclick={() => (expanded[kind.kind] = !expanded[kind.kind])}
@@ -213,7 +213,7 @@
             <label class="flex flex-1 cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
-                class="checkbox checkbox-sm"
+                class="checkbox checkbox-primary checkbox-sm"
                 checked={kindShown}
                 onchange={(event) => setKindShown(kind.kind, event.currentTarget.checked)}
               />
@@ -222,14 +222,14 @@
             </label>
           </div>
           {#if expanded[kind.kind]}
-            <ul class={['ml-7 mt-1 space-y-1', !kindShown && 'opacity-50']}>
+            <ul class={['ml-9 mt-1 space-y-1', !kindShown && 'opacity-50']}>
               {#each kind.colours as colour (colour.argb)}
                 {@const shown = shownCount(colour)}
                 <li>
                   <label class="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
-                      class="checkbox checkbox-xs"
+                      class="checkbox checkbox-primary checkbox-sm"
                       checked={shown === colour.groups.length}
                       {@attach indeterminate(shown > 0 && shown < colour.groups.length)}
                       onchange={(event) =>
@@ -243,13 +243,13 @@
                     <span class="muted tabular-nums">{colour.count}</span>
                   </label>
                   {#if colour.groups.length > 1}
-                    <ul class="ml-6 mt-1 space-y-0.5">
+                    <ul class="ml-7 mt-1 space-y-1">
                       {#each colour.groups as group (group.key)}
                         <li>
                           <label class="flex cursor-pointer items-center gap-2">
                             <input
                               type="checkbox"
-                              class="checkbox checkbox-xs"
+                              class="checkbox checkbox-primary checkbox-sm"
                               checked={isGroupShown(group)}
                               onchange={(event) =>
                                 setGroupsShown([group], event.currentTarget.checked)}
@@ -261,7 +261,7 @@
                       {/each}
                     </ul>
                   {:else}
-                    <p class="muted ml-6">{widthLabel(colour.groups[0])}</p>
+                    <p class="muted ml-7">{widthLabel(colour.groups[0])}</p>
                   {/if}
                 </li>
               {/each}
@@ -272,7 +272,7 @@
     </ul>
     {#if hiddenPenKinds.length || studio.settings.hiddenGroups.length}
       <button
-        class="btn btn-ghost btn-xs mt-2"
+        class="btn btn-ghost btn-sm mt-2"
         onclick={() => {
           studio.settings.hiddenKinds = studio.settings.hiddenKinds.filter((kind) =>
             ITEM_KINDS.includes(kind),

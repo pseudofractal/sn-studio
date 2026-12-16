@@ -39,7 +39,8 @@ export const ZOOM_STEP = 1.25;
 
 function readStoredReading(): StoredReading {
   const defaults: StoredReading = {
-    isRailOpen: true,
+    // Reading first: the side bar starts hidden so the pages take the full window.
+    isRailOpen: false,
     railView: 'pages',
     pageColumns: 2,
     twoPages: false,

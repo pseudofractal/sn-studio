@@ -89,7 +89,7 @@
       class="web-home-link"
       href={siteUrl('/')}
       aria-label="Back to the SN Studio website"
-      title="Back to SN Studio home"
+      title="SN Studio website"
     >
       <Logo theme={appearance.theme} class="web-home-logo" />
       <span>SN Studio</span>
@@ -156,8 +156,8 @@
       <button
         class="tool"
         onclick={onExportFolder}
-        aria-label="Export notebooks as PDFs"
-        title="Export every notebook in a StarNote folder as PDFs"
+        aria-label="Export a StarNote folder as PDFs"
+        title="Export a StarNote folder as PDFs"
       >
         <FolderOutput size={18} />
       </button>
@@ -211,6 +211,7 @@
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
+    transition: background-color 120ms ease;
   }
 
   .web-home-link:hover {
@@ -254,6 +255,7 @@
     min-width: 6rem;
     border-radius: 0.625rem 0.625rem 0 0;
     color: var(--muted);
+    transition: color 120ms ease;
   }
 
   .notebook-tab:hover:not(.is-active) {
@@ -364,6 +366,9 @@
     background: transparent;
     color: inherit;
     opacity: 0;
+    transition:
+      opacity 120ms ease,
+      background-color 120ms ease;
   }
 
   .notebook-tab:hover .tab-close,
@@ -448,6 +453,12 @@
   @media (prefers-reduced-motion: reduce) {
     .state-dot.is-syncing::after {
       animation: none;
+    }
+
+    .web-home-link,
+    .notebook-tab,
+    .tab-close {
+      transition: none;
     }
   }
 </style>

@@ -84,9 +84,9 @@
   }
 </script>
 
-<section class="space-y-4">
+<section class="space-y-5">
   <div>
-    <h3 class="panel-heading normal-case">Fonts</h3>
+    <h3 class="panel-heading">Fonts</h3>
     <p class="muted">
       Text boxes use the default font unless you add their .ttf or .otf file here.
     </p>
@@ -112,7 +112,7 @@
             {#if loaded}
               <span class="text-success shrink-0">Loaded</span>
             {:else}
-              <button class="btn btn-xs shrink-0" onclick={() => pickFontFiles(font.name)}>
+              <button class="btn btn-sm shrink-0" onclick={() => pickFontFiles(font.name)}>
                 Load .ttf…
               </button>
             {/if}
@@ -133,12 +133,12 @@
               {/if}
             </span>
             <button
-              class="btn btn-ghost btn-xs btn-square shrink-0"
+              class="btn btn-ghost btn-sm btn-square shrink-0"
               title={`Remove ${entry.name}`}
               aria-label={`Remove ${entry.name}`}
               onclick={() => void userFonts.remove(entry.key)}
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </li>
         {/each}
@@ -160,7 +160,7 @@
   {#each summaries as { open, summary, recordings: voice } (open.key)}
     {@const format = open.note.format}
     <div>
-      <h3 class="panel-heading normal-case">{open.fileName}</h3>
+      <h3 class="panel-heading">{open.fileName}</h3>
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         <dt class="muted">Pages</dt>
         <dd class="tabular-nums">{summary.pages}</dd>

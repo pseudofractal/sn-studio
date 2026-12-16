@@ -90,7 +90,7 @@
   }
 </script>
 
-<section class="space-y-4">
+<section class="space-y-5">
   <div>
     <h3 class="panel-heading">Template</h3>
     <select class="select select-sm w-full" bind:value={template.mode}>
@@ -98,7 +98,7 @@
         <option value={option.mode}>{option.label}</option>
       {/each}
     </select>
-    <p class="muted mt-1 text-xs">
+    <p class="muted mt-1.5 leading-normal">
       {#if mode === 'original'}
         The page's own template and spacing. Full-page cover pictures are separate in Show and hide.
       {:else if mode === 'dots'}
@@ -117,7 +117,7 @@
       <label class="mt-2 flex cursor-pointer items-center gap-2">
         <input
           type="checkbox"
-          class="checkbox checkbox-sm"
+          class="checkbox checkbox-primary checkbox-sm"
           checked={template.useNoteSpacing}
           onchange={(event) => (template.useNoteSpacing = event.currentTarget.checked)}
         />
@@ -143,7 +143,7 @@
         <div class="join mt-2 w-full" role="radiogroup" aria-label="Size by">
           <input
             type="radio"
-            class="btn btn-xs join-item flex-1"
+            class="btn btn-sm join-item flex-1"
             name="template-sizing"
             aria-label="Spacing"
             value="spacing"
@@ -152,7 +152,7 @@
           />
           <input
             type="radio"
-            class="btn btn-xs join-item flex-1"
+            class="btn btn-sm join-item flex-1"
             name="template-sizing"
             aria-label="Number"
             value="count"
@@ -166,7 +166,7 @@
         <label class="mt-2 flex cursor-pointer items-center gap-2">
           <input
             type="checkbox"
-            class="checkbox checkbox-sm"
+            class="checkbox checkbox-primary checkbox-sm"
             checked={template.useNoteSpacing}
             onchange={(event) => (template.useNoteSpacing = event.currentTarget.checked)}
           />
@@ -189,7 +189,7 @@
               mm
             </label>
           {:else if mode === 'grid'}
-            <label class="mt-2 flex items-center gap-2" title="Distance between vertical lines">
+            <label class="mt-2 flex items-center gap-2" title="Space between vertical lines">
               Vertical line spacing
               <input
                 type="number"
@@ -202,7 +202,7 @@
               />
               mm
             </label>
-            <label class="mt-2 flex items-center gap-2" title="Distance between horizontal lines">
+            <label class="mt-2 flex items-center gap-2" title="Space between horizontal lines">
               Horizontal line spacing
               <input
                 type="number"
@@ -291,7 +291,7 @@
     <div class="flex items-center gap-2">
       <input
         type="range"
-        class="range range-xs range-primary flex-1"
+        class="range range-sm range-primary flex-1"
         min="0.25"
         max="3"
         step="0.05"
@@ -301,7 +301,7 @@
       <span class="w-12 text-right tabular-nums">×{studio.settings.widthScale.toFixed(2)}</span>
     </div>
     {#if studio.settings.widthScale !== 1}
-      <button class="btn btn-ghost btn-xs mt-1" onclick={() => (studio.settings.widthScale = 1)}>
+      <button class="btn btn-ghost btn-sm mt-1.5" onclick={() => (studio.settings.widthScale = 1)}>
         Reset to ×1
       </button>
     {/if}

@@ -35,13 +35,9 @@
   let themeId = $state(studio.themes[0].id);
   let invert = $state<InvertMode>('auto');
   const INVERT_MODES: { id: InvertMode; label: string; title: string }[] = [
-    {
-      id: 'auto',
-      label: 'Auto',
-      title: 'Swap light and dark when the page changes between dark and light',
-    },
+    { id: 'auto', label: 'Auto', title: 'Swap to match dark pages' },
     { id: 'swap', label: 'Swap', title: 'Always swap light and dark' },
-    { id: 'keep', label: 'Keep', title: 'Keep light and dark' },
+    { id: 'keep', label: 'Keep', title: 'Keep colours as they are' },
   ];
   /** The palette entry whose replacement is being picked. */
   let editing = $state<string | null>(null);
@@ -185,7 +181,7 @@
       </button>
       <button
         class="btn btn-ghost btn-sm btn-square"
-        title="Import theme file (TOML or JSON)"
+        title="Import a theme file (TOML or JSON)"
         aria-label="Import theme file"
         onclick={() => importInput.click()}
       >
@@ -216,7 +212,7 @@
         {#each INVERT_MODES as option (option.id)}
           <input
             type="radio"
-            class="btn btn-xs join-item"
+            class="btn btn-sm join-item"
             name="theme-invert"
             aria-label={option.label}
             title={option.title}
@@ -226,33 +222,33 @@
         {/each}
       </div>
       <div class="flex-1"></div>
-      <button class="btn btn-primary btn-xs" onclick={applyTheme}>Apply</button>
+      <button class="btn btn-primary btn-sm" onclick={applyTheme}>Apply</button>
     </div>
   </div>
 
   <div>
-    <div class="mb-1 flex items-center gap-1">
+    <div class="mb-2 flex items-center gap-1">
       <h3 class="panel-heading mb-0 flex-1">Colours</h3>
       <button
-        class="btn btn-ghost btn-xs btn-square"
-        title="Swap light and dark of every colour"
-        aria-label="Swap light and dark of every colour"
+        class="btn btn-ghost btn-sm btn-square"
+        title="Swap light and dark in every colour"
+        aria-label="Swap light and dark in every colour"
         onclick={invertAll}
       >
-        <Contrast size={14} />
+        <Contrast size={16} />
       </button>
       <button
-        class="btn btn-ghost btn-xs btn-square"
+        class="btn btn-ghost btn-sm btn-square"
         title="Restore all original colours"
         aria-label="Restore all original colours"
         disabled={remapCount === 0}
         onclick={() => (studio.settings.color.remap = {})}
       >
-        <RotateCcw size={14} />
+        <RotateCcw size={16} />
       </button>
     </div>
     {#each roles as group (group.role)}
-      <p class="muted mb-1 mt-3">{ROLE_NAMES[group.role]}</p>
+      <p class="muted mb-1.5 mt-4">{ROLE_NAMES[group.role]}</p>
       <ul class="grid gap-x-6 gap-y-0.5 @xl:grid-cols-2">
         {#each group.entries as entry (entry.key)}
           {@const isChanged = entry.key in studio.settings.color.remap}
@@ -267,7 +263,7 @@
               <span class="muted" aria-hidden="true">→</span>
               <button
                 class={[
-                  'h-5 w-8 shrink-0 cursor-pointer rounded border',
+                  'h-5 w-8 shrink-0 cursor-pointer rounded border transition-colors hover:border-primary',
                   isEditing ? 'border-primary ring-1 ring-primary' : 'border-[var(--line)]',
                 ]}
                 style:background={currentHex(entry)}
@@ -276,23 +272,23 @@
                 onclick={() => (editing = isEditing ? null : entry.key)}
               ></button>
               <code class="flex-1">{currentHex(entry)}</code>
-              <span class="muted tabular-nums" title="Uses">{entry.count}</span>
+              <span class="muted tabular-nums" title="Times used">{entry.count}</span>
               <button
-                class={['btn btn-ghost btn-xs btn-square', !isChanged && 'invisible']}
+                class={['btn btn-ghost btn-sm btn-square', !isChanged && 'invisible']}
                 aria-label="Restore original colour"
                 title="Restore original colour"
                 onclick={() => delete studio.settings.color.remap[entry.key]}
               >
-                <RotateCcw size={14} />
+                <RotateCcw size={16} />
               </button>
             </div>
             {#if isEditing}
-              <div class="my-2 rounded-md bg-base-100 p-2">
-                <div class="flex flex-wrap gap-1">
+              <div class="my-2 space-y-2 rounded-lg border border-[var(--line)] bg-base-200 p-2.5">
+                <div class="flex flex-wrap gap-1.5">
                   {#each theme.colors as color (color.name)}
                     <button
                       class={[
-                        'h-5 w-5 cursor-pointer rounded-sm border',
+                        'h-6 w-6 cursor-pointer rounded border transition-colors hover:border-primary',
                         currentHex(entry) === color.hex
                           ? 'border-primary ring-1 ring-primary'
                           : 'border-[var(--line)]',
@@ -308,7 +304,7 @@
                   Any colour
                   <input
                     type="color"
-                    class="h-6 w-10 cursor-pointer rounded border border-[var(--line)] bg-transparent p-0"
+                    class="h-7 w-12 cursor-pointer rounded border border-[var(--line)] bg-transparent p-0"
                     value={currentHex(entry)}
                     oninput={(event) => setColour(entry, event.currentTarget.value)}
                   />

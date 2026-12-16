@@ -85,7 +85,7 @@
       {:else}
         <button
           class={[
-            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none',
+            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors',
             'hover:bg-base-300 focus-visible:bg-base-300 focus:bg-base-300',
             'disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent',
             entry.danger && 'text-error',

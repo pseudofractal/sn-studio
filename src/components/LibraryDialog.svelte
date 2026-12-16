@@ -103,7 +103,11 @@
     <ul class="grid" aria-label="Notebooks">
       {#each shown as notebook (notebook.id)}
         <li>
-          <button class="book" title={notebookTitle(notebook)} onclick={() => open(notebook)}>
+          <button
+            class="book"
+            title={`Open ${notebookTitle(notebook)}`}
+            onclick={() => open(notebook)}
+          >
             <NotebookCover url={notebook.thumbnailUrl} class="cover" />
             <span class="name">{notebookTitle(notebook)}</span>
             <span class="muted">{folderLabel(notebook)}</span>
@@ -157,6 +161,7 @@
     padding: 0.375rem 0.625rem;
     border-radius: 0.5rem;
     text-align: left;
+    transition: background-color 120ms ease;
   }
 
   .folder:hover {

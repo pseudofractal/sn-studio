@@ -144,6 +144,7 @@
     border-radius: 999px;
     background: transparent;
     color: inherit;
+    transition: background-color 120ms ease;
   }
 
   .palettes-anchor :global(.palette-trigger:hover),

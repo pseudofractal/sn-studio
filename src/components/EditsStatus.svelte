@@ -1,6 +1,5 @@
 <script lang="ts">
   import { FolderOpen, Save } from '@lucide/svelte';
-  import { APP_NAME } from '../lib/brand';
   import { mainProcessMessage, settings } from '../lib/desktop/settings.svelte';
   import { journal } from '../lib/journal.svelte';
   import { notebooks } from '../lib/notebooks.svelte';
@@ -61,8 +60,8 @@
             class="btn btn-sm"
             disabled={!savesAsNote(open) || saving === noteKey}
             title={savesAsNote(open)
-              ? 'Write the notebook with its edits as a dated .note in the save folder'
-              : `Notebooks from a StarNote newer than ${APP_NAME} knows cannot be saved as .note yet`}
+              ? 'Save a dated .note copy in the save folder'
+              : `Cannot save a notebook from a newer StarNote as .note yet`}
             onclick={() => saveCopy(noteKey)}
           >
             <Save size={16} />

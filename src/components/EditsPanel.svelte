@@ -218,7 +218,7 @@
   </div>
 {/snippet}
 
-<div class="space-y-4">
+<div class="space-y-5">
   <p class="muted">
     The notebook stays as StarNote left it. Edits made here are layered on top and kept in the save
     folder. Pick an edit to see it on the page.
@@ -257,13 +257,17 @@
       <button
         class="btn btn-sm btn-ghost"
         onclick={() => (isNewestFirst = !isNewestFirst)}
-        title="Change the order"
+        title="Reverse order"
       >
         <ArrowDownUp size={16} aria-hidden="true" />
         {isNewestFirst ? 'Newest first' : 'Oldest first'}
       </button>
       <label class="flex cursor-pointer items-center gap-2">
-        <input type="checkbox" class="checkbox checkbox-sm" bind:checked={isThisPageOnly} />
+        <input
+          type="checkbox"
+          class="checkbox checkbox-primary checkbox-sm"
+          bind:checked={isThisPageOnly}
+        />
         This page only
       </label>
     </div>
@@ -388,6 +392,9 @@
   .entry {
     border: 1px solid transparent;
     border-radius: var(--radius-field);
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
   }
   .entry:hover,
   .entry.is-picked {
@@ -439,6 +446,13 @@
     display: grid;
     gap: 0.75rem;
     padding: 0 0.5rem 0.75rem 2.25rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .entry,
+    .entry :global(.chevron) {
+      transition: none;
+    }
   }
   .details {
     display: grid;

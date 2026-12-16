@@ -67,15 +67,12 @@
     return `Page ${notebook.lastPage.number} of ${notebook.pageCount}, ${opened}`;
   }
 
-  function where(notebook: RecentNotebook): string {
-    if (IS_WEB) return 'saved in this browser';
-    return notebook.origin.kind === 'file' ? notebook.origin.path : 'StarNote sync folder';
-  }
-
   function openTitle(notebook: RecentNotebook): string {
-    return notebook.isMissing
-      ? `${notebook.title} is no longer at ${where(notebook)}`
-      : `Open ${notebook.title}`;
+    if (!notebook.isMissing) return `Open ${notebook.title}`;
+    if (IS_WEB) return `${notebook.title} is no longer in this browser`;
+    const place =
+      notebook.origin.kind === 'file' ? notebook.origin.path : 'the StarNote sync folder';
+    return `${notebook.title} is no longer at ${place}`;
   }
 </script>
 
@@ -92,7 +89,7 @@
             type="search"
             placeholder="Find"
             aria-label="Find a StarNote notebook"
-            title="Type part of a title; Enter opens the best match"
+            title="Find by title. Enter opens the best match."
             bind:value={shelfQuery}
             onkeydown={onShelfSearchKey}
           />
@@ -106,7 +103,7 @@
               <li>
                 <button
                   class="book"
-                  title={`Open ${notebookTitle(notebook)}, changed ${shortWhen(notebook.lastChangeMs)}; it updates as the folder syncs`}
+                  title={`Open ${notebookTitle(notebook)}`}
                   onclick={() => syncLibrary.open(notebook)}
                 >
                   <NotebookCover url={notebook.thumbnailUrl} class="cover" />
@@ -186,7 +183,7 @@
         {/if}
       </div>
     {:else if IS_WEB}
-      <div class="side is-alone">
+      <div class="side is-alone is-intro">
         <section class="web-intro" aria-labelledby="web-intro-heading">
           <h2 id="web-intro-heading">Read a StarNote notebook in your browser</h2>
           <p class="muted">
@@ -210,7 +207,7 @@
           {IS_WEB ? 'Recent notebooks' : 'On this computer'}
           {#if IS_WEB}
             <span class="spacer"></span>
-            <button class="btn btn-ghost btn-xs" onclick={() => void notebooks.forgetAll()}>
+            <button class="btn btn-ghost btn-sm" onclick={() => void notebooks.forgetAll()}>
               Forget all
             </button>
           {/if}
@@ -220,7 +217,7 @@
             <li {@attach menu(() => recentMenu(notebook))}>
               <button
                 class="file"
-                title={notebook.isMissing ? openTitle(notebook) : `Open ${where(notebook)}`}
+                title={openTitle(notebook)}
                 disabled={notebook.isMissing}
                 onclick={() => notebooks.openRecent(notebook)}
               >
@@ -254,8 +251,9 @@
 
 <style>
   .web-intro {
+    width: 100%;
     max-width: 34rem;
-    padding: 1.25rem;
+    padding: 1.5rem;
     border: 1px solid var(--line);
     border-radius: var(--radius-box);
     background: var(--color-base-100);
@@ -273,6 +271,8 @@
   }
 
   .start {
+    --start-pad: 2rem;
+    --start-card: 34rem;
     flex: 1;
     min-height: 0;
     display: grid;
@@ -351,7 +351,7 @@
     grid-template-columns: minmax(16rem, 27rem) minmax(0, 1fr);
     gap: 2rem;
     min-height: 0;
-    padding: 1.75rem 2.25rem 1.25rem;
+    padding: 1.75rem var(--start-pad) 1.25rem;
   }
 
   /* The notebook opened last: a large picture of the page it was left on. */
@@ -436,6 +436,10 @@
     justify-content: center;
   }
 
+  .side.is-intro {
+    align-items: center;
+  }
+
   .is-alone .setup {
     flex-direction: column;
     align-items: flex-start;
@@ -456,8 +460,7 @@
   }
 
   .recent:hover:not(:disabled) :global(.recent-page),
-  .book:hover :global(.cover),
-  .file:hover:not(:disabled) {
+  .book:hover :global(.cover) {
     border-color: var(--color-primary);
   }
 
@@ -511,18 +514,23 @@
   .deck {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 24rem;
+    align-items: stretch;
+    gap: 1.25rem;
     height: 8.5rem;
+    padding: 0.75rem var(--start-pad);
     border-top: 1px solid var(--line);
     background: var(--color-base-200);
   }
 
   .deck.is-bare {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, var(--start-card));
+    justify-content: center;
   }
 
   .local {
     min-width: 0;
-    padding: 0.875rem 1.25rem 0.5rem 2.25rem;
+    align-self: center;
+    padding: 0;
   }
 
   .file {
@@ -535,6 +543,14 @@
     border-radius: 0.5rem;
     background: var(--color-base-100);
     text-align: left;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .file:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 6%, var(--color-base-100));
   }
 
   .file :global(.file-page) {
@@ -554,18 +570,15 @@
     align-items: center;
     justify-content: center;
     gap: 0.875rem;
-    margin: 0.75rem 0.875rem 0.75rem 0;
+    width: 100%;
+    height: 100%;
     border: 2px dashed var(--line);
     border-radius: 0.75rem;
     color: var(--color-primary);
     text-align: left;
     transition:
-      border-color 150ms ease-out,
-      background-color 150ms ease-out;
-  }
-
-  .is-bare .drop {
-    margin-left: 2.25rem;
+      border-color 140ms ease,
+      background-color 140ms ease;
   }
 
   .drop-text {
@@ -584,8 +597,17 @@
     background: color-mix(in srgb, var(--color-primary) 8%, transparent);
   }
 
+  .hero:focus-visible,
+  .recent:focus-visible,
+  .book:focus-visible,
+  .file:focus-visible,
+  .drop:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
   .disclaimer {
-    padding: 0.5rem 1rem 0.625rem;
+    padding: 0.5rem var(--start-pad) 0.625rem;
   }
 
   button:disabled {
@@ -593,7 +615,18 @@
     opacity: 0.6;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .file,
+    .drop {
+      transition: none;
+    }
+  }
+
   @media (max-width: 52rem) {
+    .start {
+      --start-pad: 1.25rem;
+    }
+
     .top {
       grid-template-columns: 1fr;
       overflow-y: auto;
@@ -601,6 +634,19 @@
 
     .hero {
       min-height: 18rem;
+    }
+  }
+
+  @media (max-width: 44rem) {
+    .deck {
+      grid-template-columns: minmax(0, 1fr);
+      align-content: center;
+      height: auto;
+      gap: 0.75rem;
+    }
+
+    .drop {
+      min-height: 4.5rem;
     }
   }
 </style>

@@ -37,8 +37,8 @@
 </script>
 
 <div class="dropdown dropdown-end">
-  <button class="btn btn-sm" tabindex="0">
-    <Bookmark size={18} /> Presets
+  <button class="btn btn-sm" tabindex="0" title="Presets">
+    <Bookmark size={16} /> Presets
   </button>
   <div
     class="dropdown-content z-30 mt-1 w-72 rounded-box border border-[var(--line)] bg-base-100 p-3 shadow-lg"
@@ -57,11 +57,11 @@
               {preset}
             </button>
             <button
-              class="btn btn-ghost btn-xs btn-square"
+              class="btn btn-ghost btn-sm btn-square"
               aria-label={`Delete preset ${preset}`}
               onclick={() => studio.deletePreset(preset)}
             >
-              <Trash2 size={14} />
+              <Trash2 size={16} />
             </button>
           </li>
         {/each}
@@ -78,11 +78,11 @@
       <button class="btn btn-sm btn-primary join-item" disabled={!name.trim()}>Save</button>
     </form>
     <div class="flex gap-1">
-      <button class="btn btn-ghost btn-xs" onclick={exportPresets} disabled={!names.length}>
-        <FileDown size={14} /> Export
+      <button class="btn btn-ghost btn-sm" onclick={exportPresets} disabled={!names.length}>
+        <FileDown size={16} /> Export
       </button>
-      <button class="btn btn-ghost btn-xs" onclick={() => importInput.click()}>
-        <FileUp size={14} /> Import
+      <button class="btn btn-ghost btn-sm" onclick={() => importInput.click()}>
+        <FileUp size={16} /> Import
       </button>
       <input
         bind:this={importInput}

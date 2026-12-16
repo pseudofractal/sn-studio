@@ -588,6 +588,9 @@
     color: inherit;
     font: inherit;
     text-align: left;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   .nav-item {
@@ -796,6 +799,9 @@
     font: inherit;
     font-weight: 500;
     line-height: 1.35;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   .platform-tab:hover {

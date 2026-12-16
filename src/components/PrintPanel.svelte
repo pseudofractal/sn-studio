@@ -25,15 +25,15 @@
     { id: 'landscape', label: 'Landscape' },
   ];
   const SCALINGS: { id: Scaling; label: string; title: string }[] = [
-    { id: 'shrink', label: 'Shrink', title: 'Shrink pages that do not fit; never enlarge' },
-    { id: 'fit', label: 'Fit', title: 'Scale every page to fill the space inside the margins' },
-    { id: 'actual', label: '100%', title: 'Actual size; may cut off at the paper edge' },
+    { id: 'shrink', label: 'Shrink', title: 'Shrink pages that do not fit' },
+    { id: 'fit', label: 'Fit', title: 'Fit every page inside the margins' },
+    { id: 'actual', label: '100%', title: 'Actual size. Pages may be cut off.' },
   ];
   const COLOR_MODES: { id: PrintMode; label: string; title: string }[] = [
     { id: 'colour', label: 'Colour', title: 'As in the editor' },
-    { id: 'greyscale', label: 'Grey', title: 'Greys of the same lightness' },
-    { id: 'print', label: 'Print', title: 'Greys on white; light ink on dark pages prints dark' },
-    { id: 'black', label: 'Black', title: 'Black ink on white; highlighters light grey' },
+    { id: 'greyscale', label: 'Grey', title: 'Shades of grey' },
+    { id: 'print', label: 'Print', title: 'Greys on white. Light ink on dark pages prints dark.' },
+    { id: 'black', label: 'Black', title: 'Black ink on white. Highlighters print pale grey.' },
   ];
   const MARGIN_SIDES: { side: keyof Margins; label: string }[] = [
     { side: 'top', label: 'Top' },
@@ -123,21 +123,21 @@
   panel="sidePanel"
   side="right"
   label="Print settings"
-  class="border-l border-[var(--line)] bg-base-200"
+  class="side-panel border-l border-[var(--line)] bg-base-200"
 >
-  <header class="flex h-10 shrink-0 items-center gap-1 px-3">
-    <h2 class="flex-1 font-semibold">Print</h2>
+  <header class="panel-heading-row">
+    <h2 class="flex-1">Print</h2>
     <PanelExpandButton />
     <button
-      class="btn btn-ghost btn-xs btn-square"
+      class="tool"
       title="Reset print settings"
       aria-label="Reset print settings"
       onclick={() => studio.resetPrintSettings()}
     >
-      <RotateCcw size={14} />
+      <RotateCcw size={16} />
     </button>
   </header>
-  <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
+  <div class="panel-body space-y-5">
     {#if !IS_WEB}
       <ExportEditsChoice disabled={busy} />
     {/if}
@@ -157,7 +157,7 @@
           {#each ORIENTATIONS as option (option.id)}
             <input
               type="radio"
-              class="btn btn-xs join-item flex-1"
+              class="btn btn-sm join-item grow"
               name="orientation"
               aria-label={option.label}
               value={option.id}
@@ -169,7 +169,7 @@
           {#each SCALINGS as option (option.id)}
             <input
               type="radio"
-              class="btn btn-xs join-item flex-1"
+              class="btn btn-sm join-item flex-1"
               name="scaling"
               aria-label={option.label}
               title={option.title}
@@ -185,13 +185,13 @@
       <div class="mb-2 flex items-center">
         <h3 class="panel-heading mb-0 flex-1">Margins (mm)</h3>
         <button
-          class={['btn btn-xs btn-square', linkMargins ? 'btn-primary' : 'btn-ghost']}
-          title={linkMargins ? 'Same on all sides' : 'Each side separately'}
+          class={['btn btn-sm btn-square', linkMargins ? 'btn-primary' : 'btn-ghost']}
+          title={linkMargins ? 'Same margin on all sides' : 'Set each side separately'}
           aria-label="Same margin on all sides"
           aria-pressed={linkMargins}
           onclick={() => (linkMargins = !linkMargins)}
         >
-          {#if linkMargins}<Link size={14} />{:else}<Unlink size={14} />{/if}
+          {#if linkMargins}<Link size={16} />{:else}<Unlink size={16} />{/if}
         </button>
       </div>
       {#if linkMargins}
@@ -231,7 +231,7 @@
         {#each COLOR_MODES as option (option.id)}
           <input
             type="radio"
-            class="btn btn-xs join-item flex-1"
+            class="btn btn-sm join-item grow"
             name="print-colours"
             aria-label={option.label}
             title={option.title}
@@ -287,7 +287,7 @@
       <div class="flex items-center gap-2">
         <input
           type="range"
-          class="range range-xs range-primary flex-1"
+          class="range range-sm range-primary flex-1"
           min="0.5"
           max="3"
           step="0.05"
@@ -299,7 +299,7 @@
     </div>
   </div>
 
-  <div class="space-y-2 border-t border-[var(--line)] p-3">
+  <div class="print-actions space-y-2 border-t border-[var(--line)] p-4">
     {#if busy}
       <progress class="progress progress-primary w-full" value={progress} max="1"></progress>
       <p class="muted">{stage}</p>
@@ -326,7 +326,7 @@
       </button>
       <button
         class="btn btn-sm flex-1"
-        title="Open the PDF in your PDF viewer to print it"
+        title="Open the PDF to print it"
         onclick={() => run('open')}
         disabled={busy || pages.length === 0}
       >
@@ -335,3 +335,11 @@
     </div>
   </div>
 </ResizablePanel>
+
+<style>
+  .print-actions :global(.btn) {
+    min-width: 0;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+  }
+</style>

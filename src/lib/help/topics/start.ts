@@ -404,7 +404,7 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'More room for the page',
-        text: 'Hide the side bar with [[Ctrl+B]] or the leftmost toolbar button, or use full screen with [[F]]. Your choice of side bar view, two pages, continuous scrolling and dark pages is remembered for next time.',
+        text: 'Hide the side bar with [[Ctrl+B]] or the leftmost toolbar button, or use full screen with [[F]]. The side bar starts hidden so the page has more room. Your choice of side bar view, two pages, continuous scrolling and dark pages is remembered for next time.',
       },
       {
         kind: 'callout',

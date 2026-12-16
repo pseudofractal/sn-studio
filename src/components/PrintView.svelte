@@ -16,7 +16,7 @@
 </script>
 
 <section class="flex min-w-0 flex-1 flex-col bg-base-300">
-  <div class="flex items-center gap-3 border-b border-[var(--line)] bg-base-100 px-3 py-1.5">
+  <div class="flex h-11 items-center gap-2 border-b border-[var(--line)] bg-base-100 px-2.5">
     <button class="tool" onclick={() => (studio.workspace = 'edit')}>
       <ArrowLeft size={18} /> Back to reading
     </button>
@@ -24,7 +24,7 @@
     <span class="muted">{sheets.length} sheet{sheets.length === 1 ? '' : 's'}</span>
     <div class="flex-1"></div>
     <label class="flex cursor-pointer items-center gap-2">
-      <input type="checkbox" class="toggle toggle-primary toggle-xs" bind:checked={showGuides} />
+      <input type="checkbox" class="toggle toggle-primary toggle-sm" bind:checked={showGuides} />
       Margin guides
     </label>
   </div>

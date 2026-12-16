@@ -246,7 +246,7 @@
         {/if}
         <input
           type="range"
-          class="range range-xs range-primary flex-1"
+          class="range range-sm range-primary flex-1"
           min="0"
           max={timeline.duration}
           step="1"

@@ -35,7 +35,9 @@
 
   const conflictsText = $derived(conflictCount === 1 ? '1 conflict' : `${conflictCount} conflicts`);
   const statusLabel = $derived(
-    conflictCount ? `${summary}, ${conflictsText}: details` : `${summary}: details`,
+    conflictCount
+      ? `${summary}, ${conflictsText}. Show sync and edit details.`
+      : `${summary}. Show sync and edit details.`,
   );
 </script>
 
@@ -227,6 +229,7 @@
     font: inherit;
     line-height: 1.35;
     text-align: left;
+    transition: color 120ms ease;
   }
 
   .help-link:hover {

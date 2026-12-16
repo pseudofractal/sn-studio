@@ -11,12 +11,12 @@
     {
       id: 'edited',
       label: 'With my edits',
-      title: 'The notebook with the strokes, erasing, moves and colours made here layered on top',
+      title: 'The notebook with the edits made here layered on top',
     },
     {
       id: 'drive',
       label: 'StarNote copy',
-      title: 'The notebook exactly as StarNote has it, without the edits made here',
+      title: 'The notebook as StarNote has it, without your edits',
     },
   ];
 </script>

@@ -183,7 +183,7 @@
       !removes && pen.rgb === rgb && 'ring-2 ring-primary ring-offset-2 ring-offset-base-200',
     ]}
     style:background-color={shownColour(rgb)}
-    title={removes ? `Remove ${storedHex(rgb)}` : storedHex(rgb)}
+    title={removes ? `Remove ${storedHex(rgb)}` : `Use ${storedHex(rgb)}`}
     aria-label={removes ? `Remove colour ${storedHex(rgb)}` : `Colour ${storedHex(rgb)}`}
     aria-pressed={removes ? undefined : pen.rgb === rgb}
     onclick={() => (removes ? studio.removeInkColour(rgb) : studio.choosePenColour(rgb))}
@@ -199,7 +199,7 @@
   </button>
 {/snippet}
 
-<section class="flex min-h-full flex-col gap-6">
+<section class="flex min-h-full flex-col gap-5">
   {#if studio.tool !== 'pen'}
     <button class="btn btn-primary btn-sm" onclick={() => (studio.tool = 'pen')}>
       <PenLine size={16} /> Pick up the pen (P)
@@ -226,7 +226,7 @@
 
   <fieldset>
     <legend class="panel-heading">Pen</legend>
-    <div class="grid grid-cols-2 gap-1.5 @sm:grid-cols-3">
+    <div class="pen-grid">
       {#each WRITING_PENS as option, index (option.kind)}
         {@const brush = brushOf(option.kind)}
         <button
@@ -262,14 +262,14 @@
   </fieldset>
 
   <section aria-labelledby="pen-colour-heading">
-    <div class="mb-1 flex items-center gap-1">
+    <div class="mb-2 flex items-center gap-1">
       <h3 id="pen-colour-heading" class="panel-heading mb-0 flex-1">
         {isHighlighter ? 'Highlighter colour' : 'Ink colour'}
       </h3>
       {#if studio.inkColours.length}
         <button
-          class={['btn btn-xs btn-square', isEditingColours ? 'btn-primary' : 'btn-ghost']}
-          title={isEditingColours ? 'Done removing colours' : 'Remove some of your colours'}
+          class={['btn btn-sm btn-square', isEditingColours ? 'btn-primary' : 'btn-ghost']}
+          title={isEditingColours ? 'Done removing colours' : 'Choose colours to remove'}
           aria-label="Remove some of your colours"
           aria-pressed={isEditingColours}
           onclick={() => (isEditingColours = !isEditingColours)}
@@ -278,12 +278,12 @@
         </button>
       {/if}
       <button
-        class="btn btn-ghost btn-xs btn-square"
-        title="Import colours from a file: a theme (TOML or JSON), CSS, a GIMP palette or a list of #rrggbb codes"
+        class="btn btn-ghost btn-sm btn-square"
+        title="Import colours from a file"
         aria-label="Import colours from a file"
         onclick={() => colourImport.click()}
       >
-        <FileUp size={14} />
+        <FileUp size={16} />
       </button>
       <input
         bind:this={colourImport}
@@ -371,7 +371,7 @@
     <div class="flex items-center gap-3">
       <input
         type="range"
-        class="range range-primary range-xs flex-1"
+        class="range range-primary range-sm flex-1"
         min="0"
         max={SLIDER_STEPS}
         step="1"
@@ -436,3 +436,23 @@
     </button>
   </section>
 </section>
+
+<style>
+  .pen-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+  }
+
+  @container (max-width: 24rem) {
+    .pen-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @container (max-width: 17.5rem) {
+    .pen-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

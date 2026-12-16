@@ -14,7 +14,7 @@
       >
         <span class="whitespace-pre-wrap break-words">{message.text}</span>
         <button
-          class="btn btn-ghost btn-xs btn-square"
+          class="btn btn-ghost btn-sm btn-square"
           aria-label="Dismiss"
           onclick={() => studio.dismiss(index)}
         >

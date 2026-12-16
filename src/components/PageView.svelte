@@ -2018,7 +2018,7 @@
           {#each recolourChoices as rgb (rgb)}
             {@const hex = rgbHex(argbToRgba((OPAQUE_ALPHA | rgb) >>> 0))}
             <button
-              class="h-6 w-6 rounded-full border border-[var(--line)]"
+              class="h-6 w-6 rounded-full border border-[var(--line)] transition-transform hover:scale-110"
               style:background-color={hex}
               title={`Recolour ${selected!.recolourable.length} selected to ${hex}`}
               aria-label={`Recolour to ${hex}`}

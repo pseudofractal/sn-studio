@@ -20,7 +20,7 @@
   <button
     class="size-value"
     aria-label={`Interface size ${uiScale.percent}%. Reset to 100%`}
-    title="Reset interface size to 100% (Ctrl+Shift+0)"
+    title="Reset to 100% (Ctrl+Shift+0)"
     onclick={() => uiScale.reset()}
   >
     {uiScale.percent}%
@@ -55,6 +55,9 @@
     background: transparent;
     color: inherit;
     font: inherit;
+    transition:
+      background-color 120ms ease,
+      color 120ms ease;
   }
 
   .size-button {
@@ -87,5 +90,12 @@
   .size-value:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .size-button,
+    .size-value {
+      transition: none;
+    }
   }
 </style>

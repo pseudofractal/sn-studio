@@ -66,9 +66,13 @@
   ];
   const COLOR_MODES: { mode: PrintMode; label: string; title: string }[] = [
     { mode: 'colour', label: 'Colour', title: 'As in the editor' },
-    { mode: 'greyscale', label: 'Grey', title: 'Greys of the same lightness' },
-    { mode: 'print', label: 'Print', title: 'Greys on white; light ink on dark pages turns dark' },
-    { mode: 'black', label: 'Black', title: 'Black ink on white; highlighters light grey' },
+    { mode: 'greyscale', label: 'Grey', title: 'Shades of grey' },
+    {
+      mode: 'print',
+      label: 'Print',
+      title: 'Greys on white. Light ink on dark pages prints dark.',
+    },
+    { mode: 'black', label: 'Black', title: 'Black ink on white. Highlighters print pale grey.' },
   ];
   const DPI_CHOICES = [150, 300, 600];
   const MIN_DPI = 36;
@@ -403,12 +407,12 @@
   {#if !writesNotes}
     <fieldset disabled={busy}>
       <legend class="panel-heading">
-        Pages <span class="font-normal normal-case">· {pages.length} of {studio.pages.length}</span>
+        Pages <span class="font-normal">· {pages.length} of {studio.pages.length}</span>
       </legend>
-      <div class="mb-2 flex gap-1">
-        <button class="btn btn-xs" onclick={() => selectPositions(studio.pages.keys())}>All</button>
-        <button class="btn btn-xs" onclick={() => selectPositions([])}>None</button>
-        <button class="btn btn-xs" onclick={() => selectPositions([studio.currentPage])}>
+      <div class="mb-2 flex gap-1.5">
+        <button class="btn btn-sm" onclick={() => selectPositions(studio.pages.keys())}>All</button>
+        <button class="btn btn-sm" onclick={() => selectPositions([])}>None</button>
+        <button class="btn btn-sm" onclick={() => selectPositions([studio.currentPage])}>
           This page
         </button>
       </div>
@@ -422,11 +426,11 @@
         onblur={applyRange}
       />
       {#if rangeError}<p class="mt-1 text-error">{rangeError}</p>{/if}
-      <div class="mt-2 flex flex-wrap gap-1">
+      <div class="mt-2 flex flex-wrap gap-1.5">
         {#each studio.pages as ref, position (`${ref.noteKey}/${ref.pageIndex}`)}
           <button
             class={[
-              'btn btn-xs min-w-8 tabular-nums',
+              'btn btn-sm min-w-8 tabular-nums',
               ref.included ? 'btn-primary' : 'btn-ghost border-[var(--line)]',
               position === studio.currentPage && 'ring-1 ring-secondary',
             ]}
@@ -494,10 +498,7 @@
   {/if}
 
   {#if choices.format === 'svg'}
-    <label
-      class="flex cursor-pointer items-center gap-2"
-      title="Groups strokes by pen, so different pens no longer interleave in writing order"
-    >
+    <label class="flex cursor-pointer items-center gap-2" title="Keep each pen on its own layer">
       <input
         type="checkbox"
         class="toggle toggle-primary toggle-sm"
@@ -531,9 +532,9 @@
         </ul>
       </details>
     {/if}
-    <div class="flex gap-1.5">
-      <button class="btn btn-primary min-w-0 flex-1" onclick={run} disabled={!canRun}>
-        <FolderDown size={18} />
+    <div class="flex gap-2">
+      <button class="btn btn-primary btn-sm min-w-0 flex-1" onclick={run} disabled={!canRun}>
+        <FolderDown size={16} />
         <span class="truncate">
           {#if writesNotes}
             Save {plural(studio.shownNotes.length, 'notebook')}…
