@@ -11,7 +11,7 @@ const DRIVE_MAC_HELP = 'https://support.google.com/drive/answer/12178485';
 const DRIVE_OFFLINE = 'https://support.google.com/drive/answer/2375012';
 const DRIVE_STREAM_MIRROR = 'https://support.google.com/drive/answer/13401938';
 const GOOGLE_CLOUD_DRIVE_API = 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
-const GOOGLE_CLOUD_AUTH = 'https://console.cloud.google.com/auth/overview';
+const GOOGLE_CLOUD_PERSONAL = 'https://console.cloud.google.com/auth/overview/personal';
 const GOOGLE_CLOUD_BRANDING = 'https://console.cloud.google.com/auth/branding';
 const GOOGLE_CLOUD_AUDIENCE = 'https://console.cloud.google.com/auth/audience';
 const GOOGLE_CLOUD_CLIENTS = 'https://console.cloud.google.com/auth/clients';
@@ -393,40 +393,34 @@ export const syncTopics: readonly HelpTopic[] = [
               { kind: 'heading', text: '1. Make your own Google sign-in for rclone' },
               {
                 kind: 'p',
-                text: 'rclone needs a sign-in client of your own from Google Cloud. It costs nothing and takes about ten minutes, once. Use any Google account. The one StarNote syncs to is simplest. The interactive guide has links to each Google Cloud page.',
+                text: 'rclone needs a sign-in client of your own from Google Cloud. It costs nothing and takes about five minutes, once. Use the Google account StarNote syncs to: Google’s Personal mode works only with the account that created it. The interactive guide has links to each Google Cloud page.',
               },
               {
                 kind: 'steps',
                 items: [
                   {
+                    title: 'Open Personal mode',
+                    text: `Open [Personal mode](${GOOGLE_CLOUD_PERSONAL}) with the Google account StarNote syncs to. Keep **Create a new project** (the default name \`personal-mode-app\` is fine) or choose an existing Personal mode project. Set **Application type** to **Desktop app**, leave **Use this client for an AI-powered agent** unticked, tick the terms box, then click **Continue**.`,
+                  },
+                  {
+                    title: 'Copy the client ID and secret',
+                    text: `In the **OAuth client created** window, copy the **Client ID** and **Client secret**, or click **Download JSON**. Google shows the full secret only once; if you lose it, open [Clients](${GOOGLE_CLOUD_CLIENTS}) and add a new secret.`,
+                  },
+                  {
                     title: 'Enable the Google Drive API',
-                    text: `Open the [Google Drive API](${GOOGLE_CLOUD_DRIVE_API}) page in Google Cloud. Create a project when asked (any name, for example “SN Studio sync”), then click **Enable**.`,
-                  },
-                  {
-                    title: 'Set up Google Auth Platform',
-                    text: `Open [Google Auth Platform](${GOOGLE_CLOUD_AUTH}) and click **Get started**. Enter an app name and your email, choose **External** as the audience, then finish.`,
-                  },
-                  {
-                    title: 'Add the read-only scope',
-                    text: 'Under **Data Access**, click **Add or remove scopes**, tick `…/auth/drive.readonly` (see and download all your Google Drive files), and save. rclone asks only for this read-only access.',
-                  },
-                  {
-                    title: 'Complete the Branding page',
-                    text: `Open [Branding](${GOOGLE_CLOUD_BRANDING}) and fill in the required fields. Add your app’s home page link and a privacy policy link on the same site, put the site’s domain under **Authorized domains**, and check your developer contact email. Save. Google will not let you publish the app until Branding is complete.`,
-                  },
-                  {
-                    title: 'Publish the app',
-                    text: `Open [Audience](${GOOGLE_CLOUD_AUDIENCE}) and click **Publish app**, then confirm. An app left in testing makes you sign in again every week.`,
-                  },
-                  {
-                    title: 'Create a desktop client',
-                    text: `Open [Clients](${GOOGLE_CLOUD_CLIENTS}), click **Create client**, choose **Desktop app**, then **Create**. Keep the **Client ID** and **Client secret** open for the next step.`,
+                    text: `Open the [Google Drive API](${GOOGLE_CLOUD_DRIVE_API}) page. Check that the project selector at the top is the Personal mode project you just used, then click **Enable**. If the page shows **Manage**, the API is already on.`,
                   },
                 ],
               },
               {
                 kind: 'p',
-                text: `Google does not review an app only you use, so signing in later shows “Google hasn’t verified this app”. That is expected for your own client: click **Advanced**, then **Go to** your app. rclone’s own guide has more detail: [Making your own client ID](${RCLONE_CLIENT_ID}).`,
+                text: `Personal mode works only with the Google account that created it. It needs no Branding page, publishing or verification, has no 7-day testing expiry and shows no unverified-app warning. rclone’s own guide has more detail: [Making your own client ID](${RCLONE_CLIENT_ID}).`,
+              },
+              {
+                kind: 'callout',
+                tone: 'note',
+                title: 'If you already made an External app',
+                text: `Existing External projects cannot be switched to Personal mode. You can create a new Personal mode project, or stay on the External app: open [Branding](${GOOGLE_CLOUD_BRANDING}), add a home page link, a privacy policy link on the same site, its domain under **Authorized domains** and a developer contact email, save, then click **Publish app** under [Audience](${GOOGLE_CLOUD_AUDIENCE}).`,
               },
               { kind: 'heading', text: '2. Install rclone' },
               {
@@ -690,7 +684,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 kind: 'list',
                 items: [
                   '**The ring never appears:** it needs Linux outside a Flatpak sandbox, rclone found on this computer, and the guide’s copy in `~/StarNote` followed. Another sync folder or Insync still updates the folder but has no ring. In Flatpak, run the commands in a terminal and grant access with `flatpak override --user --filesystem=~/StarNote <app id>`.',
-                  '**The remote is missing or sign-in expired:** if the status says the `starnote` remote is missing, repeat the Google Cloud and `rclone config create` steps in **Set up Google Drive sync**. If the sign-in expired, run `rclone config reconnect starnote:`. Complete **Branding** first if **Publish app** is disabled, then publish your Google Cloud app under **Audience** so you do not have to sign in every week.',
+                  '**The remote is missing or sign-in expired:** if the status says the `starnote` remote is missing, repeat the Google Cloud and `rclone config create` steps in **Set up Google Drive sync**. If the sign-in expired, run `rclone config reconnect starnote:`. A Personal mode client does not expire every week. If you made an External app instead, complete **Branding** first if **Publish app** is disabled, then publish it under **Audience**.',
                   '**The copy timer is not running:** check `systemctl --user list-timers sn-studio-starnote-copy.timer` and `journalctl --user -u sn-studio-starnote-copy.service -n 20`. Add the timer from the setup guide, then run `systemctl --user daemon-reload` and `systemctl --user enable --now sn-studio-starnote-copy.timer`. Without systemd, use the cron line `*/2 * * * * rclone copy starnote:StarNote ~/StarNote --fast-list`.',
                   '**Files are not updating after a manual copy:** check that the copy goes to `~/StarNote` and ends with `--fast-list`. Run `rclone lsd starnote:StarNote` to confirm the remote sees the folder. If it fails, the sign-in or remote is the problem.',
                   '**Edits in `~/StarNote/SN Studio` disappeared:** do not use `rclone sync` from Drive. It deletes files that are not on Drive. Use `rclone copy` as the guide sets it up, or choose a save folder outside `~/StarNote` in **Settings**.',

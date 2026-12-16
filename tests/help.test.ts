@@ -98,6 +98,7 @@ describe('help content', () => {
     expect(urlsIn('macos')).toContain('https://www.google.com/drive/download/');
     expect(urlsIn('linux')).toContain('https://rclone.org/downloads/');
     expect(urlsIn('linux')).toContain('https://www.insynchq.com/downloads');
+    expect(urlsIn('linux')).toContain('https://console.cloud.google.com/auth/overview/personal');
     expect(urlsIn('linux')).toContain('https://console.cloud.google.com/auth/branding');
     expect(urlsIn('linux')).toContain('https://console.cloud.google.com/auth/audience');
     expect(urlsIn('linux')).toContain('https://console.cloud.google.com/auth/clients');

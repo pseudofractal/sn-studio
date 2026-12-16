@@ -129,7 +129,7 @@ export type GuideLink =
   | 'driveStreamMirror'
   | 'myDrive'
   | 'googleCloudDriveApi'
-  | 'googleCloudAuth'
+  | 'googleCloudPersonal'
   | 'googleCloudBranding'
   | 'googleCloudAudience'
   | 'googleCloudClients'

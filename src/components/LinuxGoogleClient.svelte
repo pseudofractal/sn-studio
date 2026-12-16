@@ -11,46 +11,41 @@
 <SetupStep title="Make your own Google sign-in for rclone">
   <p>
     rclone, the free tool that copies the folder, needs a sign-in client of your own from Google
-    Cloud. It costs nothing and takes about ten minutes, once. Use any Google account; the one
-    StarNote syncs to is simplest.
+    Cloud. It costs nothing and takes about five minutes, once. Use the Google account StarNote
+    syncs to: Google's Personal mode works only with the account that created it.
   </p>
   <ol>
     <li>
-      Open the <GuideLink link="googleCloudDriveApi">Google Drive API</GuideLink> page. Create a project
-      when asked (any name, for example "SN Studio sync"), then click <strong>Enable</strong>.
+      Open <GuideLink link="googleCloudPersonal">Personal mode</GuideLink> with the Google account StarNote
+      syncs to. Keep <strong>Create a new project</strong> (the default name
+      <code>personal-mode-app</code> is fine) or choose an existing Personal mode project. Set
+      <strong>Application type</strong> to <strong>Desktop app</strong>, leave
+      <strong>Use this client for an AI-powered agent</strong> unticked, tick the terms box, then
+      click <strong>Continue</strong>.
     </li>
     <li>
-      Open <GuideLink link="googleCloudAuth">Google Auth Platform</GuideLink> and click
-      <strong>Get started</strong>. Enter an app name and your email, choose
-      <strong>External</strong> as the audience, then finish.
+      In the <strong>OAuth client created</strong> window, copy the <strong>Client ID</strong> and
+      <strong>Client secret</strong>, or click <strong>Download JSON</strong>. Google shows the full
+      secret only once; if you lose it, open
+      <GuideLink link="googleCloudClients">Clients</GuideLink> and add a new secret.
     </li>
     <li>
-      Under <strong>Data Access</strong>, click <strong>Add or remove scopes</strong>, tick
-      <code>…/auth/drive.readonly</code> (see and download all your Google Drive files), and save. rclone
-      asks for this read-only access only.
-    </li>
-    <li>
-      Open <GuideLink link="googleCloudBranding">Branding</GuideLink> and complete the required fields.
-      Add your app's home page link and a privacy policy link on the same site, put the site's domain
-      under <strong>Authorized domains</strong>, and check that your developer contact email is
-      filled in. Save. Google keeps <strong>Publish app</strong> disabled until Branding is complete.
-    </li>
-    <li>
-      Open <GuideLink link="googleCloudAudience">Audience</GuideLink> and click
-      <strong>Publish app</strong>, then confirm. An app left in testing makes you sign in again
-      every week.
-    </li>
-    <li>
-      Open <GuideLink link="googleCloudClients">Clients</GuideLink>, click
-      <strong>Create client</strong>, choose <strong>Desktop app</strong> and click
-      <strong>Create</strong>. Keep the window with the <strong>Client ID</strong> and
-      <strong>Client secret</strong> open for the next steps.
+      Open the <GuideLink link="googleCloudDriveApi">Google Drive API</GuideLink> page. Check that the
+      project selector at the top is the Personal mode project you just used, then click
+      <strong>Enable</strong>. If the page shows <strong>Manage</strong>, the API is already on.
     </li>
   </ol>
   <p class="muted">
-    Google does not review an app only you use, so signing in later shows "Google hasn't verified
-    this app". That is expected for your own client: click <strong>Advanced</strong>, then
-    <strong>Go to</strong> your app. rclone's own guide has more detail:
+    Personal mode works only with the Google account that created it. It needs no Branding page,
+    publishing or verification, has no 7-day testing expiry and shows no unverified-app warning.
+    rclone's own guide has more detail:
     <GuideLink link="rcloneClientId">Making your own client ID</GuideLink>.
+  </p>
+  <p class="muted">
+    Already made an External app? Existing External projects cannot be switched to Personal mode.
+    Create a new Personal mode project, or complete
+    <GuideLink link="googleCloudBranding">Branding</GuideLink> (home page link, privacy policy link, authorized
+    domain and developer contact email) and publish it under
+    <GuideLink link="googleCloudAudience">Audience</GuideLink>.
   </p>
 </SetupStep>

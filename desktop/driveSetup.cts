@@ -108,7 +108,7 @@ export const GUIDE_LINKS = {
   driveStreamMirror: 'https://support.google.com/drive/answer/13401938',
   myDrive: 'https://drive.google.com/drive/my-drive',
   googleCloudDriveApi: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
-  googleCloudAuth: 'https://console.cloud.google.com/auth/overview',
+  googleCloudPersonal: 'https://console.cloud.google.com/auth/overview/personal',
   googleCloudBranding: 'https://console.cloud.google.com/auth/branding',
   googleCloudAudience: 'https://console.cloud.google.com/auth/audience',
   googleCloudClients: 'https://console.cloud.google.com/auth/clients',
