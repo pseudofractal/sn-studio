@@ -139,15 +139,17 @@
         </button>
       </div>
     {/each}
+    <button
+      class="tool start-button"
+      role="tab"
+      aria-selected={isHomeActive}
+      aria-label="Start page"
+      title="Start page (Alt+Home)"
+      onclick={() => studio.showHome()}
+    >
+      <Plus size={18} />
+    </button>
   </div>
-  <button
-    class="tool start-button"
-    aria-label="Start page"
-    title="Start page (Alt+Home)"
-    onclick={() => studio.showHome()}
-  >
-    <Plus size={18} />
-  </button>
   <div class="flex-1"></div>
   <div class="strip-end">
     {#if !IS_WEB}
