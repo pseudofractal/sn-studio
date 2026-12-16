@@ -29,7 +29,7 @@
 <div class="home site-page">
   <section class="hero" aria-labelledby="hero-heading">
     <div class="hero-title">
-      <h1 id="hero-heading">A studio for <span class="no-break">.note</span> files.</h1>
+      <h1 id="hero-heading">A studio for <span class="no-break">StarNote</span> files.</h1>
     </div>
     <div class="hero-aside">
       <p class="lead">
@@ -124,7 +124,7 @@
 
   h1 {
     margin: 0;
-    max-width: 12ch;
+    max-width: 15ch;
     font-size: clamp(3.1rem, 7.6vw, 6.8rem);
     font-weight: 800;
     line-height: 0.94;
