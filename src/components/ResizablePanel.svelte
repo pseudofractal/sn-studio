@@ -55,7 +55,7 @@
 </script>
 
 <aside
-  class={['relative flex shrink-0 flex-col', className]}
+  class={['relative flex shrink-0 flex-col', `panel-${side}`, className]}
   style:width={`${width}px`}
   aria-label={label}
 >

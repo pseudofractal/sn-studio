@@ -506,7 +506,7 @@
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
-    padding: 0 0.5rem 0.75rem;
+    padding: 0 2rem 0.875rem 0.5rem;
   }
 
   .nav-head h2 {

@@ -188,17 +188,19 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
-  <div class="modal-box flex max-h-[95vh] w-auto max-w-[95vw] flex-col">
-    <div class="mb-3 flex items-center justify-between gap-4">
-      <h2 class="text-lg font-semibold">
+  <div class="modal-box dialog-box replay-dialog">
+    <div class="dialog-head">
+      <h2>
         Replay
         {#if current}<span class="muted font-normal"
             >{current.open.fileName} · page {current.page.number}</span
           >{/if}
       </h2>
+      <span class="spacer"></span>
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />
@@ -224,7 +226,7 @@
     <canvas bind:this={videoCanvas} class="hidden"></canvas>
 
     {#if !loading && !error}
-      <div class="mt-3 flex items-center gap-2">
+      <div class="flex items-center gap-2">
         {#if playing}
           <button
             class="btn btn-sm btn-square"
@@ -269,12 +271,12 @@
           {/each}
         </select>
       </div>
-      <p class="muted mt-1">
+      <p class="muted">
         {timeline.entries.length} items in the order they were written. Pauses longer than
         {(MAX_PAUSE_MS / 1000).toFixed(1)} s are shortened.
       </p>
 
-      <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
+      <div class="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-3">
         <span>Video</span>
         <select class="select select-sm w-24" bind:value={videoHeight} disabled={recording}>
           {#each VIDEO_HEIGHTS as height (height)}
@@ -296,3 +298,12 @@
     <button disabled={recording}>close</button>
   </form>
 </dialog>
+
+<style>
+  .replay-dialog {
+    width: auto;
+    max-width: 95vw;
+    max-height: 95vh;
+    gap: 0.875rem;
+  }
+</style>

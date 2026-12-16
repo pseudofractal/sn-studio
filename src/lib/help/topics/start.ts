@@ -218,7 +218,7 @@ export const startTopics: readonly HelpTopic[] = [
           },
           {
             term: 'When sync is not set up',
-            text: 'The StarNote shelf shows **Set up sync** instead of notebooks. Click it to open the setup guide, which detects this computer and walks through Google Drive. **Set up Google Drive sync** in Help has the same steps for Windows, macOS and Linux.',
+            text: 'The StarNote area shows a **Set up sync** card instead of notebooks. Click it to open the setup guide, which detects this computer and walks through Google Drive. **Set up Google Drive sync** in Help has the same steps for Windows, macOS and Linux.',
           },
         ],
       },

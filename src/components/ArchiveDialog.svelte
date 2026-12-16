@@ -26,12 +26,14 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
-  <div class="modal-box flex max-h-[90vh] max-w-2xl flex-col gap-6">
-    <div class="flex items-center justify-between">
-      <h2 class="text-lg font-semibold">Export notebooks as PDFs</h2>
+  <div class="modal-box dialog-box max-w-2xl">
+    <div class="dialog-head">
+      <h2>Export notebooks as PDFs</h2>
+      <span class="spacer"></span>
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />
@@ -153,22 +155,28 @@
       </div>
     {/if}
 
-    <div class="flex flex-wrap justify-end gap-2">
-      {#if pdfArchive.isRunning}
-        <button class="btn" disabled={pdfArchive.isStopping} onclick={() => pdfArchive.stop()}>
-          {pdfArchive.isStopping ? 'Stopping after this notebook…' : 'Stop'}
-        </button>
-      {:else}
-        <button
-          class="btn btn-primary"
-          disabled={!pdfArchive.canStart}
-          onclick={() => pdfArchive.run()}
-        >
-          Export {backupCount ? notebooks(backupCount) : 'notebooks'}
-        </button>
-      {/if}
+    <div class="dialog-foot">
+      <p class="muted">{DISCLAIMER}</p>
+      <div class="dialog-actions">
+        {#if pdfArchive.isRunning}
+          <button
+            class="btn btn-sm"
+            disabled={pdfArchive.isStopping}
+            onclick={() => pdfArchive.stop()}
+          >
+            {pdfArchive.isStopping ? 'Stopping after this notebook…' : 'Stop'}
+          </button>
+        {:else}
+          <button
+            class="btn btn-primary btn-sm"
+            disabled={!pdfArchive.canStart}
+            onclick={() => pdfArchive.run()}
+          >
+            Export {backupCount ? notebooks(backupCount) : 'notebooks'}
+          </button>
+        {/if}
+      </div>
     </div>
-    <p class="muted">{DISCLAIMER}</p>
   </div>
   <form method="dialog" class="modal-backdrop">
     <button>close</button>

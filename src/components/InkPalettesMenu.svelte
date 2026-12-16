@@ -85,7 +85,7 @@
         Fills the bar with up to {MAX_BAR_SLOTS}
         {isHighlighter ? 'highlighter' : 'ink'} colours.
       </p>
-      <ul class="menu palettes-list">
+      <ul class="menu palettes-list p-0">
         {#each choices as choice (choice.id)}
           <li>
             <button
@@ -105,7 +105,7 @@
         {/each}
       </ul>
       <div class="menu-separator"></div>
-      <ul class="menu">
+      <ul class="menu p-0">
         <li>
           <button onclick={() => fileInput.click()}>
             <FileUp size={18} /> Import a palette file…
@@ -200,11 +200,5 @@
     margin: 0;
     padding: 0.375rem 0.75rem;
     line-height: 1.4;
-  }
-
-  .menu-separator {
-    height: 1px;
-    margin: 0.375rem 0.5rem;
-    background: var(--line);
   }
 </style>

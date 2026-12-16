@@ -71,7 +71,7 @@
 {#if open}
   <div
     bind:this={element}
-    class="menu-panel fixed z-50 min-w-48 max-w-80 rounded-lg border border-[var(--join-outline)] bg-base-100 p-1 shadow-lg"
+    class="popover-surface fixed z-50 min-w-48 max-w-80"
     style:left={`${position.left}px`}
     style:top={`${position.top}px`}
     role="menu"
@@ -85,7 +85,7 @@
       {:else}
         <button
           class={[
-            'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none transition-colors',
+            'flex w-full items-center gap-2 rounded-[var(--radius-field)] px-3 py-1.5 text-left outline-none transition-colors',
             'hover:bg-base-300 focus-visible:bg-base-300 focus:bg-base-300',
             'disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent',
             entry.danger && 'text-error',

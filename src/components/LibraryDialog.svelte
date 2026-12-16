@@ -68,8 +68,8 @@
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
   <div class="modal-box library">
-    <header>
-      <h2 class="text-lg font-semibold">StarNote library</h2>
+    <header class="dialog-head">
+      <h2>StarNote library</h2>
       <input
         class="input input-sm flex-1"
         type="search"
@@ -80,6 +80,7 @@
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />

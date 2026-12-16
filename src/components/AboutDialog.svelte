@@ -20,12 +20,14 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
-  <div class="modal-box flex max-h-[90vh] max-w-2xl flex-col gap-5">
-    <div class="flex items-center justify-between">
-      <h2 class="text-lg font-semibold">About {APP_NAME}</h2>
+  <div class="modal-box dialog-box max-w-2xl">
+    <div class="dialog-head">
+      <h2>About {APP_NAME}</h2>
+      <span class="spacer"></span>
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />
@@ -56,7 +58,7 @@
         </div>
       {/each}
     </section>
-    <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="dialog-foot">
       <p class="muted">{DISCLAIMER}</p>
       <div class="flex flex-wrap items-center gap-2">
         <button class="btn btn-sm btn-ghost" onclick={() => void desktop().reportProblem()}>

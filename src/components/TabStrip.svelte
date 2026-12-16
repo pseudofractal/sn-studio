@@ -450,6 +450,48 @@
     height: 100%;
   }
 
+  @media (max-width: 720px) {
+    .strip {
+      gap: 0.125rem;
+      padding: 0 0.375rem;
+    }
+
+    .strip-end {
+      gap: 0;
+    }
+
+    .strip-end :global(.size-control) {
+      display: none;
+    }
+
+    .web-home-link {
+      padding: 0 0.375rem 0 0.125rem;
+    }
+
+    .tabs-row {
+      padding: 0 0.5rem;
+      margin: 0 -0.5rem;
+    }
+
+    .notebook-tab {
+      flex-basis: 10rem;
+      min-width: 4.5rem;
+    }
+
+    .start-button {
+      margin: 0 0 0.25rem 0.125rem;
+    }
+
+    .tab-main {
+      gap: 0.375rem;
+      padding: 0 0.125rem 0 0.5rem;
+    }
+
+    .tab-close {
+      margin-right: 0.125rem;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .state-dot.is-syncing::after {
       animation: none;

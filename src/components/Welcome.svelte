@@ -76,56 +76,76 @@
   }
 </script>
 
+{#snippet syncSetupCard(isLarge: boolean)}
+  <section class={['sync-setup', isLarge && 'is-large']} aria-labelledby="sync-setup-heading">
+    {#if isLarge}
+      <h2 id="sync-setup-heading">Sync with StarNote</h2>
+      <p class="muted">
+        Bring notebooks from your StarNote Google Drive folder to this shelf. The setup guide walks
+        through connecting the folder on this computer.
+      </p>
+    {:else}
+      <h3 id="sync-setup-heading">Sync with StarNote</h3>
+      <p class="muted">
+        Not set up yet. Connect your StarNote Google Drive folder to see its notebooks here.
+      </p>
+    {/if}
+    <button class={['btn btn-primary', !isLarge && 'btn-sm']} onclick={onSetUpSync}>
+      Set up sync
+    </button>
+  </section>
+{/snippet}
+
 {#snippet syncedShelf(isLarge: boolean)}
   {#if !IS_WEB}
-    <section class={['synced', isLarge && 'is-large']} aria-labelledby="synced-heading">
-      <h3 id="synced-heading">
-        StarNote
+    {#if !isSyncReady && !syncLibrary.isRestoring}
+      {@render syncSetupCard(isLarge)}
+    {:else}
+      <section class={['synced', isLarge && 'is-large']} aria-labelledby="synced-heading">
+        <h3 id="synced-heading">
+          StarNote
+          {#if isSyncReady}
+            <span class="muted count">{syncLibrary.notebooks.length} notebooks</span>
+            <span class="spacer"></span>
+            <input
+              class="input input-sm shelf-search"
+              type="search"
+              placeholder="Find"
+              aria-label="Find a StarNote notebook"
+              title="Find by title. Enter opens the best match."
+              bind:value={shelfQuery}
+              onkeydown={onShelfSearchKey}
+            />
+            <button class="btn btn-sm" onclick={() => (isLibraryOpen = true)}>Browse folders</button
+            >
+          {/if}
+        </h3>
         {#if isSyncReady}
-          <span class="muted count">{syncLibrary.notebooks.length} notebooks</span>
-          <span class="spacer"></span>
-          <input
-            class="input input-sm shelf-search"
-            type="search"
-            placeholder="Find"
-            aria-label="Find a StarNote notebook"
-            title="Find by title. Enter opens the best match."
-            bind:value={shelfQuery}
-            onkeydown={onShelfSearchKey}
-          />
-          <button class="btn btn-sm" onclick={() => (isLibraryOpen = true)}>Browse folders</button>
-        {/if}
-      </h3>
-      {#if isSyncReady}
-        {#if shownSynced.length}
-          <ul class="shelf">
-            {#each shownSynced as notebook (notebook.id)}
-              <li>
-                <button
-                  class="book"
-                  title={`Open ${notebookTitle(notebook)}`}
-                  onclick={() => syncLibrary.open(notebook)}
-                >
-                  <NotebookCover url={notebook.thumbnailUrl} class="cover" />
-                  {#if isLarge}<span class="name">{notebookTitle(notebook)}</span>{/if}
-                </button>
-              </li>
-            {/each}
-          </ul>
-        {:else if shelfQuery.trim()}
-          <p class="muted">No notebook matches “{shelfQuery.trim()}”.</p>
+          {#if shownSynced.length}
+            <ul class="shelf">
+              {#each shownSynced as notebook (notebook.id)}
+                <li>
+                  <button
+                    class="book"
+                    title={`Open ${notebookTitle(notebook)}`}
+                    onclick={() => syncLibrary.open(notebook)}
+                  >
+                    <NotebookCover url={notebook.thumbnailUrl} class="cover" />
+                    {#if isLarge}<span class="name">{notebookTitle(notebook)}</span>{/if}
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else if shelfQuery.trim()}
+            <p class="muted">No notebook matches “{shelfQuery.trim()}”.</p>
+          {:else}
+            <p class="muted">No notebooks in the sync folder yet.</p>
+          {/if}
         {:else}
-          <p class="muted">No notebooks in the sync folder yet.</p>
+          <p class="muted">Opening the StarNote folder chosen last time…</p>
         {/if}
-      {:else if syncLibrary.isRestoring}
-        <p class="muted">Opening the StarNote folder chosen last time…</p>
-      {:else}
-        <p class="setup">
-          <span class="muted">Sync with StarNote isn't set up yet.</span>
-          <button class="btn btn-primary btn-sm" onclick={onSetUpSync}>Set up sync</button>
-        </p>
-      {/if}
-    </section>
+      </section>
+    {/if}
   {/if}
 {/snippet}
 
@@ -200,48 +220,50 @@
     {/if}
   </div>
 
-  <div class={['deck', localNotebooks.length === 0 && 'is-bare']}>
-    {#if localNotebooks.length}
-      <section class="local" aria-labelledby="local-heading">
-        <h3 id="local-heading">
-          {IS_WEB ? 'Recent notebooks' : 'On this computer'}
-          {#if IS_WEB}
-            <span class="spacer"></span>
-            <button class="btn btn-ghost btn-sm" onclick={() => void notebooks.forgetAll()}>
-              Forget all
-            </button>
-          {/if}
-        </h3>
-        <ul class="row">
-          {#each localNotebooks as notebook (notebook.id)}
-            <li {@attach menu(() => recentMenu(notebook))}>
-              <button
-                class="file"
-                title={openTitle(notebook)}
-                disabled={notebook.isMissing}
-                onclick={() => notebooks.openRecent(notebook)}
-              >
-                <NotebookCover url={notebook.coverUrl} class="file-page" />
-                <span class="file-text">
-                  <span class="name">{notebook.title}</span>
-                  <span class="muted">
-                    {notebook.isMissing ? 'Moved or deleted' : shortWhen(notebook.openedAt)}
-                  </span>
-                </span>
+  {#if !IS_WEB || localNotebooks.length}
+    <div class={['deck', localNotebooks.length === 0 && 'is-bare']}>
+      {#if localNotebooks.length}
+        <section class="local" aria-labelledby="local-heading">
+          <h3 id="local-heading">
+            {IS_WEB ? 'Recent notebooks' : 'On this computer'}
+            {#if IS_WEB}
+              <span class="spacer"></span>
+              <button class="btn btn-ghost btn-sm" onclick={() => void notebooks.forgetAll()}>
+                Forget all
               </button>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-    <button class={['drop', dragging && 'is-target']} onclick={onOpen}>
-      <Plus size={28} aria-hidden="true" />
-      <span class="drop-text">
-        <strong>Open a .note file</strong>
-        <span class="muted">Drop it on this window, or click to choose</span>
-      </span>
-    </button>
-  </div>
+            {/if}
+          </h3>
+          <ul class="row">
+            {#each localNotebooks as notebook (notebook.id)}
+              <li {@attach menu(() => recentMenu(notebook))}>
+                <button
+                  class="file"
+                  title={openTitle(notebook)}
+                  disabled={notebook.isMissing}
+                  onclick={() => notebooks.openRecent(notebook)}
+                >
+                  <NotebookCover url={notebook.coverUrl} class="file-page" />
+                  <span class="file-text">
+                    <span class="name">{notebook.title}</span>
+                    <span class="muted">
+                      {notebook.isMissing ? 'Moved or deleted' : shortWhen(notebook.openedAt)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      <button class={['drop', dragging && 'is-target']} onclick={onOpen}>
+        <Plus size={28} aria-hidden="true" />
+        <span class="drop-text">
+          <strong>Open a .note file</strong>
+          <span class="muted">Drop it on this window, or click to choose</span>
+        </span>
+      </button>
+    </div>
+  {/if}
   <p class="disclaimer muted">{DISCLAIMER}</p>
 </section>
 
@@ -440,12 +462,6 @@
     align-items: center;
   }
 
-  .is-alone .setup {
-    flex-direction: column;
-    align-items: flex-start;
-    font-size: 1.125rem;
-  }
-
   .recent {
     display: flex;
     width: 100%;
@@ -499,11 +515,48 @@
     font-weight: 650;
   }
 
-  .setup {
+  .sync-setup {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.875rem;
+    width: 100%;
+    max-width: var(--start-card);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-box);
+    background: var(--color-base-100);
+  }
+
+  .sync-setup h3 {
+    margin: 0;
+    font-size: 1.0625rem;
+    font-weight: 650;
+  }
+
+  .sync-setup p {
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .sync-setup .btn {
+    margin-top: 0.375rem;
+  }
+
+  .sync-setup.is-large {
+    margin-inline: auto;
+    gap: 0.625rem;
+    padding: 1.5rem;
+  }
+
+  .sync-setup.is-large h2 {
+    margin: 0;
+    font-size: 1.375rem;
+    font-weight: 650;
+  }
+
+  .sync-setup.is-large p {
+    line-height: 1.55;
   }
 
   /* A fixed strip: local files on the left, the drop target on the right. */

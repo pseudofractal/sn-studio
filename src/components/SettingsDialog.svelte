@@ -350,7 +350,7 @@
 
   .search-box {
     position: relative;
-    margin-bottom: 0.75rem;
+    margin-bottom: 0.875rem;
   }
 
   .search-box :global(.search-icon) {

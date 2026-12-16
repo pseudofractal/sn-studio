@@ -31,10 +31,32 @@
 
   let isOpen = $state(false);
   let root: HTMLDivElement;
+  let panel = $state<HTMLDivElement>();
 
   function close() {
     isOpen = false;
   }
+
+  /** Shift the panel sideways if it would extend past the window's left or right edge. */
+  function keepOnScreen(): void {
+    if (!panel) return;
+    const MARGIN = 8;
+    const viewportWidth = document.documentElement.clientWidth;
+    const rootBox = root.getBoundingClientRect();
+    const left = rootBox.left + panel.offsetLeft;
+    const right = left + panel.offsetWidth;
+    let shift = 0;
+    if (right > viewportWidth - MARGIN) shift = viewportWidth - MARGIN - right;
+    if (left + shift < MARGIN) shift += MARGIN - (left + shift);
+    panel.style.translate = shift ? `${shift}px 0` : '';
+  }
+
+  $effect(() => {
+    if (!isOpen) return;
+    keepOnScreen();
+    window.addEventListener('resize', keepOnScreen);
+    return () => window.removeEventListener('resize', keepOnScreen);
+  });
 
   $effect(() => {
     if (!isOpen) return;
@@ -67,7 +89,12 @@
     {@render trigger()}
   </button>
   {#if isOpen}
-    <div class={['popover', `is-${align}`, `is-${side}`, panelClass]} {role} aria-label={label}>
+    <div
+      bind:this={panel}
+      class={['popover popover-surface', `is-${align}`, `is-${side}`, panelClass]}
+      {role}
+      aria-label={label}
+    >
       {@render children(close)}
     </div>
   {/if}
@@ -78,10 +105,6 @@
     position: absolute;
     z-index: 30;
     min-width: 15rem;
-    padding: 0.375rem;
-    border-radius: calc(var(--radius-field) + 0.25rem);
-    background: var(--color-base-100);
-    box-shadow: var(--float-shadow);
     animation: popover-in 140ms ease-out;
   }
 

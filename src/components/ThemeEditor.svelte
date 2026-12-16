@@ -74,18 +74,20 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
-  <div class="modal-box flex max-h-[90vh] max-w-xl flex-col">
-    <div class="mb-3 flex items-center justify-between">
-      <h2 class="text-lg font-semibold">{existing ? 'Edit theme' : 'New theme'}</h2>
+  <div class="modal-box dialog-box max-w-xl">
+    <div class="dialog-head">
+      <h2>{existing ? 'Edit theme' : 'New theme'}</h2>
+      <span class="spacer"></span>
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />
       </button>
     </div>
-    <p class="muted mb-2">
+    <p class="muted">
       TOML or JSON: a <code>name</code>, a <code>[colors]</code> table of
       <code>name = "#rrggbb"</code>, and optionally <code>page</code>: the colour for pages.
     </p>
@@ -94,7 +96,7 @@
       spellcheck="false"
       aria-label="Theme file"
       bind:value={text}></textarea>
-    <div class="mt-2 min-h-12">
+    <div class="min-h-12">
       {#if 'theme' in parsed}
         <div class="flex flex-wrap gap-1">
           {#each parsed.theme.colors as color (color.name)}
@@ -117,7 +119,7 @@
         <p class="text-error">{parsed.error}</p>
       {/if}
     </div>
-    <div class="modal-action mt-3 items-center">
+    <div class="dialog-actions">
       <button class="btn btn-ghost btn-sm" onclick={() => importInput.click()}>
         <FileUp size={16} /> Open file
       </button>
@@ -139,7 +141,7 @@
           <Trash2 size={16} /> Delete
         </button>
       {/if}
-      <div class="flex-1"></div>
+      <span class="spacer"></span>
       <button class="btn btn-sm" onclick={() => dialog.close()}>Cancel</button>
       <button class="btn btn-primary btn-sm" onclick={save} disabled={!('theme' in parsed)}>
         Save theme

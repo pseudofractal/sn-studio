@@ -85,10 +85,10 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>
-  <div class="modal-box flex max-h-[90vh] max-w-3xl flex-col gap-5">
-    <div class="flex items-center gap-2">
-      <h2 class="text-lg font-semibold">Set up Google Drive sync</h2>
-      <span class="flex-1"></span>
+  <div class="modal-box dialog-box max-w-3xl">
+    <div class="dialog-head">
+      <h2>Set up Google Drive sync</h2>
+      <span class="spacer"></span>
       <button class="btn btn-ghost btn-sm" title="Copy this guide as Markdown" onclick={copyGuide}>
         {#if guideCopy.isCopied}
           <Check size={16} aria-hidden="true" /> Copied
@@ -99,6 +99,7 @@
       <button
         class="btn btn-ghost btn-sm btn-square"
         aria-label="Close"
+        title="Close (Esc)"
         onclick={() => dialog.close()}
       >
         <X size={18} />
