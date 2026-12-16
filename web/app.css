@@ -3,3 +3,182 @@
 /* Tailwind scans the shared app and the website sources, whichever build is running. */
 @source '../src';
 @source './';
+
+/*
+ * The website's own palette: a dark desk or light paper, strong ink, one mauve accent. The viewer
+ * keeps the app's Catppuccin tokens; only `.site` pages use these.
+ */
+:root {
+  --site-bg: #11111b;
+  --site-surface: #181825;
+  --site-raised: #1e1e2e;
+  --site-ink: #e7e9f5;
+  --site-muted: #a2a7c0;
+  --site-line: rgba(205, 214, 244, 0.13);
+  --site-line-strong: rgba(205, 214, 244, 0.26);
+  --site-accent: #cba6f7;
+  --site-accent-strong: #dcc2ff;
+  --site-accent-ink: #11111b;
+  --site-accent-soft: rgba(203, 166, 247, 0.13);
+  --site-ok: #a6e3a1;
+  --site-warn: #f9e2af;
+  --site-error: #f38ba8;
+  --site-hover: rgba(205, 214, 244, 0.07);
+  --site-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), 0 28px 70px -24px rgba(0, 0, 0, 0.75);
+  --site-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --site-width: 76rem;
+}
+
+:root[data-theme='latte'] {
+  --site-bg: #eff1f5;
+  --site-surface: #ffffff;
+  --site-raised: #e6e9ef;
+  --site-ink: #30324f;
+  --site-muted: #5c5f77;
+  --site-line: rgba(76, 79, 105, 0.16);
+  --site-line-strong: rgba(76, 79, 105, 0.32);
+  --site-accent: #8839ef;
+  --site-accent-strong: #6f25d6;
+  --site-accent-ink: #ffffff;
+  --site-accent-soft: rgba(136, 57, 239, 0.09);
+  --site-ok: #40a02b;
+  --site-warn: #df8e1d;
+  --site-error: #d20f39;
+  --site-hover: rgba(76, 79, 105, 0.06);
+  --site-shadow: 0 1px 2px rgba(30, 30, 60, 0.08), 0 28px 60px -24px rgba(30, 30, 60, 0.32);
+}
+
+/* Site pages inherit their palette from `.site`, leaving the browser viewer's app theme alone. */
+.site {
+  --color-base-100: var(--site-bg);
+  --color-base-200: var(--site-surface);
+  --color-base-300: var(--site-raised);
+  --color-base-content: var(--site-ink);
+  --color-primary: var(--site-accent);
+  --color-primary-content: var(--site-accent-ink);
+  --color-secondary: var(--site-accent);
+  --color-secondary-content: var(--site-accent-ink);
+  --color-success: var(--site-ok);
+  --color-warning: var(--site-warn);
+  --color-error: var(--site-error);
+  --line: var(--site-line);
+  --muted: var(--site-muted);
+  --hover: var(--site-hover);
+  --pressed: var(--site-accent-soft);
+  --radius-box: 0.75rem;
+  --radius-field: 0.45rem;
+  --radius-selector: 0.45rem;
+  --join-outline: var(--site-line-strong);
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  background: var(--site-bg);
+  color: var(--site-ink);
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+.site a {
+  color: var(--site-accent);
+  text-underline-offset: 0.18em;
+}
+
+.site a:hover {
+  color: var(--site-accent-strong);
+}
+
+.site code {
+  font-family: var(--site-mono);
+}
+
+.site h1,
+.site h2,
+.site h3 {
+  text-wrap: balance;
+}
+
+.site :focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.site-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.85rem;
+  padding: 0.55rem 1.15rem;
+  border: 1px solid var(--site-line-strong);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--site-ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease-out,
+    border-color 140ms ease-out,
+    color 140ms ease-out;
+}
+
+.site .site-button,
+.site .site-button:hover {
+  color: var(--site-ink);
+}
+
+.site-button:hover {
+  border-color: var(--site-ink);
+  background: var(--site-surface);
+}
+
+.site-button.is-primary {
+  border-color: var(--site-accent);
+  background: var(--site-accent);
+  color: var(--site-accent-ink);
+}
+
+.site .site-button.is-primary,
+.site .site-button.is-primary:hover {
+  color: var(--site-accent-ink);
+}
+
+.site-button.is-primary:hover {
+  border-color: var(--site-accent-strong);
+  background: var(--site-accent-strong);
+}
+
+.site-button.is-quiet {
+  border-color: transparent;
+  color: var(--site-muted);
+}
+
+.site .site-button.is-quiet:hover {
+  border-color: transparent;
+  background: var(--site-hover);
+  color: var(--site-ink);
+}
+
+.site-button.is-large {
+  min-height: 3.1rem;
+  padding: 0.65rem 1.35rem;
+  font-size: 1.05rem;
+}
+
+.site-button:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.site-page {
+  width: min(var(--site-width), 100%);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+@media (max-width: 640px) {
+  .site-page {
+    padding: 0 1.1rem;
+  }
+}

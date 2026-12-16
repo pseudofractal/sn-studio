@@ -1,23 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import {
-    ArrowUpRight,
-    BookOpen,
-    CalendarDays,
-    Download,
-    History,
-    MonitorDown,
-    Terminal,
-  } from '@lucide/svelte';
-  import { APP_NAME } from '../../src/lib/brand';
+  import { ArrowUpRight, Download } from '@lucide/svelte';
   import { siteUrl } from '../../src/lib/platform';
   import HelpText from '../../src/components/HelpText.svelte';
-  import SiteShell from '../components/SiteShell.svelte';
-  import {
-    INSTALL_PLATFORMS,
-    type InstallPlatform,
-    type InstallPlatformId,
-  } from '../content/install';
+  import { INSTALL_PLATFORMS, type InstallPlatform } from '../content/install';
   import { STABLE_CHANGELOG } from '../content/changelog';
   import {
     RELEASES_PAGE,
@@ -81,175 +67,129 @@
   function stableEntryRelease(version: string): ReleaseInfo | null {
     return stableReleases.find((release) => release.version === version) ?? null;
   }
-
-  const platformIcon: Record<InstallPlatformId, typeof Download> = {
-    windows: MonitorDown,
-    macos: MonitorDown,
-    linux: Terminal,
-    nix: Terminal,
-  };
 </script>
 
-<SiteShell path="/download">
-  <div class="page">
-    <header class="page-head">
-      <p class="kicker">Get {APP_NAME}</p>
-      <h1>{tab === 'changelog' ? 'Changelog' : 'Download'}</h1>
-      <p class="page-lead">
-        {#if tab === 'changelog'}
-          Stable release notes and nightly build logs. Stable entries are handwritten; nightly
-          entries list the commits included since the previous nightly.
-        {:else}
-          Use the viewer in your browser, or install the desktop app for writing, editing and
-          StarNote sync. Choose <strong>Stable</strong> for regular releases or
-          <strong>Nightly</strong>
-          for dated development builds.
-        {/if}
-      </p>
-      <div class="tab-row" role="tablist" aria-label="Download sections">
-        <a
-          class={['btn btn-sm', tab === 'download' ? 'btn-primary' : 'btn-ghost']}
-          href={siteUrl('/download')}
-          role="tab"
-          aria-selected={tab === 'download'}
-        >
-          <Download size={17} /> Download
-        </a>
-        <a
-          class={['btn btn-sm', tab === 'changelog' ? 'btn-primary' : 'btn-ghost']}
-          href={siteUrl('/download/changelog')}
-          role="tab"
-          aria-selected={tab === 'changelog'}
-        >
-          <History size={17} /> Changelog
-        </a>
-      </div>
-    </header>
+<div class="page site-page">
+  <header class="page-head">
+    <h1>{tab === 'changelog' ? 'Changelog' : 'Download'}</h1>
+    <nav class="section-tabs" aria-label="Download sections">
+      <a
+        class:active={tab === 'download'}
+        href={siteUrl('/download')}
+        aria-current={tab === 'download' ? 'page' : undefined}>Download</a
+      >
+      <a
+        class:active={tab === 'changelog'}
+        href={siteUrl('/download/changelog')}
+        aria-current={tab === 'changelog' ? 'page' : undefined}>Changelog</a
+      >
+    </nav>
+  </header>
 
-    <div class="channel-row">
-      <div class="join" role="radiogroup" aria-label="Release channel">
-        <button
-          class={['btn btn-sm join-item', channel === 'stable' && 'btn-primary']}
-          role="radio"
-          aria-checked={channel === 'stable'}
-          onclick={() => (channel = 'stable')}
-        >
-          Stable
-        </button>
-        <button
-          class={['btn btn-sm join-item', channel === 'nightly' && 'btn-primary']}
-          role="radio"
-          aria-checked={channel === 'nightly'}
-          onclick={() => (channel = 'nightly')}
-        >
-          Nightly
-        </button>
-      </div>
+  <div class="controls">
+    <div class="channel-switch" role="radiogroup" aria-label="Release channel">
+      <button
+        class:active={channel === 'stable'}
+        role="radio"
+        aria-checked={channel === 'stable'}
+        onclick={() => (channel = 'stable')}
+      >
+        Stable
+      </button>
+      <button
+        class:active={channel === 'nightly'}
+        role="radio"
+        aria-checked={channel === 'nightly'}
+        onclick={() => (channel = 'nightly')}
+      >
+        Nightly
+      </button>
+    </div>
+    <div class="release-meta">
       {#if selectedRelease}
-        <span class="release-label">
-          <CalendarDays size={16} aria-hidden="true" />
-          {channel === 'nightly' ? 'Latest nightly' : 'Latest stable'}:
-          <strong>{releaseDateLabel(selectedRelease)}</strong>
-        </span>
+        <span>{releaseDateLabel(selectedRelease)}</span>
       {:else}
-        <span class="muted">
-          {channel === 'nightly'
-            ? 'No nightly builds published yet.'
-            : 'No stable release published yet.'}
-          <a href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">View releases</a>
+        <span>
+          No {channel} release yet.
+          <a href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">GitHub Releases</a>
         </span>
+      {/if}
+      {#if tab === 'download' && system && !system.isOther}
+        <span class="detected">{system.label} {system.arch}</span>
       {/if}
     </div>
+  </div>
 
-    {#if tab === 'download'}
-      <div class="viewer-callout">
-        <div>
-          <strong>No install needed.</strong>
-          <span class="muted">Open .note files directly in your browser.</span>
-        </div>
-        <a class="btn btn-sm" href={siteUrl('/viewer')}>
-          <BookOpen size={17} /> Open the web viewer
-        </a>
-      </div>
+  {#if tab === 'download'}
+    <p class="viewer-line">
+      No install needed — <a href={siteUrl('/viewer')}>open the web viewer</a>.
+    </p>
 
-      {#if system?.isOther}
-        <div class="notice" role="note">
-          We could not tell whether this is a desktop computer ({system.label}). Pick your platform
-          below, or use the web viewer.
+    {#if system?.isOther}
+      <p class="notice" role="note">
+        Could not tell if this is a desktop ({system.label}). Pick your platform, or use the
+        <a href={siteUrl('/viewer')}>web viewer</a>.
+      </p>
+    {/if}
+
+    <div class="platform-tabs" role="tablist" aria-label="Platform">
+      {#each INSTALL_PLATFORMS as entry (entry.id)}
+        <button
+          class:active={platform === entry.id}
+          role="tab"
+          aria-selected={platform === entry.id}
+          onclick={() => (platform = entry.id)}
+        >
+          {entry.label}
+        </button>
+      {/each}
+    </div>
+
+    <section class="platform-panel" aria-label={`Install ${installPlatform.label}`}>
+      {#if installPlatform.downloads.length}
+        {#if selectedRelease}
+          <div class="download-list">
+            {#each installPlatform.downloads as download (download.asset)}
+              {@const recommendedAsset = recommended(installPlatform, download)}
+              {@const asset = assetFor(download.asset)}
+              <a
+                class={['download-row', recommendedAsset && 'is-recommended']}
+                href={downloadHref(download.asset)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span class="download-main">
+                  <span class="download-name">
+                    {download.label}
+                    {#if recommendedAsset}<span class="tag">Recommended</span>{/if}
+                  </span>
+                  <span class="download-file">
+                    {asset?.name ?? `${download.label} — available on GitHub Releases`}
+                  </span>
+                  {#if download.note && download.note !== 'Recommended'}
+                    <span class="download-note">{download.note}</span>
+                  {/if}
+                </span>
+                <Download size={20} aria-hidden="true" />
+              </a>
+            {/each}
+          </div>
+        {:else}
+          <p class="empty-release">
+            No {channel} release is published yet.
+            <a href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer"
+              >Check GitHub Releases <ArrowUpRight size={15} aria-hidden="true" /></a
+            >
+          </p>
+        {/if}
+      {:else}
+        <div class="command-line">
+          <code>nix run github:pseudofractal/sn-studio</code>
         </div>
-      {:else if system}
-        <p class="detected muted">
-          Detected {system.label}
-          {system.arch}. The recommended installer for your system is marked below.
-        </p>
       {/if}
 
-      <div class="platform-tabs" role="tablist" aria-label="Platform">
-        {#each INSTALL_PLATFORMS as entry (entry.id)}
-          {@const Icon = platformIcon[entry.id]}
-          <button
-            class={['platform-tab', platform === entry.id && 'is-active']}
-            role="tab"
-            aria-selected={platform === entry.id}
-            onclick={() => (platform = entry.id)}
-          >
-            <Icon size={18} aria-hidden="true" />
-            {entry.label}
-          </button>
-        {/each}
-      </div>
-
-      <section class="platform-panel" aria-label={`Install ${installPlatform.label}`}>
-        <div class="panel-head">
-          <h2>{installPlatform.label}</h2>
-          <p class="muted">{installPlatform.summary}</p>
-        </div>
-
-        {#if installPlatform.downloads.length}
-          {#if selectedRelease}
-            <div class="download-list">
-              {#each installPlatform.downloads as download (download.asset)}
-                {@const recommendedAsset = recommended(installPlatform, download)}
-                {@const asset = assetFor(download.asset)}
-                <a
-                  class={['download-card', recommendedAsset && 'is-recommended']}
-                  href={downloadHref(download.asset)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span class="download-icon"><Download size={20} aria-hidden="true" /></span>
-                  <span class="download-text">
-                    <span class="download-name">
-                      {download.label}
-                      {#if recommendedAsset}<span class="tag">Recommended</span>{/if}
-                    </span>
-                    <span class="muted download-file"
-                      >{asset?.name ?? `${download.label} — available on GitHub Releases`}</span
-                    >
-                    {#if download.note && download.note !== 'Recommended'}
-                      <span class="muted">{download.note}</span>
-                    {/if}
-                  </span>
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </a>
-              {/each}
-            </div>
-          {:else}
-            <div class="empty-release">
-              <p>
-                <strong>No {channel} release is published yet.</strong>
-                The installers will appear here automatically once a release is published on GitHub.
-              </p>
-              <a class="btn btn-sm" href={RELEASES_PAGE} target="_blank" rel="noopener noreferrer">
-                Open GitHub Releases <ArrowUpRight size={16} />
-              </a>
-              <p class="muted">
-                The instructions below match the installers that the release workflow builds.
-              </p>
-            </div>
-          {/if}
-        {/if}
-
+      <details class="install-notes">
+        <summary>Install notes for {installPlatform.label}</summary>
         <div class="install-copy">
           {#each installPlatform.blocks as block, index (index)}
             {#if block.kind === 'p'}
@@ -262,33 +202,35 @@
             {/if}
           {/each}
         </div>
-      </section>
-    {:else}
-      <section class="changelog" aria-label="Changelog">
-        {#if channel === 'stable'}
-          {#each STABLE_CHANGELOG as entry (entry.version)}
-            {@const release = stableEntryRelease(entry.version)}
-            <article class="release-card">
-              <header class="release-head">
-                <div>
-                  <p class="release-date">{entry.date}</p>
-                  <h2>{entry.title}</h2>
-                </div>
-                <div class="release-side">
-                  <span class="version-pill">{entry.version}</span>
-                  {#if release}
-                    <a
-                      class="btn btn-sm"
-                      href={release.htmlUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Download size={16} /> Download {entry.date}
-                    </a>
-                  {/if}
-                </div>
-              </header>
-              <p class="release-summary">{entry.summary}</p>
+      </details>
+    </section>
+  {:else}
+    <section class="changelog" aria-label="Changelog">
+      {#if channel === 'stable'}
+        {#each STABLE_CHANGELOG as entry (entry.version)}
+          {@const release = stableEntryRelease(entry.version)}
+          <article class="release">
+            <header class="release-head">
+              <div>
+                <h2>{entry.title}</h2>
+                <p class="release-info">
+                  <span>{entry.date}</span>
+                  <span class="version">{entry.version}</span>
+                </p>
+              </div>
+              {#if release}
+                <a
+                  class="site-button"
+                  href={release.htmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Download size={17} aria-hidden="true" /> Download
+                </a>
+              {/if}
+            </header>
+            <p class="release-summary">{entry.summary}</p>
+            <div class="release-sections">
               {#each entry.sections as section (section.title)}
                 <section class={['release-section', `tone-${section.tone ?? 'feature'}`]}>
                   <h3>{section.title}</h3>
@@ -302,328 +244,399 @@
                   </ul>
                 </section>
               {/each}
-            </article>
-          {/each}
-          {#if STABLE_CHANGELOG.length === 0}
-            <p class="muted">No stable release notes have been written yet.</p>
-          {/if}
-        {:else if nightlyReleases.length}
-          {#each nightlyReleases as release (release.tag)}
-            <article class="release-card is-nightly">
-              <header class="release-head">
-                <div>
-                  <p class="release-date">{release.publishedAt.slice(0, 10)}</p>
-                  <h2>Nightly {release.version}</h2>
-                </div>
-                <div class="release-side">
-                  <span class="version-pill">{release.tag}</span>
-                  <a
-                    class="btn btn-sm"
-                    href={release.htmlUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    View release <ArrowUpRight size={16} />
-                  </a>
-                </div>
-              </header>
-              <p class="release-summary">
-                Development build from main. The commits included since the previous nightly:
-              </p>
-              {#if release.commits.length}
-                <ul class="commit-list">
-                  {#each release.commits as commit (commit.text)}
-                    <li>
-                      {#if commit.url}
-                        <a href={commit.url} target="_blank" rel="noopener noreferrer"
-                          >{commit.text}</a
-                        >
-                      {:else}
-                        {commit.text}
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <p class="muted">No commit list was included with this nightly.</p>
-              {/if}
-            </article>
-          {/each}
-        {:else}
-          <div class="empty-release">
-            <p><strong>No nightly builds have been published yet.</strong></p>
-            <p class="muted">
-              Nightlies are built manually or when a week has passed since the last nightly and main
-              has new commits.
-            </p>
-          </div>
+            </div>
+          </article>
+        {/each}
+        {#if STABLE_CHANGELOG.length === 0}
+          <p class="muted">No stable release notes yet.</p>
         {/if}
-      </section>
-    {/if}
-  </div>
-</SiteShell>
+      {:else if nightlyReleases.length}
+        {#each nightlyReleases as release (release.tag)}
+          <article class="release is-nightly">
+            <header class="release-head">
+              <div>
+                <h2>Nightly {release.version}</h2>
+                <p class="release-info">
+                  <span>{release.publishedAt.slice(0, 10)}</span>
+                  <span class="version">{release.tag}</span>
+                </p>
+              </div>
+              <a
+                class="site-button"
+                href={release.htmlUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View release <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </header>
+            <p class="release-summary">Commits since the previous nightly.</p>
+            {#if release.commits.length}
+              <ul class="commit-list">
+                {#each release.commits as commit (commit.text)}
+                  <li>
+                    {#if commit.url}
+                      <a href={commit.url} target="_blank" rel="noopener noreferrer"
+                        >{commit.text}</a
+                      >
+                    {:else}
+                      {commit.text}
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="muted">No commit list was included with this nightly.</p>
+            {/if}
+          </article>
+        {/each}
+      {:else}
+        <div class="empty-release">
+          <p>No nightly builds yet.</p>
+          <p class="muted">Nightlies are built on demand, or weekly when there are new commits.</p>
+        </div>
+      {/if}
+    </section>
+  {/if}
+</div>
 
 <style>
   .page {
-    width: min(72rem, 100%);
-    margin: 0 auto;
-    padding: 2.5rem 1.25rem 4rem;
+    padding-top: clamp(2.5rem, 5vw, 4.25rem);
+    padding-bottom: 5rem;
   }
 
   .page-head {
-    max-width: 50rem;
-  }
-
-  .kicker {
-    margin: 0 0 0.4rem;
-    color: var(--color-primary);
-    font-weight: 650;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
   }
 
   h1 {
-    margin: 0 0 0.75rem;
-    font-size: clamp(2rem, 3.6vw, 2.8rem);
-    line-height: 1.15;
-    letter-spacing: -0.03em;
-  }
-
-  .page-lead {
-    margin: 0 0 1.25rem;
-    color: var(--muted);
-    font-size: 1.075rem;
-    line-height: 1.65;
-  }
-
-  .tab-row {
-    display: flex;
-    gap: 0.5rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .channel-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
-
-  .release-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--muted);
-  }
-
-  .viewer-callout {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-    padding: 1rem 1.25rem;
-    border: 1px solid color-mix(in oklab, var(--color-secondary) 35%, var(--line));
-    border-radius: var(--radius-box);
-    background: color-mix(in oklab, var(--color-secondary) 8%, var(--color-base-200));
-  }
-
-  .viewer-callout div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  .notice,
-  .empty-release {
-    padding: 1rem 1.25rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-box);
-    background: var(--color-base-200);
-    line-height: 1.55;
-  }
-
-  .notice {
-    margin-bottom: 1rem;
-  }
-
-  .empty-release {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
-  }
-
-  .empty-release p {
     margin: 0;
+    font-size: clamp(3rem, 6.5vw, 5.4rem);
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.06em;
+  }
+
+  .section-tabs {
+    display: flex;
+    gap: 1.5rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .section-tabs a {
+    padding-bottom: 0.2rem;
+    border-bottom: 2px solid transparent;
+    color: var(--site-muted);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .section-tabs a:hover {
+    color: var(--site-ink);
+  }
+
+  .section-tabs a.active {
+    border-color: var(--site-accent);
+    color: var(--site-ink);
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem 1.25rem;
+    margin-top: 2rem;
+  }
+
+  .channel-switch {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.45rem;
+  }
+
+  .channel-switch button {
+    min-height: 2.45rem;
+    padding: 0.35rem 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--site-muted);
+    font: inherit;
+    font-weight: 600;
+  }
+
+  .channel-switch button:hover {
+    color: var(--site-ink);
+  }
+
+  .channel-switch button.active {
+    background: var(--site-accent);
+    color: var(--site-accent-ink);
+  }
+
+  .release-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.9rem;
+    color: var(--site-muted);
   }
 
   .detected {
-    margin: 0 0 0.75rem;
+    padding-left: 0.9rem;
+    border-left: 1px solid var(--site-line-strong);
+  }
+
+  .viewer-line {
+    margin: 1.35rem 0 0;
+    color: var(--site-muted);
+  }
+
+  .notice {
+    margin: 1.25rem 0 0;
+    padding-left: 0.85rem;
+    border-left: 2px solid var(--site-warn);
+    color: var(--site-muted);
+    line-height: 1.55;
   }
 
   .platform-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.375rem;
-    margin-bottom: 1rem;
+    gap: 1.6rem;
+    margin: 1.75rem 0 0;
+    border-bottom: 1px solid var(--site-line);
   }
 
-  .platform-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.5rem 0.85rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-200);
-    color: var(--muted);
-    font-weight: 550;
+  .platform-tabs button {
+    margin-bottom: -1px;
+    padding: 0.55rem 0;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--site-muted);
+    font: inherit;
+    font-weight: 600;
   }
 
-  .platform-tab:hover {
-    color: var(--color-base-content);
+  .platform-tabs button:hover {
+    color: var(--site-ink);
   }
 
-  .platform-tab.is-active {
-    border-color: color-mix(in oklab, var(--color-primary) 55%, var(--line));
-    background: color-mix(in oklab, var(--color-primary) 14%, var(--color-base-100));
-    color: var(--color-primary);
+  .platform-tabs button.active {
+    border-color: var(--site-accent);
+    color: var(--site-ink);
   }
 
   .platform-panel {
-    padding: 1.5rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-box);
-    background: var(--color-base-200);
-  }
-
-  .panel-head h2 {
-    margin: 0 0 0.25rem;
-    font-size: 1.5rem;
-  }
-
-  .panel-head p {
-    margin: 0 0 1rem;
+    padding-top: 1.6rem;
   }
 
   .download-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    max-width: 52rem;
   }
 
-  .download-card {
+  .download-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.9rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-100);
-    color: inherit;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.55rem;
+    background: var(--site-surface);
+    color: var(--site-ink);
     text-decoration: none;
     transition:
       border-color 140ms ease-out,
-      translate 140ms ease-out;
+      background-color 140ms ease-out;
   }
 
-  .download-card:hover {
-    border-color: var(--color-primary);
-    translate: 0 -1px;
+  .download-row:hover {
+    border-color: var(--site-ink);
+    color: var(--site-ink);
   }
 
-  .download-card.is-recommended {
-    border-color: color-mix(in oklab, var(--color-primary) 55%, var(--line));
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-primary) 25%, transparent);
+  .download-row.is-recommended {
+    border-color: var(--site-accent);
+    background: var(--site-accent-soft);
   }
 
-  .download-icon {
-    display: grid;
-    place-items: center;
-    width: 2.25rem;
-    height: 2.25rem;
+  .download-row:focus-visible {
+    outline: 2px solid var(--site-accent);
+    outline-offset: 2px;
+  }
+
+  .download-row :global(svg) {
     flex: none;
-    border-radius: var(--radius-field);
-    background: color-mix(in oklab, var(--color-primary) 15%, transparent);
-    color: var(--color-primary);
+    color: var(--site-muted);
   }
 
-  .download-text {
+  .download-row.is-recommended :global(svg) {
+    color: var(--site-accent);
+  }
+
+  .download-main {
     display: flex;
     min-width: 0;
-    flex: 1;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.2rem;
   }
 
   .download-name {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
+    align-items: baseline;
+    gap: 0.55rem;
     font-weight: 650;
   }
 
-  .download-file {
+  .tag {
+    color: var(--site-accent);
+    font-weight: 600;
+  }
+
+  .download-row.is-recommended .tag {
+    color: var(--site-ink);
+  }
+
+  .download-file,
+  .download-note {
     overflow: hidden;
+    color: var(--site-muted);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .tag {
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--color-primary);
-    color: var(--color-primary-content);
-    font-size: 0.88rem;
-    font-weight: 650;
+  .empty-release {
+    margin: 0;
+    max-width: 52rem;
+    padding: 1rem 0;
+    color: var(--site-muted);
+    line-height: 1.55;
+  }
+
+  .empty-release a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .command-line {
+    max-width: 52rem;
+    padding: 1rem 1.15rem;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.55rem;
+    background: var(--site-surface);
+    overflow-x: auto;
+  }
+
+  .command-line code {
+    font-family: var(--site-mono);
+    white-space: nowrap;
+  }
+
+  .install-notes {
+    max-width: 52rem;
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--site-line);
+  }
+
+  .install-notes summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 0;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+  }
+
+  .install-notes summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .install-notes summary::after {
+    content: '+';
+    color: var(--site-muted);
+    font-size: 1.35rem;
+    line-height: 1;
+  }
+
+  .install-notes[open] summary::after {
+    content: '−';
   }
 
   .install-copy {
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    line-height: 1.65;
+    gap: 0.9rem;
+    padding: 0.25rem 0 0.75rem;
+    color: var(--site-muted);
+    line-height: 1.7;
   }
 
   .install-copy p {
     margin: 0;
+    max-width: 68ch;
+  }
+
+  .install-copy :global(strong) {
+    color: var(--site-ink);
+  }
+
+  .install-copy :global(code) {
+    padding: 0.08rem 0.3rem;
+    border-radius: 0.25rem;
+    background: var(--site-raised);
+    color: var(--site-ink);
+    font-family: var(--site-mono);
   }
 
   .code-block {
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-300);
+    border: 1px solid var(--site-line);
+    border-radius: 0.5rem;
+    background: var(--site-raised);
   }
 
   .code-label {
-    padding: 0.5rem 0.85rem 0;
-    color: var(--muted);
+    padding: 0.6rem 0.9rem 0;
+    color: var(--site-muted);
     font-weight: 600;
   }
 
   .code-block pre {
     margin: 0;
-    padding: 0.85rem;
+    padding: 0.85rem 0.9rem 0.95rem;
     overflow-x: auto;
-    font-size: 0.95rem;
-    line-height: 1.55;
+    font-size: 1rem;
+    line-height: 1.6;
   }
 
-  .release-card {
-    margin-bottom: 1.5rem;
-    padding: 1.5rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-box);
-    background: var(--color-base-200);
+  .code-block code {
+    font-family: var(--site-mono);
+    white-space: pre;
   }
 
-  .release-card.is-nightly {
-    border-color: color-mix(in oklab, var(--color-secondary) 35%, var(--line));
+  .changelog {
+    margin-top: 2.5rem;
+  }
+
+  .release {
+    padding: 2.25rem 0 2.5rem;
+    border-top: 1px solid var(--site-line);
   }
 
   .release-head {
@@ -634,68 +647,71 @@
     gap: 1rem;
   }
 
-  .release-date {
-    margin: 0 0 0.25rem;
-    color: var(--muted);
-    font-weight: 550;
-  }
-
   .release-head h2 {
-    margin: 0;
-    font-size: 1.65rem;
-    line-height: 1.2;
+    margin: 0 0 0.45rem;
+    font-size: clamp(1.8rem, 3.4vw, 2.6rem);
+    font-weight: 750;
+    line-height: 1.08;
+    letter-spacing: -0.04em;
   }
 
-  .release-side {
+  .release-info {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.5rem 0.85rem;
+    margin: 0;
+    color: var(--site-muted);
   }
 
-  .version-pill {
-    padding: 0.3rem 0.65rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--color-base-100);
-    font-weight: 600;
+  .version {
+    padding: 0.15rem 0.5rem;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.35rem;
+    font-family: var(--site-mono);
     font-variant-numeric: tabular-nums;
   }
 
   .release-summary {
-    margin: 0.75rem 0 1.25rem;
-    color: var(--muted);
-    line-height: 1.65;
-    max-width: 62ch;
+    margin: 1.1rem 0 1.4rem;
+    max-width: 58ch;
+    color: var(--site-muted);
+    font-size: 1.05rem;
+    line-height: 1.6;
+  }
+
+  .release-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    max-width: 60rem;
   }
 
   .release-section {
-    margin-top: 1rem;
-    padding: 0.85rem 1rem;
-    border-left: 3px solid var(--color-primary);
-    border-radius: 0 var(--radius-field) var(--radius-field) 0;
-    background: var(--color-base-100);
+    padding-left: 1rem;
+    border-left: 2px solid var(--site-accent);
   }
 
   .release-section.tone-fix {
-    border-left-color: var(--color-success);
+    border-left-color: var(--site-ok);
   }
 
   .release-section.tone-improvement {
-    border-left-color: var(--color-secondary);
+    border-left-color: var(--site-ink);
   }
 
   .release-section.tone-note {
-    border-left-color: var(--color-warning);
+    border-left-color: var(--site-warn);
   }
 
   .release-section h3 {
-    margin: 0 0 0.5rem;
+    margin: 0 0 0.35rem;
     font-size: 1.05rem;
     font-weight: 650;
   }
 
-  .release-section ul {
+  .release-section ul,
+  .commit-list {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
@@ -704,34 +720,35 @@
     line-height: 1.55;
   }
 
-  .release-section li::marker {
-    color: var(--color-primary);
+  .release-section li::marker,
+  .commit-list li::marker {
+    color: var(--site-accent);
+  }
+
+  .release-section li strong {
+    font-weight: 600;
   }
 
   .commit-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    margin: 0;
-    padding-left: 1.25rem;
-    line-height: 1.5;
+    max-width: 60rem;
   }
 
   .commit-list a {
-    color: var(--color-secondary);
+    text-decoration: none;
   }
 
   .commit-list a:hover {
     text-decoration: underline;
   }
 
-  @media (max-width: 700px) {
-    .release-head {
-      flex-direction: column;
+  @media (max-width: 640px) {
+    .detected {
+      padding-left: 0;
+      border-left: 0;
     }
 
-    .download-list {
-      grid-template-columns: 1fr;
+    .download-row {
+      padding: 0.9rem 1rem;
     }
   }
 </style>

@@ -38,7 +38,6 @@
   import { siteUrl } from '../../src/lib/platform';
   import HelpFigure from '../../src/components/HelpFigure.svelte';
   import HelpText from '../../src/components/HelpText.svelte';
-  import SiteShell from '../components/SiteShell.svelte';
 
   const { group, topicId }: { group: HelpGroupId; topicId: HelpTopicId } = $props();
 
@@ -70,7 +69,6 @@
   const currentGroup = $derived(helpGroups.find((entry) => entry.id === group) ?? helpGroups[0]);
   const groupTopics = $derived(helpTopics.filter((entry) => entry.group === currentGroup.id));
   const topic = $derived(helpTopics.find((entry) => entry.id === topicId) ?? groupTopics[0]);
-  const TopicIcon = $derived(ICONS[topic.icon]);
   const overviewTopics = $derived(helpTopics.filter((entry) => entry.id !== 'overview'));
   const relatedTopics = $derived(
     (topic.related ?? [])
@@ -246,247 +244,271 @@
   {/each}
 {/snippet}
 
-<SiteShell path={`/help/${currentGroup.id}/${topic.id}`}>
-  <div class="help-page">
-    <header class="help-head">
-      <p class="kicker">Help</p>
+<div class="help-page site-page">
+  <header class="help-head">
+    <div class="help-title-row">
       <h1>{topic.title}</h1>
-      <p class="muted">{topic.summary}</p>
-    </header>
+      {#if isDesktopOnly}<span class="desktop-badge">Desktop app</span>{/if}
+    </div>
+    <p class="help-summary">{topic.summary}</p>
+  </header>
 
-    <nav class="group-tabs" aria-label="Help groups">
-      {#each helpGroups as entry (entry.id)}
-        <a
-          class={['group-tab', entry.id === currentGroup.id && 'is-active']}
-          href={siteUrl(`/help/${entry.id}/${firstTopicOf(entry.id)}`)}
-          aria-current={entry.id === currentGroup.id ? 'page' : undefined}
+  <nav class="group-tabs" aria-label="Help groups">
+    {#each helpGroups as entry (entry.id)}
+      <a
+        class={['group-tab', entry.id === currentGroup.id && 'is-active']}
+        href={siteUrl(`/help/${entry.id}/${firstTopicOf(entry.id)}`)}
+        aria-current={entry.id === currentGroup.id ? 'page' : undefined}
+      >
+        {entry.title}
+        <span class="group-count"
+          >{helpTopics.filter((candidate) => candidate.group === entry.id).length}</span
         >
-          {entry.title}
-          <span class="muted"
-            >{helpTopics.filter((candidate) => candidate.group === entry.id).length}</span
-          >
-        </a>
-      {/each}
-    </nav>
+      </a>
+    {/each}
+  </nav>
 
-    <div class="help-layout">
-      <aside class="help-side" aria-label="Help topics">
-        <div class="search-box">
-          <Search size={18} class="search-icon" aria-hidden="true" />
-          <input
-            class="input input-sm w-full"
-            type="search"
-            placeholder="Search help"
-            aria-label="Search help"
-            autocomplete="off"
-            spellcheck="false"
-            bind:value={query}
-          />
-        </div>
-        {#if trimmedQuery}
-          <p class="nav-count" role="status">
-            {#if results.length === 0}
-              No matches
-            {:else}
-              {results.length} {results.length === 1 ? 'topic' : 'topics'}
-            {/if}
-          </p>
+  <div class="help-layout">
+    <aside class="help-side" aria-label="Help topics">
+      <div class="search-box">
+        <Search size={18} class="search-icon" aria-hidden="true" />
+        <input
+          class="input input-sm w-full"
+          type="search"
+          placeholder="Search help"
+          aria-label="Search help"
+          autocomplete="off"
+          spellcheck="false"
+          bind:value={query}
+        />
+      </div>
+      {#if trimmedQuery}
+        <p class="nav-count" role="status">
           {#if results.length === 0}
-            <p class="muted">
-              Nothing matches “{trimmedQuery}”. Try a word like reading, colour, export or sync.
-            </p>
+            No matches
           {:else}
-            <ul class="result-list">
-              {#each results as result (result.topic.id)}
-                {@const Icon = ICONS[result.topic.icon]}
-                <li>
-                  <a
-                    class={['side-link', result.topic.id === topic.id && 'is-active']}
-                    href={topicHref(result.topic)}
-                  >
-                    <span class="side-title"
-                      ><Icon size={18} aria-hidden="true" />{result.topic.title}</span
-                    >
-                    <span class="result-snippet">{result.snippet}</span>
-                  </a>
-                </li>
-              {/each}
-            </ul>
+            {results.length} {results.length === 1 ? 'topic' : 'topics'}
           {/if}
+        </p>
+        {#if results.length === 0}
+          <p class="nav-empty">
+            Nothing matches “{trimmedQuery}”. Try reading, colour, export or sync.
+          </p>
         {:else}
-          <p class="nav-label">{currentGroup.title}</p>
-          <ul class="side-list">
-            {#each groupTopics as entry (entry.id)}
-              {@const Icon = ICONS[entry.icon]}
+          <ul class="result-list">
+            {#each results as result (result.topic.id)}
+              {@const Icon = ICONS[result.topic.icon]}
               <li>
                 <a
-                  class={['side-link', entry.id === topic.id && 'is-active']}
-                  href={topicHref(entry)}
-                  aria-current={entry.id === topic.id ? 'page' : undefined}
+                  class={['side-link', result.topic.id === topic.id && 'is-active']}
+                  href={topicHref(result.topic)}
                 >
                   <span class="side-title"
-                    ><Icon size={18} aria-hidden="true" /><span>{entry.title}</span></span
+                    ><Icon size={18} aria-hidden="true" />{result.topic.title}</span
                   >
+                  <span class="result-snippet">{result.snippet}</span>
                 </a>
               </li>
             {/each}
           </ul>
         {/if}
-      </aside>
+      {:else}
+        <p class="nav-label">{currentGroup.title}</p>
+        <ul class="side-list">
+          {#each groupTopics as entry (entry.id)}
+            {@const Icon = ICONS[entry.icon]}
+            <li>
+              <a
+                class={['side-link', entry.id === topic.id && 'is-active']}
+                href={topicHref(entry)}
+                aria-current={entry.id === topic.id ? 'page' : undefined}
+              >
+                <span class="side-title"
+                  ><Icon size={18} aria-hidden="true" /><span>{entry.title}</span></span
+                >
+              </a>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </aside>
 
-      <article class="help-article">
-        <div class="article-top">
-          <span class="topic-icon"><TopicIcon size={20} /></span>
-          <span class="muted">{currentGroup.title}</span>
-          {#if isDesktopOnly}<span class="desktop-badge">Desktop app</span>{/if}
-        </div>
-        <h2 class="article-title">{topic.title}</h2>
-        <p class="article-summary">{topic.summary}</p>
+    <article class="help-article">
+      {#if isDesktopOnly}
+        <aside class="desktop-note" role="note">
+          This page describes the desktop app. The web viewer does not sync or edit notebooks.
+          <a href={siteUrl('/download')}>Download the desktop app</a> for these features.
+        </aside>
+      {/if}
 
-        {#if isDesktopOnly}
-          <aside class="desktop-note" role="note">
-            This page describes the desktop app. The web viewer does not sync or edit notebooks.
-            <a href={siteUrl('/download')}>Download the desktop app</a> for these features.
-          </aside>
-        {/if}
+      <div class="article-body">
+        {@render blockList(topic.blocks, topic.id)}
+      </div>
 
-        <div class="article-body">
-          {@render blockList(topic.blocks, topic.id)}
-        </div>
-
-        {#if relatedTopics.length}
-          <footer class="related">
-            <h2 class="article-heading">Related topics</h2>
-            <div class="related-links">
-              {#each relatedTopics as entry (entry.id)}
-                {@const Icon = ICONS[entry.icon]}
-                <a class="related-link" href={topicHref(entry)}>
-                  <Icon size={18} aria-hidden="true" />{entry.title}
-                  <ChevronRight size={16} aria-hidden="true" />
-                </a>
-              {/each}
-            </div>
-          </footer>
-        {/if}
-      </article>
-    </div>
+      {#if relatedTopics.length}
+        <footer class="related">
+          <h2>Related topics</h2>
+          <div class="related-links">
+            {#each relatedTopics as entry (entry.id)}
+              {@const Icon = ICONS[entry.icon]}
+              <a class="related-link" href={topicHref(entry)}>
+                <Icon size={18} aria-hidden="true" />{entry.title}
+                <ChevronRight size={16} aria-hidden="true" />
+              </a>
+            {/each}
+          </div>
+        </footer>
+      {/if}
+    </article>
   </div>
-</SiteShell>
+</div>
 
 <style>
   .help-page {
-    width: min(74rem, 100%);
-    margin: 0 auto;
-    padding: 2rem 1.25rem 4rem;
+    padding-top: clamp(2.5rem, 5vw, 4.25rem);
+    padding-bottom: 5rem;
   }
 
   .help-head {
-    margin-bottom: 1.25rem;
+    max-width: 62rem;
   }
 
-  .kicker {
-    margin: 0 0 0.35rem;
-    color: var(--color-primary);
-    font-weight: 650;
+  .help-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.8rem 1.1rem;
   }
 
-  .help-head h1 {
-    margin: 0 0 0.4rem;
-    font-size: clamp(1.8rem, 3.2vw, 2.4rem);
-    line-height: 1.15;
-    letter-spacing: -0.025em;
-  }
-
-  .help-head p {
+  h1 {
     margin: 0;
-    max-width: 60ch;
+    font-size: clamp(2.6rem, 5.5vw, 4.6rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+
+  .desktop-badge {
+    padding: 0.25rem 0.65rem;
+    border: 1px solid color-mix(in oklab, var(--site-warn) 45%, transparent);
+    border-radius: 0.35rem;
+    color: var(--site-warn);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .help-summary {
+    margin: 0.85rem 0 0;
+    max-width: 62ch;
+    color: var(--site-muted);
+    font-size: clamp(1.05rem, 1.5vw, 1.2rem);
     line-height: 1.55;
   }
 
   .group-tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.375rem;
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--line);
+    gap: 0.25rem 1.65rem;
+    margin-top: 2.25rem;
+    border-bottom: 1px solid var(--site-line);
   }
 
   .group-tab {
     display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.85rem;
-    border: 1px solid transparent;
-    border-radius: var(--radius-field);
-    color: var(--muted);
+    align-items: baseline;
+    gap: 0.4rem;
+    margin-bottom: -1px;
+    padding: 0.55rem 0 0.65rem;
+    border-bottom: 2px solid transparent;
+    color: var(--site-muted);
+    font-weight: 600;
     text-decoration: none;
-    font-weight: 550;
+    white-space: nowrap;
   }
 
   .group-tab:hover {
-    background: var(--hover);
-    color: var(--color-base-content);
+    color: var(--site-ink);
   }
 
   .group-tab.is-active {
-    border-color: color-mix(in oklab, var(--color-primary) 40%, var(--line));
-    background: color-mix(in oklab, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
+    border-color: var(--site-accent);
+    color: var(--site-ink);
   }
 
-  .group-tab .muted {
-    font-weight: 400;
+  .group-count {
+    color: var(--site-muted);
+    font-weight: 450;
+    font-variant-numeric: tabular-nums;
   }
 
   .help-layout {
     display: grid;
-    grid-template-columns: 17.5rem minmax(0, 1fr);
-    gap: 2rem;
+    grid-template-columns: 16.5rem minmax(0, 1fr);
+    gap: clamp(2rem, 5vw, 4.5rem);
     align-items: start;
+    margin-top: 2.25rem;
   }
 
   .help-side {
     position: sticky;
-    top: 4.5rem;
-    padding: 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-box);
-    background: var(--color-base-200);
+    top: 5.5rem;
+    min-width: 0;
   }
 
   .search-box {
     position: relative;
-    margin-bottom: 0.85rem;
+    margin-bottom: 1.1rem;
   }
 
   .search-box :global(.search-icon) {
     position: absolute;
     z-index: 1;
-    left: 0.625rem;
     top: 50%;
+    left: 0.7rem;
     translate: 0 -50%;
-    color: var(--muted);
+    color: var(--site-muted);
     pointer-events: none;
   }
 
   .search-box input {
-    padding-left: 2.25rem;
-    background: var(--color-base-100);
+    width: 100%;
+    height: 2.6rem;
+    padding: 0 0.75rem 0 2.35rem;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.45rem;
+    background: var(--site-surface);
+    color: var(--site-ink);
+    font: inherit;
+  }
+
+  .search-box input::placeholder {
+    color: var(--site-muted);
+  }
+
+  .search-box input:focus {
+    border-color: var(--site-accent);
+    outline: 2px solid var(--site-accent);
+    outline-offset: 1px;
   }
 
   .nav-label,
   .nav-count {
-    margin: 0.5rem 0.35rem 0.4rem;
-    color: var(--muted);
+    margin: 0.4rem 0.65rem 0.55rem;
+    color: var(--site-muted);
     font-weight: 600;
+  }
+
+  .nav-empty {
+    margin: 0 0.65rem;
+    color: var(--site-muted);
+    line-height: 1.55;
   }
 
   .side-list,
   .result-list {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.15rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -495,179 +517,188 @@
   .side-link {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    padding: 0.5rem 0.6rem;
-    border-radius: var(--radius-field);
-    color: var(--muted);
-    text-decoration: none;
+    gap: 0.25rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 0.4rem;
+    color: var(--site-muted);
     line-height: 1.4;
+    text-decoration: none;
   }
 
   .side-link:hover {
-    background: var(--hover);
-    color: var(--color-base-content);
+    background: var(--site-hover);
+    color: var(--site-ink);
   }
 
   .side-link.is-active {
-    background: color-mix(in oklab, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
+    background: var(--site-accent-soft);
+    box-shadow: inset 2px 0 0 var(--site-accent);
+    color: var(--site-ink);
   }
 
   .side-title {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.55rem;
     font-weight: 550;
   }
 
+  .side-link.is-active .side-title {
+    color: var(--site-ink);
+  }
+
   .result-snippet {
-    color: var(--muted);
+    color: var(--site-muted);
     font-weight: 400;
+    line-height: 1.45;
   }
 
   .help-article {
     min-width: 0;
-    padding: 1.5rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-box);
-    background: var(--color-base-200);
-  }
-
-  .article-top {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.6rem;
-  }
-
-  .topic-icon {
-    display: grid;
-    place-items: center;
-    width: 2rem;
-    height: 2rem;
-    border-radius: var(--radius-field);
-    background: color-mix(in oklab, var(--color-primary) 15%, transparent);
-    color: var(--color-primary);
-  }
-
-  .desktop-badge {
-    padding: 0.15rem 0.5rem;
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--color-warning) 22%, transparent);
-    color: var(--color-warning);
-    font-weight: 600;
-  }
-
-  .article-title {
-    margin: 0 0 0.4rem;
-    font-size: clamp(1.6rem, 2.8vw, 2.1rem);
-    line-height: 1.2;
-  }
-
-  .article-summary {
-    margin: 0 0 1.25rem;
-    color: var(--muted);
-    line-height: 1.55;
+    max-width: 70ch;
   }
 
   .desktop-note {
-    margin: 0 0 1.25rem;
+    margin: 0 0 1.5rem;
     padding: 0.85rem 1rem;
-    border: 1px solid color-mix(in oklab, var(--color-warning) 35%, var(--line));
-    border-radius: var(--radius-field);
-    background: color-mix(in oklab, var(--color-warning) 10%, var(--color-base-100));
-    line-height: 1.5;
+    border-left: 2px solid var(--site-warn);
+    border-radius: 0 0.4rem 0.4rem 0;
+    background: color-mix(in oklab, var(--site-warn) 8%, transparent);
+    line-height: 1.6;
   }
 
   .desktop-note a {
-    color: var(--color-primary);
+    color: var(--site-accent);
+    font-weight: 500;
   }
 
   .article-body {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    line-height: 1.65;
+    gap: 1.05rem;
+    font-size: 1.0625rem;
+    line-height: 1.72;
   }
 
   .article-body :global(.article-heading) {
-    margin: 1rem 0 0;
-    font-size: 1.25rem;
-    font-weight: 650;
+    margin: 1.35rem 0 0.1rem;
+    color: var(--site-ink);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
+  }
+
+  .article-body :global(.article-heading:first-child) {
+    margin-top: 0;
   }
 
   .article-body :global(p) {
     margin: 0;
+    max-width: 68ch;
+  }
+
+  .article-body :global(a) {
+    color: var(--site-accent);
+    font-weight: 500;
+  }
+
+  .article-body :global(strong) {
+    color: var(--site-ink);
+    font-weight: 600;
+  }
+
+  .article-body :global(code) {
+    padding: 0.08rem 0.3rem;
+    border-radius: 0.25rem;
+    background: var(--site-raised);
+    color: var(--site-ink);
+    font-family: var(--site-mono);
   }
 
   .article-list {
     margin: 0;
-    padding-left: 1.5rem;
+    padding-left: 1.4rem;
+    max-width: 68ch;
   }
 
   .article-list li + li {
-    margin-top: 0.25rem;
+    margin-top: 0.3rem;
+  }
+
+  .article-list li::marker {
+    color: var(--site-accent);
   }
 
   .code-block {
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-300);
+    border: 1px solid var(--site-line);
+    border-radius: 0.5rem;
+    background: var(--site-raised);
   }
 
   .code-label {
-    padding: 0.5rem 0.85rem 0;
-    color: var(--muted);
+    padding: 0.6rem 0.9rem 0;
+    color: var(--site-muted);
     font-weight: 600;
   }
 
   .code-block pre {
     margin: 0;
-    padding: 0.85rem;
+    padding: 0.85rem 0.9rem 0.95rem;
     overflow-x: auto;
-    font-size: 0.95rem;
-    line-height: 1.55;
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+
+  .code-block code {
+    font-family: var(--site-mono);
+    white-space: pre;
   }
 
   .platform-tabs {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1rem;
+    margin: 0.25rem 0;
   }
 
   .platform-tablist {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem;
+    gap: 0.4rem;
   }
 
   .platform-tab {
-    padding: 0.4rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-100);
-    color: var(--muted);
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--site-line-strong);
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--site-muted);
+    font: inherit;
     font-weight: 550;
   }
 
+  .platform-tab:hover {
+    color: var(--site-ink);
+  }
+
   .platform-tab[aria-selected='true'] {
-    border-color: color-mix(in oklab, var(--color-primary) 50%, var(--line));
-    background: color-mix(in oklab, var(--color-primary) 12%, transparent);
-    color: var(--color-primary);
+    border-color: var(--site-accent);
+    background: var(--site-accent-soft);
+    color: var(--site-ink);
   }
 
   .platform-here {
-    color: var(--muted);
+    color: var(--site-muted);
     font-weight: 400;
   }
 
   .platform-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    line-height: 1.65;
+    gap: 1rem;
+    line-height: 1.68;
   }
 
   .platform-panel[hidden] {
@@ -677,7 +708,7 @@
   .steps {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 1.1rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -685,32 +716,33 @@
 
   .steps li {
     display: flex;
-    gap: 0.75rem;
     align-items: flex-start;
+    gap: 0.85rem;
   }
 
   .step-number {
     display: grid;
     place-items: center;
-    width: 1.85rem;
-    height: 1.85rem;
+    width: 2rem;
+    height: 2rem;
     flex: none;
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--color-primary) 16%, transparent);
-    color: var(--color-primary);
+    border: 1px solid var(--site-accent);
+    border-radius: 0.4rem;
+    color: var(--site-accent);
+    font-size: 1rem;
     font-weight: 650;
   }
 
   .steps h3 {
-    margin: 0 0 0.2rem;
-    font-size: 1.05rem;
+    margin: 0.15rem 0 0.25rem;
+    font-size: 1.08rem;
     font-weight: 650;
   }
 
   .defs {
     display: flex;
     flex-direction: column;
-    gap: 0.65rem;
+    gap: 0.8rem;
     margin: 0;
   }
 
@@ -720,24 +752,26 @@
 
   .def dd {
     margin: 0.15rem 0 0;
+    color: var(--site-muted);
   }
 
   .shortcut-table {
     width: 100%;
-    margin-bottom: 0.5rem;
+    max-width: 68ch;
+    margin-bottom: 0.6rem;
     border-collapse: collapse;
   }
 
   .shortcut-table th,
   .shortcut-table td {
-    padding: 0.35rem 0.5rem;
-    border-bottom: 1px solid var(--line);
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--site-line);
     text-align: left;
     vertical-align: top;
   }
 
   .shortcut-table th {
-    width: 40%;
+    width: 42%;
     font-weight: 400;
   }
 
@@ -747,27 +781,42 @@
     gap: 0.25rem;
   }
 
+  .keys :global(.kbd) {
+    border: 1px solid var(--site-line-strong);
+    background: var(--site-surface);
+    color: var(--site-ink);
+    font-family: var(--site-mono);
+  }
+
   .callout {
     display: flex;
     gap: 0.75rem;
     padding: 0.85rem 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-100);
+    border-left: 2px solid var(--site-accent);
+    border-radius: 0 0.4rem 0.4rem 0;
+    background: var(--site-surface);
   }
 
   .callout-icon {
     flex: none;
     margin-top: 0.25rem;
-    color: var(--color-secondary);
+    color: var(--site-accent);
+  }
+
+  .callout.is-tip {
+    border-left-color: var(--site-ok);
   }
 
   .callout.is-tip .callout-icon {
-    color: var(--color-success);
+    color: var(--site-ok);
+  }
+
+  .callout.is-warning {
+    border-left-color: var(--site-warn);
   }
 
   .callout.is-warning .callout-icon {
-    color: var(--color-warning);
+    color: var(--site-warn);
   }
 
   .callout-title {
@@ -777,7 +826,7 @@
 
   .topic-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
     gap: 0.75rem;
   }
 
@@ -786,21 +835,22 @@
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
-    padding: 1rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-100);
-    color: inherit;
+    padding: 1.1rem;
+    border: 1px solid var(--site-line);
+    border-radius: 0.55rem;
+    background: var(--site-surface);
+    color: var(--site-ink);
     text-decoration: none;
+    transition: border-color 140ms ease-out;
   }
 
   .topic-card:hover {
-    border-color: var(--color-primary);
-    translate: 0 -1px;
+    border-color: var(--site-accent);
+    color: var(--site-ink);
   }
 
   .card-icon {
-    color: var(--color-primary);
+    color: var(--site-accent);
   }
 
   .card-title {
@@ -808,53 +858,77 @@
   }
 
   .card-summary {
-    color: var(--muted);
+    color: var(--site-muted);
     line-height: 1.45;
   }
 
   .card-arrow {
     position: absolute;
-    top: 0.8rem;
-    right: 0.7rem;
-    color: var(--muted);
+    top: 1rem;
+    right: 0.8rem;
+    color: var(--site-muted);
   }
 
   .related {
-    margin-top: 1.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
+    margin-top: 3rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--site-line);
+  }
+
+  .related h2 {
+    margin: 0 0 0.7rem;
+    font-size: 1.15rem;
+    font-weight: 650;
+    letter-spacing: -0.015em;
   }
 
   .related-links {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.65rem;
+    gap: 0.6rem 1.5rem;
   }
 
   .related-link {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    padding: 0.45rem 0.7rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-field);
-    background: var(--color-base-100);
-    color: var(--color-base-content);
+    color: var(--site-ink);
+    font-weight: 550;
     text-decoration: none;
   }
 
   .related-link:hover {
-    border-color: var(--color-primary);
+    color: var(--site-accent);
   }
 
   @media (max-width: 860px) {
     .help-layout {
       grid-template-columns: 1fr;
+      gap: 2rem;
     }
 
     .help-side {
       position: static;
+    }
+
+    .side-list {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+    }
+
+    .side-link {
+      padding: 0.45rem 0.65rem;
+      border: 1px solid var(--site-line);
+    }
+
+    .side-link.is-active {
+      border-color: var(--site-accent);
+      box-shadow: none;
+    }
+
+    .nav-label {
+      margin-left: 0;
     }
   }
 </style>

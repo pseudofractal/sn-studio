@@ -17,7 +17,7 @@
   import { help } from './lib/help.svelte';
   import { helpPath } from './lib/help/routes';
   import type { HelpTopicId } from './lib/help/types';
-  import { IS_WEB, siteUrl } from './lib/platform';
+  import { IS_WEB, openSitePage } from './lib/platform';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
   import { uiScale } from './lib/uiScale.svelte';
@@ -39,6 +39,9 @@
 
   const loadWorkspace = () => import('./components/EditorWorkspace.svelte');
 
+  /** False while the website shows another page and keeps this viewer hidden behind it. */
+  const { active = true }: { active?: boolean } = $props();
+
   let dragging = $state(false);
   let isSettingsOpen = $state(false);
   let isArchiveOpen = $state(false);
@@ -56,7 +59,7 @@
 
   function openHelp(topicId: HelpTopicId = 'overview'): void {
     if (IS_WEB) {
-      window.open(siteUrl(helpPath(topicId)), '_blank', 'noopener');
+      openSitePage(helpPath(topicId));
       return;
     }
     help.open(topicId);
@@ -64,7 +67,7 @@
 
   function openAbout(): void {
     if (IS_WEB) {
-      window.open(siteUrl('/'), '_blank', 'noopener');
+      openSitePage('/');
       return;
     }
     isAboutOpen = true;
@@ -72,6 +75,10 @@
 
   $effect(() => {
     document.documentElement.dataset.theme = appearance.theme;
+  });
+
+  $effect(() => {
+    if (!active && contextMenu.open) contextMenu.open = null;
   });
 
   // Every edit is kept in the notebook's journal a moment after it is made.
@@ -103,7 +110,7 @@
   }
 
   function onDrop(event: DragEvent) {
-    if (!event.dataTransfer?.types.includes('Files')) return;
+    if (!active || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     dragging = false;
     openFiles(event.dataTransfer?.files);
@@ -137,6 +144,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (!active) return;
     contextMenu.noteKeyboardMenu(event);
     // The open menu takes the keys; shortcuts wait until it closes.
     if (contextMenu.open) return;
@@ -284,7 +292,7 @@
   }
 
   function onContextMenu(event: MouseEvent) {
-    if (event.defaultPrevented || contextMenu.wantsBrowserMenu(event)) return;
+    if (!active || event.defaultPrevented || contextMenu.wantsBrowserMenu(event)) return;
     // Open dialogs keep the browser's menu; the app's actions are behind them.
     if ((event.target as HTMLElement).closest('dialog')) return;
     event.preventDefault();
@@ -298,11 +306,12 @@
   oncontextmenu={onContextMenu}
   ondragover={(event) => {
     // Only files from outside; page reordering in the page list is a drag too.
-    if (!event.dataTransfer?.types.includes('Files')) return;
+    if (!active || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     dragging = true;
   }}
   ondragleave={(event) => {
+    if (!active) return;
     if (!event.relatedTarget) dragging = false;
   }}
   ondrop={onDrop}

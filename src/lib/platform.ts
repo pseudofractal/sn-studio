@@ -10,3 +10,12 @@ export function siteUrl(path: string): string {
   const prefix = base.endsWith('/') ? base : `${base}/`;
   return `${prefix}${path.replace(/^\/+/, '')}`;
 }
+
+/**
+ * Ask the website router to show a page without reloading the window. The browser viewer uses this
+ * for its Help and About buttons so an open notebook stays loaded behind the site pages.
+ */
+export function openSitePage(path: string): void {
+  if (!IS_WEB) return;
+  window.dispatchEvent(new CustomEvent<string>('sn-site-navigate', { detail: path }));
+}

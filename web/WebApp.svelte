@@ -1,134 +1,262 @@
 <script lang="ts">
-  import { appearance } from '../src/lib/appearance.svelte';
-  import { helpGroups, helpTopics } from '../src/lib/help/content';
-  import { helpPath } from '../src/lib/help/routes';
-  import { siteUrl } from '../src/lib/platform';
+  import { onMount, tick } from 'svelte';
+  import { helpTopics } from '../src/lib/help/content';
   import type { HelpGroupId, HelpTopicId } from '../src/lib/help/types';
+  import { appearance } from '../src/lib/appearance.svelte';
+  import { siteUrl } from '../src/lib/platform';
   import Viewer from '../src/App.svelte';
   import SiteShell from './components/SiteShell.svelte';
   import HomePage from './pages/HomePage.svelte';
   import HelpPage from './pages/HelpPage.svelte';
   import DownloadPage from './pages/DownloadPage.svelte';
+  import { isInternalWebsitePath, resolveWebsiteRoute, type SiteRoute } from './lib/routes';
 
-  type ResolvedRoute =
-    | { page: 'home'; path: string }
-    | { page: 'viewer'; path: string }
-    | { page: 'help'; path: string; group: HelpGroupId; topic: HelpTopicId }
-    | { page: 'download'; path: string; tab: 'download' | 'changelog' }
-    | { page: 'not-found'; path: string };
+  type PageKey = SiteRoute['page'];
 
-  function currentPath(): string {
-    const base = import.meta.env.BASE_URL || '/';
-    const prefix = base.endsWith('/') ? base : `${base}/`;
-    const pathname = window.location.pathname;
-    if (pathname === prefix.slice(0, -1)) return '/';
-    const relative = pathname.startsWith(prefix)
-      ? pathname.slice(prefix.length)
-      : pathname.replace(/^\/+/, '');
-    const trimmed = relative.replace(/\/+$/, '');
-    return trimmed ? `/${trimmed}` : '/';
+  const BASE = import.meta.env.BASE_URL || '/';
+  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download'] as const;
+
+  const initialResolution = resolveWebsiteRoute(window.location.pathname, BASE);
+  const initialRoute = initialResolution.route;
+  if (initialResolution.redirect) {
+    history.replaceState(null, '', siteUrl(initialResolution.redirect));
   }
 
-  function resolveRoute(): ResolvedRoute {
-    const path = currentPath();
-    if (path === '/') return { page: 'home', path };
-    if (path === '/viewer') return { page: 'viewer', path };
-    if (path === '/download') return { page: 'download', path, tab: 'download' };
-    if (path === '/download/changelog') return { page: 'download', path, tab: 'changelog' };
-    if (path === '/help') {
-      history.replaceState(null, '', siteUrl('/help/start/overview'));
-      return { page: 'help', path: '/help/start/overview', group: 'start', topic: 'overview' };
+  let route = $state<SiteRoute>(initialRoute);
+  let helpRoute = $state<{ group: HelpGroupId; topic: HelpTopicId }>(
+    initialRoute.page === 'help'
+      ? { group: initialRoute.group, topic: initialRoute.topic }
+      : { group: 'start', topic: 'overview' },
+  );
+  let downloadTab = $state<'download' | 'changelog'>(
+    initialRoute.page === 'download' ? initialRoute.tab : 'download',
+  );
+
+  /*
+   * Pages stay mounted once visited (and the main tabs are mounted in idle time after the first
+   * paint), so switching tabs is a swap of hidden panes. Viewer state, help search and the selected
+   * download platform/channel all survive a visit to another page.
+   */
+  let visited = $state<Record<PageKey, boolean>>({
+    home: initialRoute.page === 'home',
+    viewer: initialRoute.page === 'viewer',
+    help: initialRoute.page === 'help',
+    download: initialRoute.page === 'download',
+    'not-found': initialRoute.page === 'not-found',
+  });
+
+  const scrollByPath = new Map<string, number>();
+
+  function applyRoute(next: SiteRoute): void {
+    const previous = route;
+    if (previous.page !== 'viewer' && previous.path !== next.path) {
+      scrollByPath.set(previous.path, window.scrollY);
     }
-    const helpMatch = /^\/help\/([^/]+)(?:\/([^/]+))?$/.exec(path);
-    if (helpMatch) {
-      const groupId = helpMatch[1] as HelpGroupId;
-      const group = helpGroups.find((entry) => entry.id === groupId);
-      if (group) {
-        const requestedTopic = helpMatch[2] as HelpTopicId | undefined;
-        const topicInGroup = helpTopics.find(
-          (entry) => entry.group === group.id && entry.id === requestedTopic,
-        );
-        if (requestedTopic && !topicInGroup) {
-          const other = helpTopics.find((entry) => entry.id === requestedTopic);
-          if (other) {
-            history.replaceState(null, '', siteUrl(helpPath(other.id)));
-            return { page: 'help', path: helpPath(other.id), group: other.group, topic: other.id };
-          }
-        }
-        const topic = topicInGroup ?? helpTopics.find((entry) => entry.group === group.id);
-        if (topic) {
-          if (!requestedTopic || topic.id !== requestedTopic) {
-            history.replaceState(null, '', siteUrl(helpPath(topic.id)));
-          }
-          return { page: 'help', path: helpPath(topic.id), group: group.id, topic: topic.id };
-        }
-      }
-      const knownTopic = helpTopics.find((entry) => entry.id === helpMatch[2]);
-      if (knownTopic) {
-        history.replaceState(null, '', siteUrl(helpPath(knownTopic.id)));
-        return {
-          page: 'help',
-          path: helpPath(knownTopic.id),
-          group: knownTopic.group,
-          topic: knownTopic.id,
-        };
-      }
+    route = next;
+    if (next.page === 'help') {
+      helpRoute = { group: next.group, topic: next.topic };
+    } else if (next.page === 'download') {
+      downloadTab = next.tab;
     }
-    return { page: 'not-found', path };
+    visited[next.page] = true;
+    const scrollTop = next.page === 'viewer' ? 0 : (scrollByPath.get(next.path) ?? 0);
+    void tick().then(() => window.scrollTo(0, scrollTop));
   }
 
-  const route = resolveRoute();
+  function previewRoute(path: string): SiteRoute {
+    return resolveWebsiteRoute(path, BASE).route;
+  }
+
+  /** Mount a tab's page ahead of a click; called on nav hover/focus and in idle time. */
+  function prefetchPath(path: string): void {
+    visited[previewRoute(path).page] = true;
+  }
+
+  function navigate(path: string, replace = false): void {
+    const resolution = resolveWebsiteRoute(path, BASE);
+    const next = resolution.route;
+    const samePage =
+      next.page === route.page &&
+      next.path === route.path &&
+      (next.page !== 'help' || (helpRoute.group === next.group && helpRoute.topic === next.topic));
+    if (samePage) return;
+    const canonical = resolution.redirect ?? next.path;
+    if (replace) history.replaceState(null, '', siteUrl(canonical));
+    else history.pushState({ site: true }, '', siteUrl(canonical));
+    applyRoute(next);
+  }
+
+  function onPopState(): void {
+    const resolution = resolveWebsiteRoute(window.location.pathname, BASE);
+    if (resolution.redirect) {
+      history.replaceState(null, '', siteUrl(resolution.redirect));
+    }
+    applyRoute(resolution.route);
+  }
+
+  function onSiteNavigate(event: Event): void {
+    const path = (event as CustomEvent<string>).detail;
+    if (typeof path === 'string' && path.startsWith('/')) navigate(path);
+  }
+
+  function onClick(event: MouseEvent): void {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const anchor = target.closest('a');
+    if (!anchor) return;
+    if (anchor.target && anchor.target !== '_self') return;
+    if (anchor.hasAttribute('download')) return;
+    const path = isInternalWebsitePath(anchor.href, window.location.origin, BASE);
+    if (!path) return;
+    event.preventDefault();
+    navigate(path);
+  }
+
+  onMount(() => {
+    window.addEventListener('popstate', onPopState);
+    window.addEventListener('click', onClick);
+    window.addEventListener('sn-site-navigate', onSiteNavigate);
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+    const prefetchAll = () => {
+      for (const path of PREFETCH_PATHS) prefetchPath(path);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(prefetchAll, { timeout: 900 });
+    } else {
+      timeoutId = window.setTimeout(prefetchAll, 250);
+    }
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('click', onClick);
+      window.removeEventListener('sn-site-navigate', onSiteNavigate);
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  });
 
   $effect(() => {
     document.documentElement.dataset.theme = appearance.theme;
   });
+
+  $effect(() => {
+    let title = 'SN Studio';
+    if (route.page === 'help') {
+      const topic = helpTopics.find((entry) => entry.id === helpRoute.topic);
+      title = `${topic?.title ?? 'Help'} — Help — SN Studio`;
+    } else if (route.page === 'download') {
+      title = route.tab === 'changelog' ? 'Changelog — SN Studio' : 'Download — SN Studio';
+    } else if (route.page === 'viewer') {
+      title = 'Viewer — SN Studio';
+    } else if (route.page === 'not-found') {
+      title = 'Page not found — SN Studio';
+    }
+    document.title = title;
+  });
+
+  const shellPath = $derived(route.page === 'viewer' ? '/viewer' : route.path);
 </script>
 
-{#if route.page === 'viewer'}
-  <Viewer />
-{:else if route.page === 'home'}
-  <HomePage />
-{:else if route.page === 'help'}
-  <HelpPage group={route.group} topicId={route.topic} />
-{:else if route.page === 'download'}
-  <DownloadPage tab={route.tab} />
-{:else}
-  <SiteShell path={route.path}>
-    <div class="not-found">
-      <p class="kicker">404</p>
-      <h1>Page not found</h1>
-      <p class="muted">That page does not exist. Try the home page or the help pages.</p>
-      <div class="actions">
-        <a class="btn btn-primary" href={siteUrl('/')}>Home</a>
-        <a class="btn" href={siteUrl('/help/start/overview')}>Help</a>
-        <a class="btn" href={siteUrl('/viewer')}>Web viewer</a>
-      </div>
-    </div>
-  </SiteShell>
-{/if}
+<div class="web-app">
+  <div class="viewer-pane" hidden={route.page !== 'viewer'}>
+    {#if visited.viewer}
+      <Viewer active={route.page === 'viewer'} />
+    {/if}
+  </div>
+
+  <div class="site-pane" hidden={route.page === 'viewer'}>
+    <SiteShell path={shellPath} onPrefetch={prefetchPath}>
+      {#if visited.home}
+        <div class="route-pane" hidden={route.page !== 'home'}>
+          <HomePage />
+        </div>
+      {/if}
+      {#if visited.help}
+        <div class="route-pane" hidden={route.page !== 'help'}>
+          <HelpPage group={helpRoute.group} topicId={helpRoute.topic} />
+        </div>
+      {/if}
+      {#if visited.download}
+        <div class="route-pane" hidden={route.page !== 'download'}>
+          <DownloadPage tab={downloadTab} />
+        </div>
+      {/if}
+      {#if visited['not-found']}
+        <div class="route-pane" hidden={route.page !== 'not-found'}>
+          <div class="not-found site-page">
+            <p class="code">404</p>
+            <h1>Page not found.</h1>
+            <p class="lead">That page does not exist. Try the home page or the help pages.</p>
+            <div class="actions">
+              <a class="site-button is-primary" href={siteUrl('/')}>Home</a>
+              <a class="site-button" href={siteUrl('/help/start/overview')}>Help</a>
+              <a class="site-button" href={siteUrl('/viewer')}>Open the viewer</a>
+            </div>
+          </div>
+        </div>
+      {/if}
+    </SiteShell>
+  </div>
+</div>
 
 <style>
-  .not-found {
-    width: min(40rem, 100%);
-    margin: 0 auto;
-    padding: 4rem 1.25rem;
+  .web-app {
+    height: 100%;
   }
 
-  .kicker {
-    margin: 0 0 0.4rem;
-    color: var(--color-primary);
-    font-weight: 650;
+  .viewer-pane {
+    height: 100%;
+  }
+
+  /* Pages that are loaded behind the current one must take no space and no clicks. */
+  .viewer-pane[hidden],
+  .site-pane[hidden],
+  .route-pane[hidden] {
+    display: none !important;
+  }
+
+  .not-found {
+    padding-top: clamp(4rem, 12vw, 8rem);
+    padding-bottom: 6rem;
+  }
+
+  .code {
+    margin: 0 0 0.75rem;
+    color: var(--site-accent);
+    font-family: var(--site-mono);
+    font-weight: 600;
   }
 
   h1 {
-    margin: 0 0 0.75rem;
-    font-size: 2.2rem;
+    margin: 0 0 0.85rem;
+    font-size: clamp(2.8rem, 6vw, 5rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+
+  .lead {
+    margin: 0;
+    max-width: 44ch;
+    color: var(--site-muted);
+    font-size: 1.1rem;
+    line-height: 1.55;
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 1.25rem;
+    gap: 0.65rem;
+    margin-top: 1.75rem;
   }
 </style>

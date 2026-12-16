@@ -15,6 +15,7 @@ import packageJson from '../package.json';
 import { formatNightlyVersion, planNightly } from '../scripts/nightly-plan.mjs';
 import { parseCommits, toRelease } from '../scripts/fetch-web-releases.mjs';
 import { HELP_ROUTE_FOLDERS } from '../web/lib/help-routes';
+import { isInternalWebsitePath, resolveWebsiteRoute, websitePath } from '../web/lib/routes';
 
 const recent = {
   version: 1,
@@ -92,6 +93,123 @@ describe('website help routes', () => {
     }
     const folders = helpTopics.map((topic) => `${topic.group}/${topic.id}`).sort();
     expect([...HELP_ROUTE_FOLDERS].sort()).toEqual(folders);
+  });
+});
+
+describe('website client routes', () => {
+  it('strips the deployment base path and resolves every page', () => {
+    expect(websitePath('/sn-studio/', '/sn-studio/')).toBe('/');
+    expect(websitePath('/sn-studio/help/start/reading/', '/sn-studio/')).toBe(
+      '/help/start/reading',
+    );
+    expect(resolveWebsiteRoute('/sn-studio/', '/sn-studio/').route).toEqual({
+      page: 'home',
+      path: '/',
+    });
+    expect(resolveWebsiteRoute('/sn-studio/viewer', '/sn-studio/').route).toEqual({
+      page: 'viewer',
+      path: '/viewer',
+    });
+    expect(resolveWebsiteRoute('/sn-studio/download', '/sn-studio/').route).toEqual({
+      page: 'download',
+      path: '/download',
+      tab: 'download',
+    });
+    expect(resolveWebsiteRoute('/download/changelog').route).toEqual({
+      page: 'download',
+      path: '/download/changelog',
+      tab: 'changelog',
+    });
+    expect(resolveWebsiteRoute('/help/sync/sync-setup', '/sn-studio/').route).toMatchObject({
+      page: 'help',
+      group: 'sync',
+      topic: 'sync-setup',
+    });
+    expect(resolveWebsiteRoute('/missing').route).toEqual({
+      page: 'not-found',
+      path: '/missing',
+    });
+  });
+
+  it('redirects abbreviated or misplaced help paths to their canonical topic', () => {
+    expect(resolveWebsiteRoute('/help')).toEqual({
+      route: {
+        page: 'help',
+        path: '/help/start/overview',
+        group: 'start',
+        topic: 'overview',
+      },
+      redirect: '/help/start/overview',
+    });
+    expect(resolveWebsiteRoute('/help/sync')).toEqual({
+      route: {
+        page: 'help',
+        path: '/help/sync/sync',
+        group: 'sync',
+        topic: 'sync',
+      },
+      redirect: '/help/sync/sync',
+    });
+    expect(resolveWebsiteRoute('/help/start/colours')).toEqual({
+      route: {
+        page: 'help',
+        path: '/help/more/colours',
+        group: 'more',
+        topic: 'colours',
+      },
+      redirect: '/help/more/colours',
+    });
+  });
+
+  it('only intercepts in-site http links under the base path', () => {
+    expect(
+      isInternalWebsitePath(
+        '/sn-studio/help/start/overview',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBe('/sn-studio/help/start/overview');
+    expect(
+      isInternalWebsitePath(
+        'https://example.test/sn-studio/download',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBe('/sn-studio/download');
+    expect(
+      isInternalWebsitePath(
+        'https://github.com/pseudofractal/sn-studio',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBeNull();
+    expect(
+      isInternalWebsitePath(
+        '/other/page',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBeNull();
+    expect(
+      isInternalWebsitePath(
+        'blob:https://example.test/123',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBeNull();
+    expect(
+      isInternalWebsitePath(
+        '#section',
+        'https://example.test',
+        '/sn-studio/',
+        'https://example.test',
+      ),
+    ).toBeNull();
   });
 });
 

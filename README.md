@@ -65,6 +65,11 @@ source in the repository settings, and change the base path for a custom domain 
 deployment. Its routes are `/` (about and features), `/download` and `/download/changelog`,
 `/help` and `/help/<group>/<topic>` for all 16 help topics, and `/viewer`.
 
+The site is a single-page app over real per-route HTML files: internal links use `pushState`, the
+main tabs are prefetched in idle time and kept mounted in the background, and switching tabs swaps
+them without a reload or losing viewer state. The viewer's top strip has an **SN Studio** link back
+to the home page.
+
 The browser viewer shares the desktop app's reading, colour, show/hide, page, template, presets,
 print, PDF/PNG/SVG/JSON export, replay and settings code, with compile-time `IS_WEB` guards removing
 desktop-only features:

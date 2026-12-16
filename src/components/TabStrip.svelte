@@ -17,7 +17,7 @@
   import { APP_NAME } from '../lib/brand';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { notebookSync } from '../lib/desktop/notebookSync.svelte';
-  import { IS_WEB } from '../lib/platform';
+  import { IS_WEB, siteUrl } from '../lib/platform';
   import { notebookName, notebooks } from '../lib/notebooks.svelte';
   import type { OpenNote } from '../lib/render/scene';
   import { studio } from '../lib/studio.svelte';
@@ -84,6 +84,17 @@
 </script>
 
 <nav class="strip" aria-label="Open notebooks">
+  {#if IS_WEB}
+    <a
+      class="web-home-link"
+      href={siteUrl('/')}
+      aria-label="Back to the SN Studio website"
+      title="Back to SN Studio home"
+    >
+      <Logo theme={appearance.theme} class="web-home-logo" />
+      <span>SN Studio</span>
+    </a>
+  {/if}
   <div class="tabs-row" role="tablist" aria-label="Open notebooks">
     <button
       class={['notebook-tab home-tab', isHomeActive && 'is-active']}
@@ -181,6 +192,41 @@
     height: 2.625rem;
     padding: 0 0.5rem 0 0.375rem;
     background: var(--color-base-300);
+  }
+
+  .web-home-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: center;
+    gap: 0.4rem;
+    flex: none;
+    height: 2rem;
+    padding: 0 0.55rem 0 0.25rem;
+    border-radius: var(--radius-field);
+    color: var(--color-base-content);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .web-home-link:hover {
+    background: var(--hover);
+  }
+
+  .web-home-link:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+
+  .web-home-link :global(.web-home-logo) {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  @media (max-width: 720px) {
+    .web-home-link span {
+      display: none;
+    }
   }
 
   .tabs-row {
