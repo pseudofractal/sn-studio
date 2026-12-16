@@ -7,6 +7,7 @@
   import { X } from '@lucide/svelte';
   import { reader } from '../lib/reader.svelte';
   import { studio } from '../lib/studio.svelte';
+  import { IS_WEB } from '../lib/platform';
   import PageView from './PageView.svelte';
   import PenPalette from './PenPalette.svelte';
   import ReaderRail from './ReaderRail.svelte';
@@ -31,7 +32,9 @@
     {/if}
     <div class="relative flex min-w-0 flex-1">
       <PageView />
-      <PenPalette />
+      {#if !IS_WEB}
+        <PenPalette />
+      {/if}
       {#if reader.isFullScreen}
         <div class="full-screen-hint">
           Full screen: <kbd class="kbd kbd-sm">F</kbd> or <kbd class="kbd kbd-sm">Esc</kbd> to leave

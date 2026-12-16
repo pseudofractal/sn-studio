@@ -28,6 +28,7 @@
 <script lang="ts">
   import { FolderDown, TriangleAlert } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
+  import { IS_WEB } from '../lib/platform';
   import {
     exportFileKind,
     exportNoteFiles,
@@ -95,7 +96,12 @@
         return [{ open: source, pageIndex: ref.pageIndex, removed }];
       }),
   );
-  const description = $derived(FORMATS.find((option) => option.format === choices.format)!);
+  const availableFormats = $derived(
+    IS_WEB ? FORMATS.filter((option) => option.format !== 'note') : FORMATS,
+  );
+  const description = $derived(
+    availableFormats.find((option) => option.format === choices.format) ?? availableFormats[0],
+  );
   const writesNotes = $derived(choices.format === 'note');
   /** Notebooks from a StarNote version whose format the writer has not been checked against. */
   const unsupportedNotes = $derived(studio.shownNotes.filter((open) => !open.note.format.canSave));
@@ -279,7 +285,7 @@
   <fieldset disabled={busy}>
     <legend class="panel-heading">Format</legend>
     <div class="join flex" role="radiogroup" aria-label="Format">
-      {#each FORMATS as option (option.format)}
+      {#each availableFormats as option (option.format)}
         <input
           type="radio"
           class="btn btn-sm join-item flex-1"
@@ -293,7 +299,9 @@
     <p class="muted mt-1.5">{description.description}</p>
   </fieldset>
 
-  <ExportEditsChoice disabled={busy} />
+  {#if !IS_WEB}
+    <ExportEditsChoice disabled={busy} />
+  {/if}
 
   {#if writesNotes && notePreview}
     <fieldset disabled={busy}>

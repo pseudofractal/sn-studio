@@ -1,8 +1,8 @@
 # Privacy policy
 
-SN Studio is an unofficial, open-source desktop app for StarNote notebooks. This policy covers the
-app and the Google sign-in client that its Linux sync guide sets up for rclone. Last updated
-12 December 2026.
+SN Studio is an unofficial, open-source desktop app and website for StarNote notebooks. This policy
+covers the desktop app, the website and browser viewer, and the Google sign-in client that the Linux
+sync guide sets up for rclone. Last updated 16 December 2026.
 
 ## The app
 
@@ -14,6 +14,23 @@ where each is stored. Links in the setup guide open in your web browser, not in 
 With the Linux guide's rclone copy, SN Studio starts rclone to bring an open notebook up to date,
 when the notebook opens and when you click its sync ring. rclone, not the app, then downloads that
 notebook's folder from your Drive as described below.
+
+## The website and browser viewer
+
+The website is a static site hosted on GitHub Pages. It has no accounts, cookies, analytics,
+tracking scripts, advertising or remote fonts; its scripts, styles, fonts and PDF.js helpers are
+served from the same site. GitHub Pages, like any host, receives ordinary web requests (such as IP
+address and browser details) under GitHub's privacy statement. Links to GitHub Releases open GitHub
+in your browser. The site's release metadata is fetched from the public GitHub API when the site is
+built, not by visitors.
+
+The browser viewer runs on your device. Files you open are read there, and exports are downloaded
+through your browser. Nothing is uploaded. Recents, page covers, saved `.note` file bytes and user
+fonts stay in this browser's IndexedDB (`sn-studio-web`) and settings stay in its `localStorage`;
+they are not sent to the developer or anyone else. You can remove one recent notebook with
+**Forget** (right-click it), clear the shelf with **Forget all**, or turn off the **Remember**
+toggle in Settings; clearing site data in your browser also removes everything the viewer stored.
+Syncing and a .note save folder exist only in the desktop app.
 
 ## Google Drive access through rclone
 

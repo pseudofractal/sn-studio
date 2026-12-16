@@ -1,0 +1,114 @@
+name: Nightly
+# Manual dispatches always publish a dated nightly. The scheduled run publishes only when the last
+# nightly is more than 7 days old and the branch has commits since that nightly's tag. The first
+# nightly is made by hand.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.plan.outputs.should_build }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      baseline: ${{ steps.plan.outputs.baseline }}
+      reason: ${{ steps.plan.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch tags
+        run: git fetch --tags --force
+      - name: Plan the nightly
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/nightly-plan.mjs
+
+  package:
+    needs: prepare
+    if: needs.prepare.outputs.should_build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: --linux
+          - os: windows-latest
+            platform: --win
+          - os: macos-latest
+            platform: --mac
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Set the nightly version
+        shell: bash
+        run: npm version "${{ needs.prepare.outputs.version }}" --no-git-tag-version --ignore-scripts
+      - run: npm run package -- ${{ matrix.platform }}
+      - name: Add the desktop entry script for the AppImage
+        if: runner.os == 'Linux'
+        run: cp build/linux/install-desktop-entry.sh release/
+      - name: Add nightly download aliases
+        run: node scripts/release-assets.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sn-studio-nightly-${{ runner.os }}
+          path: |
+            release/*.AppImage
+            release/*.tar.gz
+            release/*.exe
+            release/*.dmg
+            release/install-desktop-entry.sh
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, package]
+    if: needs.prepare.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch tags
+        run: git fetch --tags --force
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Write the commit list
+        env:
+          BASELINE: ${{ needs.prepare.outputs.baseline }}
+        run: |
+          if [ -n "$BASELINE" ]; then
+            git log --reverse --no-merges --pretty=format:"- %h %s (https://github.com/${GITHUB_REPOSITORY}/commit/%H)" "$BASELINE..HEAD" > nightly-notes.md
+          else
+            git log --reverse --no-merges --pretty=format:"- %h %s (https://github.com/${GITHUB_REPOSITORY}/commit/%H)" HEAD > nightly-notes.md
+          fi
+          if [ ! -s nightly-notes.md ]; then
+            echo "No new commits since the previous nightly." > nightly-notes.md
+          fi
+          cat nightly-notes.md
+      - name: Publish the nightly prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: >
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Nightly $VERSION" --prerelease --latest=false
+          --notes-file nightly-notes.md
+          $(find artifacts -type f \( -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.exe'
+          -o -name '*.dmg' -o -name 'install-desktop-entry.sh' \))

@@ -4,7 +4,16 @@ import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 
 export default ts.config(
-  { ignores: ['dist/**', 'dist-desktop/**', 'release/**', 'node_modules/**', 'result/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'dist-web/**',
+      'dist-desktop/**',
+      'release/**',
+      'node_modules/**',
+      'result/**',
+    ],
+  },
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs['flat/recommended'],

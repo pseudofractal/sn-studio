@@ -85,6 +85,7 @@
   import StarSpinner from './StarSpinner.svelte';
   import PagePositionRail, { type PositionMark } from './PagePositionRail.svelte';
   import { reader } from '../lib/reader.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { notebookText } from '../lib/reading/notebookText.svelte';
   import SelectionFrame from './SelectionFrame.svelte';
   import { unionRect } from '../lib/edit/editHistory';
@@ -1702,18 +1703,22 @@
     if (object) {
       const hex = rgbHex(argbToRgba(object.argb));
       const isWritingPen = WRITING_PENS.some((pen) => pen.kind === object.kind);
+      if (!IS_WEB) {
+        entries.push(
+          {
+            label: 'Erase this',
+            icon: Eraser,
+            action: () => studio.remove(ref.noteKey, [object]),
+          },
+          {
+            label: 'Write with this pen',
+            icon: Pipette,
+            disabled: !isWritingPen,
+            action: () => writeLike(object.kind, object.argb, widthMm(object)),
+          },
+        );
+      }
       entries.push(
-        {
-          label: 'Erase this',
-          icon: Eraser,
-          action: () => studio.remove(ref.noteKey, [object]),
-        },
-        {
-          label: 'Write with this pen',
-          icon: Pipette,
-          disabled: !isWritingPen,
-          action: () => writeLike(object.kind, object.argb, widthMm(object)),
-        },
         {
           label: 'Hide everything like this',
           icon: EyeOff,
@@ -1724,22 +1729,26 @@
       );
     }
     const position = studio.currentPage;
+    if (!IS_WEB) {
+      entries.push(
+        {
+          label: 'Undo',
+          icon: Undo2,
+          shortcut: 'Ctrl+Z',
+          disabled: !studio.canUndo,
+          action: () => studio.undo(),
+        },
+        {
+          label: 'Redo',
+          icon: Redo2,
+          shortcut: 'Ctrl+Shift+Z',
+          disabled: !studio.canRedo,
+          action: () => studio.redo(),
+        },
+        'separator',
+      );
+    }
     entries.push(
-      {
-        label: 'Undo',
-        icon: Undo2,
-        shortcut: 'Ctrl+Z',
-        disabled: !studio.canUndo,
-        action: () => studio.undo(),
-      },
-      {
-        label: 'Redo',
-        icon: Redo2,
-        shortcut: 'Ctrl+Shift+Z',
-        disabled: !studio.canRedo,
-        action: () => studio.redo(),
-      },
-      'separator',
       { label: 'Fit page', icon: Maximize, action: fit },
       { label: 'Fit width', icon: MoveHorizontal, action: fitWidth },
       {
@@ -1774,13 +1783,17 @@
         icon: Download,
         action: () => exportOnly(new Set([pageKey(ref)])),
       },
-      {
-        label: 'Delete page',
-        icon: Trash2,
-        danger: true,
-        disabled: studio.pages.length === 1,
-        action: () => studio.deletePages(new Set([pageKey(ref)])),
-      },
+      ...(IS_WEB
+        ? []
+        : [
+            {
+              label: 'Delete page',
+              icon: Trash2,
+              danger: true,
+              disabled: studio.pages.length === 1,
+              action: () => studio.deletePages(new Set([pageKey(ref)])),
+            },
+          ]),
     );
     return entries;
   }

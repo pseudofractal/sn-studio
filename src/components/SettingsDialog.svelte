@@ -18,6 +18,7 @@
   } from '@lucide/svelte';
   import { APP_NAME, DISCLAIMER } from '../lib/brand';
   import { settings } from '../lib/desktop/settings.svelte';
+  import { IS_WEB } from '../lib/platform';
   import {
     searchSettings,
     SETTINGS_TABS,
@@ -55,10 +56,17 @@
   let pendingAnchor: string | null = null;
   let anchorRequest = $state(0);
 
-  const active = $derived(SETTINGS_TABS.find((tab) => tab.id === activeTab) ?? SETTINGS_TABS[0]);
+  const tabs = $derived(
+    IS_WEB
+      ? SETTINGS_TABS.filter((tab) => !['folders', 'sync', 'writing'].includes(tab.id))
+      : SETTINGS_TABS,
+  );
+  const active = $derived(tabs.find((tab) => tab.id === activeTab) ?? tabs[0]);
   const ActiveIcon = $derived(TAB_ICONS[active.id]);
   const trimmedQuery = $derived(query.trim());
-  const results = $derived(searchSettings(query));
+  const results = $derived(
+    searchSettings(query).filter((entry) => tabs.some((tab) => tab.id === entry.tab)),
+  );
 
   $effect(() => {
     dialog.showModal();
@@ -115,17 +123,17 @@
   function onTabKeydown(event: KeyboardEvent, index: number): void {
     let nextIndex: number | null = null;
     if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
-      nextIndex = (index + 1) % SETTINGS_TABS.length;
+      nextIndex = (index + 1) % tabs.length;
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
-      nextIndex = (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length;
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
     } else if (event.key === 'Home') {
       nextIndex = 0;
     } else if (event.key === 'End') {
-      nextIndex = SETTINGS_TABS.length - 1;
+      nextIndex = tabs.length - 1;
     }
     if (nextIndex === null) return;
     event.preventDefault();
-    const next = SETTINGS_TABS[nextIndex];
+    const next = tabs[nextIndex];
     selectTab(next.id);
     void tick().then(() => document.getElementById(`settings-tab-${next.id}`)?.focus());
   }
@@ -221,7 +229,7 @@
             aria-label="Settings sections"
             aria-orientation="vertical"
           >
-            {#each SETTINGS_TABS as tab, index (tab.id)}
+            {#each tabs as tab, index (tab.id)}
               {@const Icon = TAB_ICONS[tab.id]}
               <button
                 id={`settings-tab-${tab.id}`}

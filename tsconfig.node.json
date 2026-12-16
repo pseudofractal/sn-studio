@@ -2,7 +2,14 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "types": ["node", "vite/client"],
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["vite.config.ts", "tests/**/*.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.web.config.ts",
+    "vite.pdfjs.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.mjs"
+  ]
 }

@@ -33,6 +33,7 @@ let
       ../package-lock.json
       ../index.html
       ../vite.config.ts
+      ../vite.pdfjs.ts
       ../tsconfig.json
       ../tsconfig.node.json
       ../svelte.config.js

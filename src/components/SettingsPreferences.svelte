@@ -9,6 +9,7 @@
   import { appearance, type ThemeChoice } from '../lib/appearance.svelte';
   import { notebooks } from '../lib/notebooks.svelte';
   import { studio } from '../lib/studio.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { defaultLayoutPreferences } from '../lib/layout';
   import InterfaceSizeControl from './InterfaceSizeControl.svelte';
   import SettingsSection from './SettingsSection.svelte';
@@ -39,6 +40,32 @@
     studio.resetPanel('pageList');
     studio.resetPanel('sidePanel');
   }
+
+  let storedBytes = $state<number | null>(null);
+
+  async function refreshStorage(): Promise<void> {
+    if (!IS_WEB || !navigator.storage?.estimate) return;
+    try {
+      storedBytes = (await navigator.storage.estimate()).usage ?? null;
+    } catch {
+      storedBytes = null;
+    }
+  }
+
+  async function clearSavedNotebooks(): Promise<void> {
+    await notebooks.forgetAll();
+    await refreshStorage();
+  }
+
+  function formatBytes(value: number): string {
+    if (value < 1024) return `${value} B`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  $effect(() => {
+    if (IS_WEB && tab === 'start-page') void refreshStorage();
+  });
 
   async function setRemembersRecent(remembers: boolean) {
     await settings.setRemembersRecent(remembers);
@@ -111,11 +138,20 @@
         >Forget all</strong
       > clears it and its covers.
     </p>
+    {#if IS_WEB}
+      <p class="muted">
+        In the browser viewer, notebooks, covers and settings stay in this browser’s storage only.
+        Nothing is uploaded.
+        {#if storedBytes !== null}
+          This site is using about {formatBytes(storedBytes)} of browser storage.
+        {/if}
+      </p>
+    {/if}
     <div>
       <button
         class="btn btn-sm btn-ghost"
         disabled={!notebooks.recent.length}
-        onclick={() => notebooks.forgetAll()}
+        onclick={() => void clearSavedNotebooks()}
       >
         Forget all {notebooks.recent.length || ''}
       </button>

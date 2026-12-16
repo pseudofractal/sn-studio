@@ -17,6 +17,7 @@
   import { APP_NAME } from '../lib/brand';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { notebookSync } from '../lib/desktop/notebookSync.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { notebookName, notebooks } from '../lib/notebooks.svelte';
   import type { OpenNote } from '../lib/render/scene';
   import { studio } from '../lib/studio.svelte';
@@ -41,6 +42,7 @@
 
   /** What the dot on a notebook's tab says about it. */
   function tabState(open: OpenNote): TabState {
+    if (IS_WEB) return 'local';
     if (studio.conflictsFor(open.key).length) return 'conflict';
     if (open.origin.kind === 'file') return 'local';
     const kind = notebookSync.record(open.origin.notebookId)?.state.kind;
@@ -135,14 +137,16 @@
   </button>
   <div class="flex-1"></div>
   <div class="strip-end">
-    <button
-      class="tool"
-      onclick={onExportFolder}
-      aria-label="Export notebooks as PDFs"
-      title="Export every notebook in a StarNote folder as PDFs"
-    >
-      <FolderOutput size={18} />
-    </button>
+    {#if !IS_WEB}
+      <button
+        class="tool"
+        onclick={onExportFolder}
+        aria-label="Export notebooks as PDFs"
+        title="Export every notebook in a StarNote folder as PDFs"
+      >
+        <FolderOutput size={18} />
+      </button>
+    {/if}
     <button class="tool" onclick={onHelp} aria-label="Help" title="Help (?)">
       <CircleQuestionMark size={18} />
     </button>

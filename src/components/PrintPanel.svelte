@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Download, Link, Printer, RotateCcw, Unlink } from '@lucide/svelte';
   import { studio } from '../lib/studio.svelte';
+  import { IS_WEB } from '../lib/platform';
   import type { PrintMode } from '../lib/edit/color';
   import { exportPrintPdf, saveToDisk, type ExportPage } from '../lib/export';
   import { desktop } from '../lib/desktop/api';
@@ -137,7 +138,9 @@
     </button>
   </header>
   <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-    <ExportEditsChoice disabled={busy} />
+    {#if !IS_WEB}
+      <ExportEditsChoice disabled={busy} />
+    {/if}
     <div>
       <h3 class="panel-heading">Paper</h3>
       <select

@@ -1,6 +1,7 @@
 name: Release
 # Builds the installers on each platform's own runner. A tag `v<version>` (matching package.json)
-# also collects them into a draft GitHub release; running it by hand only keeps them as artifacts.
+# publishes a GitHub release with dated installers and stable download aliases; running it by hand
+# only keeps them as workflow artifacts.
 on:
   push:
     tags: ['v*']
@@ -9,6 +10,8 @@ permissions:
   contents: read
 jobs:
   package:
+    # Nightly prereleases have their own workflow; never build a stable release for their tags.
+    if: ${{ !startsWith(github.ref, 'refs/tags/') || !contains(github.ref_name, '-') }}
     strategy:
       fail-fast: false
       matrix:
@@ -35,6 +38,8 @@ jobs:
       - name: Add the desktop entry script for the AppImage
         if: runner.os == 'Linux'
         run: cp build/linux/install-desktop-entry.sh release/
+      - name: Add stable download aliases
+        run: node scripts/release-assets.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: sn-studio-${{ runner.os }}
@@ -47,7 +52,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -57,10 +62,11 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
-      - name: Create a draft release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME"
+          --generate-notes --latest
           $(find artifacts -type f \( -name '*.AppImage' -o -name '*.tar.gz' -o -name '*.exe'
           -o -name '*.dmg' -o -name 'install-desktop-entry.sh' \))

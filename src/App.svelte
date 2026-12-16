@@ -7,16 +7,17 @@
     Home,
     Moon,
     Printer,
-    Redo2,
     Save,
     Sun,
-    Undo2,
   } from '@lucide/svelte';
   import { studio } from './lib/studio.svelte';
   import { reader } from './lib/reader.svelte';
   import { appearance } from './lib/appearance.svelte';
   import { desktop } from './lib/desktop/api';
   import { help } from './lib/help.svelte';
+  import { helpPath } from './lib/help/routes';
+  import type { HelpTopicId } from './lib/help/types';
+  import { IS_WEB, siteUrl } from './lib/platform';
   import { journal } from './lib/journal.svelte';
   import { notebooks } from './lib/notebooks.svelte';
   import { uiScale } from './lib/uiScale.svelte';
@@ -47,9 +48,27 @@
   onMount(() => {
     void notebooks.load();
     void userFonts.load();
-    desktop().onBeforeClose(() => journal.flush());
-    desktop().onOpenRequest((files) => void notebooks.openRequested(files));
+    if (!IS_WEB) {
+      desktop().onBeforeClose(() => journal.flush());
+      desktop().onOpenRequest((files) => void notebooks.openRequested(files));
+    }
   });
+
+  function openHelp(topicId: HelpTopicId = 'overview'): void {
+    if (IS_WEB) {
+      window.open(siteUrl(helpPath(topicId)), '_blank', 'noopener');
+      return;
+    }
+    help.open(topicId);
+  }
+
+  function openAbout(): void {
+    if (IS_WEB) {
+      window.open(siteUrl('/'), '_blank', 'noopener');
+      return;
+    }
+    isAboutOpen = true;
+  }
 
   $effect(() => {
     document.documentElement.dataset.theme = appearance.theme;
@@ -57,6 +76,7 @@
 
   // Every edit is kept in the notebook's journal a moment after it is made.
   $effect(() => {
+    if (IS_WEB) return;
     void studio.revisions;
     untrack(() => journal.editsChanged());
   });
@@ -108,7 +128,7 @@
     else if (key === '.' && isReading) toggleStudio();
     else if (key === 'e' && isReading) void exportCurrent();
     else if (key === 'p' && isReading) printCurrent();
-    else if (key === 's' && isReading) void saveNoteCopy();
+    else if (key === 's' && isReading && !IS_WEB) void saveNoteCopy();
     else if ((key === '=' || key === '+') && isReading) reader.zoomIn();
     else if (key === '-' && isReading) reader.zoomOut();
     else if (key === '0' && isReading) reader.actualSize();
@@ -143,21 +163,22 @@
     if (target.closest('input, textarea, select, dialog')) return;
     if (event.key === '?' && !withCommand && !event.altKey) {
       event.preventDefault();
-      help.open('shortcuts');
+      openHelp('shortcuts');
       return;
     }
     if (!isNotebookShown) return;
     const isRedo = withCommand && ((key === 'z' && event.shiftKey) || key === 'y');
     const penNumber = Number(event.key);
     const isPenKey =
+      !IS_WEB &&
       !withCommand &&
       Number.isInteger(penNumber) &&
       penNumber >= 1 &&
       penNumber <= WRITING_PENS.length;
-    if (isRedo) {
+    if (isRedo && !IS_WEB) {
       event.preventDefault();
       studio.redo();
-    } else if (withCommand && key === 'z') {
+    } else if (withCommand && key === 'z' && !IS_WEB) {
       event.preventDefault();
       studio.undo();
     } else if (withCommand || event.altKey) {
@@ -166,7 +187,7 @@
       studio.tool = 'pen';
       studio.choosePen(WRITING_PENS[penNumber - 1].kind);
       reader.isPenOpen = true;
-    } else if (event.key === '[' || event.key === ']') {
+    } else if ((event.key === '[' || event.key === ']') && !IS_WEB) {
       studio.stepPenWidth(event.key === ']' ? 1 : -1);
     } else if (event.key === 'PageDown' || event.key === 'ArrowRight') {
       studio.currentPage = Math.min(studio.currentPage + 1, studio.pages.length - 1);
@@ -179,12 +200,12 @@
     } else if (event.key === 'Escape' && reader.isPenOpen) {
       reader.isPenOpen = false;
       studio.tool = 'pan';
-    } else if (key === 'v') studio.tool = 'pan';
-    else if (key === 'p') {
+    } else if (key === 'v' && !IS_WEB) studio.tool = 'pan';
+    else if (key === 'p' && !IS_WEB) {
       studio.tool = 'pen';
       reader.isPenOpen = true;
-    } else if (key === 'e') studio.tool = 'erase';
-    else if (key === 'l') studio.tool = 'select';
+    } else if (key === 'e' && !IS_WEB) studio.tool = 'erase';
+    else if (key === 'l' && !IS_WEB) studio.tool = 'select';
     else if (key === 't') reader.setTwoPages(!reader.twoPages);
     else if (key === 'd') reader.setDarkPages(!reader.darkPages);
     else if (key === 'f') void reader.toggleFullScreen();
@@ -223,21 +244,6 @@
       },
       'separator',
       {
-        label: 'Undo',
-        icon: Undo2,
-        shortcut: 'Ctrl+Z',
-        disabled: !studio.canUndo,
-        action: () => studio.undo(),
-      },
-      {
-        label: 'Redo',
-        icon: Redo2,
-        shortcut: 'Ctrl+Shift+Z',
-        disabled: !studio.canRedo,
-        action: () => studio.redo(),
-      },
-      'separator',
-      {
         label: 'Export PDF or images…',
         icon: Download,
         shortcut: 'Ctrl+E',
@@ -251,19 +257,23 @@
         disabled: !isNotebookShown,
         action: printCurrent,
       },
-      {
-        label: 'Save .note copy…',
-        icon: Save,
-        shortcut: 'Ctrl+S',
-        disabled: !isNotebookShown,
-        action: () => void saveNoteCopy(),
-      },
-      'separator',
+      ...(IS_WEB
+        ? []
+        : [
+            {
+              label: 'Save .note copy…',
+              icon: Save,
+              shortcut: 'Ctrl+S',
+              disabled: !isNotebookShown,
+              action: () => void saveNoteCopy(),
+            },
+            'separator' as const,
+          ]),
       {
         label: 'Help',
         icon: CircleQuestionMark,
         shortcut: '?',
-        action: () => help.open(),
+        action: () => openHelp(),
       },
       {
         label: `Switch to the ${themeName} theme`,
@@ -302,8 +312,8 @@
   {#if !reader.isFullScreen}
     <TabStrip
       onExportFolder={() => (isArchiveOpen = true)}
-      onHelp={() => help.open()}
-      onAbout={() => (isAboutOpen = true)}
+      onHelp={() => openHelp()}
+      onAbout={openAbout}
       onSettings={() => (isSettingsOpen = true)}
     />
   {/if}
@@ -324,19 +334,19 @@
     />
   {/if}
 
-  {#if isSyncSetupOpen}
+  {#if isSyncSetupOpen && !IS_WEB}
     {#await import('./components/SyncSetupDialog.svelte') then { default: SyncSetupDialog }}
       <SyncSetupDialog onClose={() => (isSyncSetupOpen = false)} />
     {/await}
   {/if}
 
-  {#if isArchiveOpen}
+  {#if isArchiveOpen && !IS_WEB}
     {#await import('./components/ArchiveDialog.svelte') then { default: ArchiveDialog }}
       <ArchiveDialog onClose={() => (isArchiveOpen = false)} />
     {/await}
   {/if}
 
-  {#if isAboutOpen}
+  {#if isAboutOpen && !IS_WEB}
     {#await import('./components/AboutDialog.svelte') then { default: AboutDialog }}
       <AboutDialog
         onClose={() => (isAboutOpen = false)}
@@ -348,7 +358,7 @@
     {/await}
   {/if}
 
-  {#if help.isOpen}
+  {#if help.isOpen && !IS_WEB}
     {#await import('./components/HelpDialog.svelte') then { default: HelpDialog }}
       <HelpDialog
         onClose={() => help.close()}

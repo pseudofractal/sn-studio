@@ -1,0 +1,5 @@
+@import '../src/app.css';
+
+/* Tailwind scans the shared app and the website sources, whichever build is running. */
+@source '../src';
+@source './';

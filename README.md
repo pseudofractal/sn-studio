@@ -1,16 +1,23 @@
 # SN Studio
 
-An unofficial desktop studio for StarNote `.note` notebooks: recolour, filter, write, print, and
-export to PDF, PNG, SVG, or JSON, and follow StarNote's Google Drive sync folder as it changes.
-Everything runs on your computer; the window makes no network requests. With the Linux guide's
-rclone copy, the app starts rclone to bring an open notebook up to date (see Privacy).
+An unofficial desktop studio and browser viewer for StarNote `.note` notebooks: recolour, filter,
+write, print, and export to PDF, PNG, SVG, or JSON, and follow StarNote's Google Drive sync folder as
+it changes. The desktop app runs on your computer and its window makes no network requests. With the
+Linux guide's rclone copy, the app starts rclone to bring an open notebook up to date (see Privacy).
+
+The website in `web/` is published with GitHub Pages. It has a home page, a download page with a
+dated stable/nightly changelog, all 16 help pages, and a read-only browser viewer that opens
+`.note` files without installing anything. Nothing in the website uploads files or uses analytics.
 
 SN Studio is not made by or affiliated with the makers of StarNote.
 
 ## Install
 
-Downloads are on the [releases page](https://github.com/pseudofractal/sn-studio/releases). The
-builds are not signed, so Windows and macOS warn the first time they open.
+Downloads are on the website's download page and the
+[releases page](https://github.com/pseudofractal/sn-studio/releases). The website offers a
+**Stable** channel and dated **Nightly** prereleases, chooses the likely platform and picks the
+recommended installer for it. The builds are not signed, so Windows and macOS warn the first time
+they open.
 
 - **Linux.** Make `sn-studio-<version>-linux-x86_64.AppImage` executable and run it. To add it to
   the application menu and let it open `.note` files, run
@@ -50,6 +57,40 @@ builds are not signed, so Windows and macOS warn the first time they open.
 Installed builds offer to open `.note` files, without taking over StarNote's own association.
 Opening a `.note` file while SN Studio is running adds it to the open window.
 
+## Website and browser viewer
+
+The static website lives in `web/` (built with Vite through `vite.web.config.ts`) and deploys to
+GitHub Pages with `SN_WEB_BASE=/sn-studio/`; enable GitHub Pages with **GitHub Actions** as the
+source in the repository settings, and change the base path for a custom domain or a root
+deployment. Its routes are `/` (about and features), `/download` and `/download/changelog`,
+`/help` and `/help/<group>/<topic>` for all 16 help topics, and `/viewer`.
+
+The browser viewer shares the desktop app's reading, colour, show/hide, page, template, presets,
+print, PDF/PNG/SVG/JSON export, replay and settings code, with compile-time `IS_WEB` guards removing
+desktop-only features:
+
+- **Kept in the browser:** reading with page thumbnails, contents, search, zoom, two-page view, dark
+  pages and full screen; colour themes, preset themes and show/hide; template spacing/counts and
+  cover pictures; cropping; presets; print; PDF, PNG, SVG and JSON export; replay video; settings.
+- **Desktop only:** StarNote sync and library browsing, writing and editing, edit layers and
+  conflicts, saving `.note` copies, archives and whole-folder PDF export. Help topics for those
+  features are marked **Desktop app**.
+
+The browser keeps recent notebook metadata, page covers and the `.note` file bytes in versioned
+IndexedDB (`sn-studio-web`), and settings in a versioned `localStorage` envelope. Right-click a
+recent notebook to **Forget** it, use **Forget all** on the start page or in **Settings > Start
+page**, or turn off the **Remember** toggle; Settings also shows approximate storage usage and lets
+you clear saved notebooks. Records carry schema versions so a later release can migrate them without
+discarding newer data. Exports are downloaded through the browser; nothing is uploaded and the site
+has no tracking or analytics.
+
+The download page reads `web/generated/releases.json`, which the build refreshes from GitHub
+Releases (`scripts/fetch-web-releases.mjs`); if the API cannot be reached, the previous file is
+kept. Stable release notes are handwritten in `web/content/changelog.ts`; nightly entries list the
+commits in each nightly prerelease's body.
+
+## Getting started
+
 ## Getting started
 
 ```sh
@@ -59,11 +100,25 @@ npm run desktop:dev   # with `npm run dev` running: load the dev server instead
 npm run package       # installers for this platform in release/
 npm run package:dir   # an unpacked app only (Linux: release/linux-unpacked/), quicker to build
 npm run icons         # redraw build/icon*.png and public/icon.png from the SVG sources
+npm run dev:web       # website and browser viewer at http://127.0.0.1:5173
+npm run build:web     # refresh releases and build the static site into dist-web/
+npm run preview:web   # preview the built site
 ```
 
 `npm run package -- --win` builds the Windows installers on Linux when Wine is installed. The macOS
-build needs a Mac. Pushing a tag `v<version>` that matches `package.json` runs
-`.github/workflows/release.yml`, which builds all three platforms and drafts a release with them.
+build needs a Mac.
+
+Versions use `YYYY.MMDD.N` (for example `2026.1216.0`, valid semantic versioning). Pushing a tag
+`v<version>` that matches `package.json` runs `.github/workflows/release.yml`, builds all three
+platforms and publishes a GitHub release with the versioned installers and stable download aliases
+(`sn-studio-linux-x86_64.AppImage`, `sn-studio-windows-x64-setup.exe`, and so on; see
+`scripts/release-assets.mjs`). Nightly builds use dated prereleases such as
+`v2026.1216.0-nightly.<run>`. `.github/workflows/nightly.yml` always builds on manual dispatch and
+on its daily schedule builds only when the previous nightly is more than 7 days old and `main` has
+commits since that nightly's tag; the first nightly is made by hand. Nightly releases list the
+commits since the previous nightly in their body, which the website changelog reads.
+`.github/workflows/pages.yml` builds and deploys the website on pushes to `main` and daily to pick up
+new releases.
 
 The start page shows the notebook you opened last, as a large picture of the page you left it on;
 **Continue** opens it there. Beside it are your other recent notebooks and the StarNote sync
@@ -193,6 +248,16 @@ your Drive with its read-only sign-in. The app does not read rclone's config. SN
 - **The recent shelf, its covers, and fonts** you add in the user data folder. Turning off
   **List notebooks opened here on the start page** in Settings forgets the shelf.
 - **Your edits** in the save folder (see above).
+
+The website and browser viewer keep their data in the browser, never on a server: recent notebook
+metadata, page covers and `.note` file bytes in IndexedDB (`sn-studio-web`), and settings in
+`localStorage`. **Forget**, **Forget all** and the **Remember** toggle clear or disable the recent
+shelf from the start page or Settings. The website has no cookies, accounts, analytics, tracking
+scripts or remote fonts; PDF.js assets, fonts and scripts are served from the same site. GitHub Pages
+hosts the site and, like any host, receives ordinary web requests under GitHub's privacy statement.
+Links to GitHub Releases open GitHub in your browser. The build reads public release metadata from
+GitHub at build time; visitors are not tracked. The browser viewer's Privacy and files help page
+covers this in the app's Help as well.
 
 ## What it does
 

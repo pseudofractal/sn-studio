@@ -15,6 +15,7 @@
     X,
   } from '@lucide/svelte';
   import { studio, type SidePanelSection } from '../lib/studio.svelte';
+  import { IS_WEB } from '../lib/platform';
   import ColourPanel from './ColourPanel.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import LayoutPanel from './LayoutPanel.svelte';
@@ -28,7 +29,7 @@
 
   const loadPresetsMenu = () => import('./PresetsMenu.svelte');
 
-  const sections: { id: SidePanelSection; label: string; icon: typeof Info }[] = [
+  const allSections: { id: SidePanelSection; label: string; icon: typeof Info }[] = [
     { id: 'colour', label: 'Colours', icon: Palette },
     { id: 'pens', label: 'Show and hide', icon: Eye },
     { id: 'page', label: 'Page', icon: LayoutTemplate },
@@ -36,6 +37,11 @@
     { id: 'edits', label: 'Edits', icon: Layers },
     { id: 'info', label: 'Info', icon: Info },
   ];
+  const sections = $derived(
+    IS_WEB
+      ? allSections.filter((section) => section.id !== 'write' && section.id !== 'edits')
+      : allSections,
+  );
   const EXPORT_SECTION = { id: 'export' as const, label: 'Export', icon: Download };
   /** Sections whose settings the reset button restores and presets keep. */
   const VIEW_SETTING_SECTIONS: SidePanelSection[] = ['colour', 'pens', 'page'];

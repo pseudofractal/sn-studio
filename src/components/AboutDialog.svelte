@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ChevronRight, CircleQuestionMark, X } from '@lucide/svelte';
   import { APP_NAME, DISCLAIMER } from '../lib/brand';
+  import { ABOUT_GROUPS } from '../lib/about';
   import type { HelpTopicId } from '../lib/help/types';
 
   const {
@@ -14,58 +15,7 @@
     dialog.showModal();
   });
 
-  const abilityGroups: { title: string; helpTopic: HelpTopicId; items: string[] }[] = [
-    {
-      title: 'Read',
-      helpTopic: 'around',
-      items: [
-        'Notebooks side by side in tabs',
-        'Two pages at once, like a book',
-        "Search a PDF's text and its contents",
-        'Dark pages and full screen',
-      ],
-    },
-    {
-      title: 'Recolour',
-      helpTopic: 'colours',
-      items: [
-        'Change any ink or page colour',
-        'Apply one of 30 colour themes',
-        'Import your own theme files',
-        'Pictures keep their own colours',
-      ],
-    },
-    {
-      title: 'Leave things out',
-      helpTopic: 'colours',
-      items: [
-        'Hide highlighters or a single pen',
-        'Hide the dots, lines or pictures',
-        'Show erased ink in red',
-        'Crop pages to the writing',
-      ],
-    },
-    {
-      title: 'Write and arrange',
-      helpTopic: 'writing',
-      items: [
-        "Write with the app's six pens",
-        'Erase, move, resize and recolour',
-        'Reorder, delete and combine pages',
-        'Save back to .note for StarNote',
-      ],
-    },
-    {
-      title: 'Print and export',
-      helpTopic: 'export',
-      items: [
-        'Print on any paper size',
-        'Greyscale or black ink',
-        'PDF, PNG, layered SVG or JSON',
-        'Replay a page as a video',
-      ],
-    },
-  ];
+  const abilityGroups = ABOUT_GROUPS;
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={onClose}>

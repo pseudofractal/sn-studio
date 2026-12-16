@@ -27,6 +27,7 @@
     ZoomOut,
   } from '@lucide/svelte';
   import { reader } from '../lib/reader.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { studio } from '../lib/studio.svelte';
   import { exportCurrent, printCurrent, saveNoteCopy, toggleStudio } from './readerActions';
   import PageField from './PageField.svelte';
@@ -176,8 +177,10 @@
   >
     <Search size={18} />
   </button>
-  <StatusSpot />
-  <span class="tool-separator"></span>
+  {#if !IS_WEB}
+    <StatusSpot />
+    <span class="tool-separator"></span>
+  {/if}
   <button
     class="tool"
     aria-pressed={isStudioOpen}
@@ -203,11 +206,13 @@
             <Printer size={18} /> Print {@render keys(['Ctrl', 'P'])}
           </button>
         </li>
-        <li>
-          <button role="menuitem" onclick={() => (close(), saveNoteCopy())}>
-            <Save size={18} /> Save .note copy {@render keys(['Ctrl', 'S'])}
-          </button>
-        </li>
+        {#if !IS_WEB}
+          <li>
+            <button role="menuitem" onclick={() => (close(), saveNoteCopy())}>
+              <Save size={18} /> Save .note copy {@render keys(['Ctrl', 'S'])}
+            </button>
+          </li>
+        {/if}
         <li>
           <button
             role="menuitem"

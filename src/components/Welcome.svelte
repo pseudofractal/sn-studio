@@ -7,6 +7,7 @@
   import { notebookTitle, syncLibrary } from '../lib/desktop/syncLibrary.svelte';
   import { fuzzyFilter } from '../lib/fuzzy';
   import { notebooks } from '../lib/notebooks.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { shortWhen } from '../lib/when';
   import LibraryDialog from './LibraryDialog.svelte';
   import NotebookCover from './NotebookCover.svelte';
@@ -25,7 +26,9 @@
   let isLibraryOpen = $state(false);
   let shelfQuery = $state('');
 
-  onMount(() => void syncLibrary.restore());
+  onMount(() => {
+    if (!IS_WEB) void syncLibrary.restore();
+  });
 
   const hero = $derived(notebooks.recent[0]);
   const alsoRecent = $derived(notebooks.recent.slice(1));
@@ -65,6 +68,7 @@
   }
 
   function where(notebook: RecentNotebook): string {
+    if (IS_WEB) return 'saved in this browser';
     return notebook.origin.kind === 'file' ? notebook.origin.path : 'StarNote sync folder';
   }
 
@@ -76,54 +80,56 @@
 </script>
 
 {#snippet syncedShelf(isLarge: boolean)}
-  <section class={['synced', isLarge && 'is-large']} aria-labelledby="synced-heading">
-    <h3 id="synced-heading">
-      StarNote
+  {#if !IS_WEB}
+    <section class={['synced', isLarge && 'is-large']} aria-labelledby="synced-heading">
+      <h3 id="synced-heading">
+        StarNote
+        {#if isSyncReady}
+          <span class="muted count">{syncLibrary.notebooks.length} notebooks</span>
+          <span class="spacer"></span>
+          <input
+            class="input input-sm shelf-search"
+            type="search"
+            placeholder="Find"
+            aria-label="Find a StarNote notebook"
+            title="Type part of a title; Enter opens the best match"
+            bind:value={shelfQuery}
+            onkeydown={onShelfSearchKey}
+          />
+          <button class="btn btn-sm" onclick={() => (isLibraryOpen = true)}>Browse folders</button>
+        {/if}
+      </h3>
       {#if isSyncReady}
-        <span class="muted count">{syncLibrary.notebooks.length} notebooks</span>
-        <span class="spacer"></span>
-        <input
-          class="input input-sm shelf-search"
-          type="search"
-          placeholder="Find"
-          aria-label="Find a StarNote notebook"
-          title="Type part of a title; Enter opens the best match"
-          bind:value={shelfQuery}
-          onkeydown={onShelfSearchKey}
-        />
-        <button class="btn btn-sm" onclick={() => (isLibraryOpen = true)}>Browse folders</button>
-      {/if}
-    </h3>
-    {#if isSyncReady}
-      {#if shownSynced.length}
-        <ul class="shelf">
-          {#each shownSynced as notebook (notebook.id)}
-            <li>
-              <button
-                class="book"
-                title={`Open ${notebookTitle(notebook)}, changed ${shortWhen(notebook.lastChangeMs)}; it updates as the folder syncs`}
-                onclick={() => syncLibrary.open(notebook)}
-              >
-                <NotebookCover url={notebook.thumbnailUrl} class="cover" />
-                {#if isLarge}<span class="name">{notebookTitle(notebook)}</span>{/if}
-              </button>
-            </li>
-          {/each}
-        </ul>
-      {:else if shelfQuery.trim()}
-        <p class="muted">No notebook matches “{shelfQuery.trim()}”.</p>
+        {#if shownSynced.length}
+          <ul class="shelf">
+            {#each shownSynced as notebook (notebook.id)}
+              <li>
+                <button
+                  class="book"
+                  title={`Open ${notebookTitle(notebook)}, changed ${shortWhen(notebook.lastChangeMs)}; it updates as the folder syncs`}
+                  onclick={() => syncLibrary.open(notebook)}
+                >
+                  <NotebookCover url={notebook.thumbnailUrl} class="cover" />
+                  {#if isLarge}<span class="name">{notebookTitle(notebook)}</span>{/if}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        {:else if shelfQuery.trim()}
+          <p class="muted">No notebook matches “{shelfQuery.trim()}”.</p>
+        {:else}
+          <p class="muted">No notebooks in the sync folder yet.</p>
+        {/if}
+      {:else if syncLibrary.isRestoring}
+        <p class="muted">Opening the StarNote folder chosen last time…</p>
       {:else}
-        <p class="muted">No notebooks in the sync folder yet.</p>
+        <p class="setup">
+          <span class="muted">Sync with StarNote isn't set up yet.</span>
+          <button class="btn btn-primary btn-sm" onclick={onSetUpSync}>Set up sync</button>
+        </p>
       {/if}
-    {:else if syncLibrary.isRestoring}
-      <p class="muted">Opening the StarNote folder chosen last time…</p>
-    {:else}
-      <p class="setup">
-        <span class="muted">Sync with StarNote isn't set up yet.</span>
-        <button class="btn btn-primary btn-sm" onclick={onSetUpSync}>Set up sync</button>
-      </p>
-    {/if}
-  </section>
+    </section>
+  {/if}
 {/snippet}
 
 <section class="start">
@@ -175,7 +181,22 @@
             </ul>
           </section>
         {/if}
-        {@render syncedShelf(false)}
+        {#if !IS_WEB}
+          {@render syncedShelf(false)}
+        {/if}
+      </div>
+    {:else if IS_WEB}
+      <div class="side is-alone">
+        <section class="web-intro" aria-labelledby="web-intro-heading">
+          <h2 id="web-intro-heading">Read a StarNote notebook in your browser</h2>
+          <p class="muted">
+            Open or drop a <code>.note</code> file to read, recolour, print and export it. Files stay
+            on this device; saved notebooks and recent pages are kept only in this browser.
+          </p>
+          <button class="btn btn-primary" onclick={onOpen}>
+            <FolderOpen size={18} /> Open a .note file
+          </button>
+        </section>
       </div>
     {:else}
       <div class="side is-alone">{@render syncedShelf(true)}</div>
@@ -185,7 +206,15 @@
   <div class={['deck', localNotebooks.length === 0 && 'is-bare']}>
     {#if localNotebooks.length}
       <section class="local" aria-labelledby="local-heading">
-        <h3 id="local-heading">On this computer</h3>
+        <h3 id="local-heading">
+          {IS_WEB ? 'Recent notebooks' : 'On this computer'}
+          {#if IS_WEB}
+            <span class="spacer"></span>
+            <button class="btn btn-ghost btn-xs" onclick={() => void notebooks.forgetAll()}>
+              Forget all
+            </button>
+          {/if}
+        </h3>
         <ul class="row">
           {#each localNotebooks as notebook (notebook.id)}
             <li {@attach menu(() => recentMenu(notebook))}>
@@ -219,11 +248,30 @@
   <p class="disclaimer muted">{DISCLAIMER}</p>
 </section>
 
-{#if isLibraryOpen}
+{#if isLibraryOpen && !IS_WEB}
   <LibraryDialog onClose={() => (isLibraryOpen = false)} />
 {/if}
 
 <style>
+  .web-intro {
+    max-width: 34rem;
+    padding: 1.25rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-box);
+    background: var(--color-base-100);
+  }
+
+  .web-intro h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.375rem;
+    font-weight: 650;
+  }
+
+  .web-intro p {
+    margin: 0 0 1rem;
+    line-height: 1.5;
+  }
+
   .start {
     flex: 1;
     min-height: 0;

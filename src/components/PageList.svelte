@@ -23,6 +23,7 @@
   import { pageKey, studio, type PageRef } from '../lib/studio.svelte';
   import { menu, type MenuEntry } from '../lib/contextMenu.svelte';
   import { reader } from '../lib/reader.svelte';
+  import { IS_WEB } from '../lib/platform';
   import { copyPageImage, exportOnly, printOnly, replay } from './pageActions.svelte';
   import Thumbnail from './Thumbnail.svelte';
 
@@ -47,6 +48,7 @@
   });
 
   function onDrop(index: number) {
+    if (IS_WEB) return;
     if (dragFrom !== null) studio.movePage(dragFrom, index);
     dragFrom = null;
     dropTarget = null;
@@ -100,18 +102,22 @@
     const these = isSingle ? 'this page' : `these ${count} pages`;
     const singleOnly: MenuEntry[] = [
       { label: 'Show page', icon: Eye, action: () => (studio.currentPage = position) },
-      {
-        label: 'Move up',
-        icon: ArrowUp,
-        disabled: position === 0,
-        action: () => studio.movePage(position, position - 1),
-      },
-      {
-        label: 'Move down',
-        icon: ArrowDown,
-        disabled: position === studio.pages.length - 1,
-        action: () => studio.movePage(position, position + 1),
-      },
+      ...(IS_WEB
+        ? []
+        : [
+            {
+              label: 'Move up',
+              icon: ArrowUp,
+              disabled: position === 0,
+              action: () => studio.movePage(position, position - 1),
+            },
+            {
+              label: 'Move down',
+              icon: ArrowDown,
+              disabled: position === studio.pages.length - 1,
+              action: () => studio.movePage(position, position + 1),
+            },
+          ]),
     ];
     const singleOutputs: MenuEntry[] = [
       { label: 'Copy as image', icon: Copy, action: () => void copyPageImage(ref) },
@@ -119,13 +125,21 @@
     ];
     return [
       ...(isSingle ? singleOnly : []),
-      { label: 'Move to top', icon: ArrowUpToLine, action: () => studio.movePagesTo(keys, 'top') },
-      {
-        label: 'Move to bottom',
-        icon: ArrowDownToLine,
-        action: () => studio.movePagesTo(keys, 'bottom'),
-      },
-      'separator',
+      ...(IS_WEB
+        ? []
+        : [
+            {
+              label: 'Move to top',
+              icon: ArrowUpToLine,
+              action: () => studio.movePagesTo(keys, 'top'),
+            },
+            {
+              label: 'Move to bottom',
+              icon: ArrowDownToLine,
+              action: () => studio.movePagesTo(keys, 'bottom'),
+            },
+            'separator' as const,
+          ]),
       {
         label: allIncluded ? 'Leave out of exports' : 'Include in exports',
         icon: allIncluded ? EyeOff : ListChecks,
@@ -134,19 +148,24 @@
       { label: `Export ${these}…`, icon: Download, action: () => exportOnly(keys) },
       { label: `Print ${these}…`, icon: Printer, action: () => printOnly(keys) },
       ...(isSingle ? singleOutputs : []),
-      'separator',
-      {
-        label: isSingle ? 'Delete page' : `Delete ${count} pages`,
-        icon: Trash2,
-        shortcut: 'Del',
-        danger: true,
-        disabled: count === studio.pages.length,
-        action: () => deletePages(keys),
-      },
+      ...(IS_WEB
+        ? []
+        : [
+            'separator' as const,
+            {
+              label: isSingle ? 'Delete page' : `Delete ${count} pages`,
+              icon: Trash2,
+              shortcut: 'Del',
+              danger: true,
+              disabled: count === studio.pages.length,
+              action: () => deletePages(keys),
+            },
+          ]),
     ];
   }
 
   function onListKeydown(event: KeyboardEvent) {
+    if (IS_WEB) return;
     const isDelete = event.key === 'Delete' || event.key === 'Backspace';
     const ref = studio.pages[studio.currentPage];
     if (!isDelete || !ref) return;
@@ -193,7 +212,7 @@
         dropTarget === index && dragFrom !== index && 'is-drop-target',
         !ref.included && 'is-left-out',
       ]}
-      draggable="true"
+      draggable={!IS_WEB}
       {@attach menu(() => pageMenu(ref))}
       ondragstart={(event) => {
         dragFrom = index;
