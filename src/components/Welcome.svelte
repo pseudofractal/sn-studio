@@ -499,10 +499,6 @@
     font-weight: 650;
   }
 
-  .book:hover :global(.cover) {
-    translate: 0 -0.125rem;
-  }
-
   .setup {
     display: flex;
     flex-wrap: wrap;
