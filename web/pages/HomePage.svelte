@@ -29,7 +29,7 @@
 <div class="home site-page">
   <section class="hero" aria-labelledby="hero-heading">
     <div class="hero-title">
-      <h1 id="hero-heading">Open your notebooks.</h1>
+      <h1 id="hero-heading">A studio for <span class="no-break">.note</span> files.</h1>
     </div>
     <div class="hero-aside">
       <p class="lead">
@@ -124,11 +124,15 @@
 
   h1 {
     margin: 0;
-    max-width: 10ch;
-    font-size: clamp(3.4rem, 8vw, 7rem);
+    max-width: 12ch;
+    font-size: clamp(3.1rem, 7.6vw, 6.8rem);
     font-weight: 800;
-    line-height: 0.92;
-    letter-spacing: -0.065em;
+    line-height: 0.94;
+    letter-spacing: -0.06em;
+  }
+
+  .no-break {
+    white-space: nowrap;
   }
 
   .hero-aside {
@@ -303,7 +307,7 @@
     }
 
     h1 {
-      max-width: 11ch;
+      max-width: 13ch;
     }
 
     .features {
