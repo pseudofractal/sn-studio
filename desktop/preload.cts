@@ -13,6 +13,9 @@ const api: DesktopApi = {
   resetFolder: (folder) => ipcRenderer.invoke('settings:resetFolder', folder),
   setRemembersRecent: (remembers) => ipcRenderer.invoke('settings:setRemembersRecent', remembers),
   showFolder: (path) => ipcRenderer.invoke('settings:showFolder', path),
+  logEvent: (entry) => ipcRenderer.send('diagnostics:log', entry),
+  setActiveNotebook: (path) => ipcRenderer.send('diagnostics:activeNotebook', path),
+  reportProblem: () => ipcRenderer.invoke('diagnostics:report'),
   setUiScale: (scale) => ipcRenderer.invoke('window:setUiScale', scale),
 
   chooseSyncFolder: () => ipcRenderer.invoke('sync:choose'),

@@ -94,6 +94,15 @@
     if (ref) untrack(() => notebooks.notePlace(ref.noteKey, ref.pageIndex));
   });
 
+  // Keep the crash reporter's optional notebook attachment pointed at the local file on screen.
+  $effect(() => {
+    if (IS_WEB) return;
+    const open = studio.activeNoteKey ? studio.note(studio.activeNoteKey) : null;
+    const path =
+      !studio.isHomeShown && open && open.origin.kind === 'file' ? open.origin.path : null;
+    desktop().setActiveNotebook(path);
+  });
+
   async function openFiles(files: FileList | null | undefined) {
     if (!files?.length) return;
     const others = await notebooks.openDropped([...files]);

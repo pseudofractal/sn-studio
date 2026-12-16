@@ -32,6 +32,12 @@ import { addCopyTimer, findRclone, linuxSetupStatus } from './linuxSetup.cjs';
 import { forcedSyncAvailability, NotebookCopies, nextTimerCopy } from './rcloneSync.cjs';
 import { appendJournal, readJournal, saveNoteCopy } from './journal.cjs';
 import { APP_NAME, APP_SLUG } from './brand.cjs';
+import {
+  handleDiagnostics,
+  installCrashHandlers,
+  logStartup,
+  setupDiagnostics,
+} from './diagnostics.cjs';
 import { isInside, pathBelow } from './paths.cjs';
 import { archiveBackups, archiveNoteFile, writeArchivePdf } from './pdfArchive.cjs';
 import {
@@ -87,6 +93,8 @@ const NOTE_FILE = /\.note$/i;
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(app.getPath('appData'), APP_SLUG));
 }
+setupDiagnostics(join(app.getPath('userData'), 'logs'));
+installCrashHandlers();
 
 /**
  * `.note` files the system asked to open (from the file manager, or a second launch), held until
@@ -678,6 +686,7 @@ function createWindow(): BrowserWindow {
 
 app.whenReady().then(() => {
   if (!isFirstInstance) return;
+  logStartup();
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   serveApp();
   blockNetwork();
@@ -690,6 +699,7 @@ app.whenReady().then(() => {
   handleForcedSync(window);
   handleArchive(window);
   handleFiles(window);
+  handleDiagnostics(window);
   flushBeforeClose(window);
   void window.loadURL(DEV_URL ?? `${APP_ORIGIN}/index.html`);
 });

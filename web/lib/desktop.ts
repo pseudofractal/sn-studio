@@ -229,6 +229,15 @@ export function createWebDesktop(): DesktopApi {
     async showFolder() {
       // No local folders in the browser.
     },
+    logEvent() {
+      // The browser viewer keeps no desktop diagnostic log.
+    },
+    setActiveNotebook() {
+      // Only the desktop app creates notebook reports.
+    },
+    async reportProblem() {
+      desktopOnly('Problem reports');
+    },
     async setUiScale(scale) {
       document.documentElement.style.zoom = String(scale);
     },

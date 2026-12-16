@@ -11,6 +11,15 @@ there are no uploads, analytics, remote fonts or accounts. It reads the notebook
 your settings, recent shelf, fonts and edits on your computer. The README's Privacy section lists
 where each item is stored. Links in the setup guide open in your web browser, not in the app.
 
+The desktop app also keeps a local diagnostic log, `logs/sn-studio.log` (up to 1 MB plus three
+backups), in its user data folder. It records app startup, errors, warnings and crash details, and
+may include file names or paths from error messages. Nothing is sent automatically. When you choose
+**Email report** in a crash or **Report a problem** dialog, the app saves `report.txt` and, only if
+you tick the box (off by default), a copy of the current local `.note` file in
+`Downloads/SN Studio reports`, then opens your own mail app with a draft addressed to
+`kshitishkumarratha@gmail.com`. You review and send that email yourself. **Save report** only saves
+the folder. Delete the log or report folders at any time.
+
 With the Linux guide's rclone copy, SN Studio starts rclone to bring an open notebook up to date
 when the notebook opens and when you click its sync ring. rclone, not the app, downloads that
 notebook's folder from your Drive as described below.
@@ -56,4 +65,5 @@ deleting `~/StarNote`.
 ## Contact
 
 Questions go to the project's
-[GitHub issues](https://github.com/pseudofractal/sn-studio/issues).
+[GitHub issues](https://github.com/pseudofractal/sn-studio/issues) or
+kshitishkumarratha@gmail.com.

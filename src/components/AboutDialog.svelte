@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ChevronRight, CircleQuestionMark, X } from '@lucide/svelte';
+  import { Bug, ChevronRight, CircleQuestionMark, X } from '@lucide/svelte';
+  import { desktop } from '../lib/desktop/api';
   import { APP_NAME, DISCLAIMER } from '../lib/brand';
   import { ABOUT_GROUPS } from '../lib/about';
   import type { HelpTopicId } from '../lib/help/types';
@@ -57,9 +58,14 @@
     </section>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <p class="muted">{DISCLAIMER}</p>
-      <button class="btn btn-sm" onclick={() => onOpenHelp('overview')}>
-        <CircleQuestionMark size={16} /> Open Help
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button class="btn btn-sm btn-ghost" onclick={() => void desktop().reportProblem()}>
+          <Bug size={16} /> Report a problem…
+        </button>
+        <button class="btn btn-sm" onclick={() => onOpenHelp('overview')}>
+          <CircleQuestionMark size={16} /> Open Help
+        </button>
+      </div>
     </div>
   </div>
   <form method="dialog" class="modal-backdrop">

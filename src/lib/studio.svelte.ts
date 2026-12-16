@@ -58,6 +58,7 @@ import { forgetPictures } from './render/pipeline';
 import { APP_SLUG } from './brand';
 import type { NotebookOrigin } from './desktop/types';
 import { migrateLegacyStorage } from './storageMigration';
+import { logDiagnostic } from './diagnostics';
 import { BUILT_IN_THEMES, parseTheme, themeToToml, type Theme } from './edit/themes';
 import { defaultPrintSettings, normalisePrintSettings, type PrintSettings } from './print/layout';
 import {
@@ -388,6 +389,7 @@ export class Studio {
   }
 
   report(kind: 'error' | 'info', text: string): void {
+    if (kind === 'error') logDiagnostic('error', 'app', text);
     this.messages = [...this.messages, { kind, text }];
   }
 

@@ -137,6 +137,19 @@ export type GuideLink =
   | 'rcloneInstall'
   | 'insync';
 
+export type DiagnosticLogLevel = 'info' | 'warn' | 'error';
+
+/** One line written to the desktop app's local diagnostic log. */
+export interface DiagnosticLogEntry {
+  level: DiagnosticLogLevel;
+  scope: string;
+  message: string;
+  stack?: string;
+}
+
+/** Where a diagnostic report came from; shown in report.txt and the mail subject. */
+export type DiagnosticReportKind = 'manual' | 'main' | 'renderer' | 'child';
+
 /** A folder chosen in the settings; the StarNote folder follows from the sync folder instead. */
 export type ChoosableFolder = 'save' | 'export';
 
@@ -233,6 +246,12 @@ export interface DesktopApi {
   setRemembersRecent(remembers: boolean): Promise<AppSettings>;
   /** Show a folder in the system's file manager. */
   showFolder(path: string): Promise<void>;
+  /** Add an entry to the desktop app's local diagnostic log (the window's error reports). */
+  logEvent(entry: DiagnosticLogEntry): void;
+  /** Tell the main process which local `.note` file is on screen, for crash-report attachment. */
+  setActiveNotebook(path: string | null): void;
+  /** Ask for a diagnostic report; offers to email the log and optionally copy a notebook. */
+  reportProblem(): Promise<void>;
   /** Zoom the whole window to `scale` (1 = 100%); the page zoom in the reading toolbar is separate. */
   setUiScale(scale: number): Promise<void>;
 

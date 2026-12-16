@@ -32,6 +32,10 @@ export const careTopics: readonly HelpTopic[] = [
       'indexeddb',
       'localstorage',
       'forget',
+      'log',
+      'crash',
+      'report',
+      'diagnostics',
     ],
     blocks: [
       {
@@ -64,12 +68,16 @@ export const careTopics: readonly HelpTopic[] = [
             text: 'Settings, recent notebooks with their cover pictures, and any `.ttf` or `.otf` fonts you add live in SN Studio’s user data folder. To stop keeping a list of recent notebooks, turn off **List notebooks opened here on the start page** in **Settings**. **Forget all** clears the list and covers.',
           },
           {
+            term: 'Diagnostic log and reports (desktop app)',
+            text: 'SN Studio keeps `logs/sn-studio.log` in its user data folder, rotating at 1 MB with three backups. It records startup, errors, warnings and crash details. On a crash, or from **About > Report a problem…**, you can choose **Email report**: SN Studio saves `report.txt` and, only if you tick the box (off by default), a copy of the current local `.note` file in `Downloads/SN Studio reports`, then opens your mail app with a draft to `kshitishkumarratha@gmail.com`. Nothing is sent automatically. **Save report** just saves the folder.',
+          },
+          {
             term: 'Browser viewer storage',
             text: 'The browser viewer keeps recent notebook metadata, page covers, saved `.note` file bytes and fonts in this browser’s IndexedDB (`sn-studio-web`). Settings stay in `localStorage`. Nothing is sent to the developer or anyone else. Right-click a recent notebook to **Forget** it, use **Forget all** to clear the shelf, or turn off **List notebooks opened here on the start page** in **Settings**. **Settings > Start page** shows how much browser storage the viewer uses. Clearing site data in your browser removes everything the viewer stored.',
           },
           {
             term: 'What leaves your computer (desktop app)',
-            text: 'Nothing, unless you set up the Linux guide’s rclone copy or Drive for desktop copies your save folder as described above. rclone downloads from your Google Drive into `~/StarNote` with a read-only sign-in. Links in the setup guide open in your web browser, not inside SN Studio. The app has no uploads, analytics, accounts or remote fonts.',
+            text: 'Nothing, unless you choose **Email report** (which opens a draft in your own mail app and waits for you to send it), set up the Linux guide’s rclone copy, or Drive for desktop copies your save folder as described above. rclone downloads from your Google Drive into `~/StarNote` with a read-only sign-in. Links in the setup guide open in your web browser, not inside SN Studio. The app has no uploads, analytics, accounts or remote fonts.',
           },
           {
             term: 'The website and browser viewer',
@@ -121,6 +129,12 @@ export const careTopics: readonly HelpTopic[] = [
       {
         kind: 'p',
         text: 'Most problems show a message at the bottom of the window, in the status button, or in the panel you are using. Nothing on this page changes your original StarNote file. Sync problems have their own page, **Sync troubleshooting**, with checks for Windows, macOS and Linux.',
+      },
+      {
+        kind: 'callout',
+        tone: 'note',
+        title: 'Sending a diagnostic report (desktop app)',
+        text: 'If SN Studio crashes, or you want to report a problem, open **About > Report a problem…**. The app saves a report with the diagnostic log and opens your mail app with a draft to kshitishkumarratha@gmail.com. You can tick one box to include a copy of the current local `.note` file; it is off by default. Nothing is sent until you send the email.',
       },
       {
         kind: 'callout',

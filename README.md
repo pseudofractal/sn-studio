@@ -231,6 +231,11 @@ Drive with its read-only sign-in. The app does not read rclone's config. The des
 - **The recent shelf, its covers and fonts** in the user data folder. Turning off **List notebooks
   opened here on the start page** in Settings forgets the shelf.
 - **Your edits** in the save folder (see above).
+- **A diagnostic log and reports** in the user data folder's `logs/` folder (keeping the last 1 MB
+  and three backups). Crash dialogs and **About > Report a problem…** can save a report folder in
+  `Downloads/SN Studio reports` with `report.txt` and, if ticked (off by default), a copy of the
+  current local `.note` file, then open your mail app with a draft to
+  `kshitishkumarratha@gmail.com`. Nothing is sent automatically.
 
 The website and browser viewer keep data in the browser, never on a server. Recent notebook
 metadata, page covers and `.note` file bytes live in IndexedDB (`sn-studio-web`), and settings live
