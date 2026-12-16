@@ -61,8 +61,8 @@ Opening a `.note` file while SN Studio is running adds it to the open window.
 The static website lives in `web/` and builds with Vite through `vite.web.config.ts`. It deploys to
 GitHub Pages with `SN_WEB_BASE=/sn-studio/`. In the repository settings, set GitHub Pages source to
 **GitHub Actions**. Change the base path for a custom domain or a root deployment. The routes are
-`/` (about and features), `/download` and `/download/changelog`, `/help` and
-`/help/<group>/<topic>` for all 16 help topics, and `/viewer`.
+`/` (about and features), `/download` and `/download/changelog`, `/docs` (with `/docs/how-it-works`
+and `/docs/note-format`), `/help` and `/help/<group>/<topic>` for all 16 help topics, and `/viewer`.
 
 The site is a single-page app over real per-route HTML files. Internal links use `pushState`. The
 main tabs are prefetched in idle time and kept mounted in the background, so switching tabs does not
@@ -128,7 +128,8 @@ troubleshooting. The sync pages have separate **Windows**, **macOS** and **Linux
 this computer's platform: **Sync and StarNote** explains what changes on each system, **Set up
 Google Drive sync** gives the full setup steps, and **Sync troubleshooting** has checks for each.
 Help works offline, and the status button and About link to related pages. The same 16 pages are on
-the website at `/help`.
+the website at `/help`. The website also has longer explanations of the app design and the `.note`
+format at `/docs`.
 
 Between **Settings** and the theme button is the **− 100% +** interface size control. It scales
 text, buttons, panels and dialogs from 80% to 200%. It is separate from page zoom in the reading

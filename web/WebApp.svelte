@@ -9,12 +9,15 @@
   import HomePage from './pages/HomePage.svelte';
   import HelpPage from './pages/HelpPage.svelte';
   import DownloadPage from './pages/DownloadPage.svelte';
+  import DocsPage from './pages/DocsPage.svelte';
+  import { docsMeta } from './content/docs';
+  import type { DocsPageId } from './lib/docs-routes';
   import { isInternalWebsitePath, resolveWebsiteRoute, type SiteRoute } from './lib/routes';
 
   type PageKey = SiteRoute['page'];
 
   const BASE = import.meta.env.BASE_URL || '/';
-  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download'] as const;
+  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download', '/docs'] as const;
 
   const initialResolution = resolveWebsiteRoute(window.location.pathname, BASE);
   const initialRoute = initialResolution.route;
@@ -31,6 +34,7 @@
   let downloadTab = $state<'download' | 'changelog'>(
     initialRoute.page === 'download' ? initialRoute.tab : 'download',
   );
+  let docsPage = $state<DocsPageId>(initialRoute.page === 'docs' ? initialRoute.doc : 'overview');
 
   /*
    * Pages stay mounted once visited (and the main tabs are mounted in idle time after the first
@@ -41,6 +45,7 @@
     home: initialRoute.page === 'home',
     viewer: initialRoute.page === 'viewer',
     help: initialRoute.page === 'help',
+    docs: initialRoute.page === 'docs',
     download: initialRoute.page === 'download',
     'not-found': initialRoute.page === 'not-found',
   });
@@ -57,6 +62,8 @@
       helpRoute = { group: next.group, topic: next.topic };
     } else if (next.page === 'download') {
       downloadTab = next.tab;
+    } else if (next.page === 'docs') {
+      docsPage = next.doc;
     }
     visited[next.page] = true;
     const scrollTop = next.page === 'viewer' ? 0 : (scrollByPath.get(next.path) ?? 0);
@@ -153,13 +160,15 @@
     let title = 'SN Studio';
     if (route.page === 'help') {
       const topic = helpTopics.find((entry) => entry.id === helpRoute.topic);
-      title = `${topic?.title ?? 'Help'} — Help — SN Studio`;
+      title = `${topic?.title ?? 'Help'} | Help | SN Studio`;
+    } else if (route.page === 'docs') {
+      title = `${docsMeta(docsPage).title} | Docs | SN Studio`;
     } else if (route.page === 'download') {
-      title = route.tab === 'changelog' ? 'Changelog — SN Studio' : 'Download — SN Studio';
+      title = route.tab === 'changelog' ? 'Changelog | SN Studio' : 'Download | SN Studio';
     } else if (route.page === 'viewer') {
-      title = 'Viewer — SN Studio';
+      title = 'Viewer | SN Studio';
     } else if (route.page === 'not-found') {
-      title = 'Page not found — SN Studio';
+      title = 'Page not found | SN Studio';
     }
     document.title = title;
   });
@@ -186,6 +195,11 @@
           <HelpPage group={helpRoute.group} topicId={helpRoute.topic} />
         </div>
       {/if}
+      {#if visited.docs}
+        <div class="route-pane" hidden={route.page !== 'docs'}>
+          <DocsPage page={docsPage} />
+        </div>
+      {/if}
       {#if visited.download}
         <div class="route-pane" hidden={route.page !== 'download'}>
           <DownloadPage tab={downloadTab} />
@@ -196,9 +210,12 @@
           <div class="not-found site-page">
             <p class="code">404</p>
             <h1>Page not found.</h1>
-            <p class="lead">That page does not exist. Try the home page or the help pages.</p>
+            <p class="lead">
+              That page does not exist. Try the home page, documentation or help pages.
+            </p>
             <div class="actions">
               <a class="site-button is-primary" href={siteUrl('/')}>Home</a>
+              <a class="site-button" href={siteUrl('/docs')}>Docs</a>
               <a class="site-button" href={siteUrl('/help/start/overview')}>Help</a>
               <a class="site-button" href={siteUrl('/viewer')}>Open the viewer</a>
             </div>

@@ -106,12 +106,14 @@ Read `README.md` before changing code.
   them independently. Replacement backgrounds are sized by spacing or by line/box counts, use the
   page edges when they fit, and center only the leftover when they do not.
 - `web/` — the static website (`index.html`, `main.ts`, `app.css`, `WebApp.svelte` routing and site
-  shell) and its pages (`pages/HomePage.svelte`, `HelpPage.svelte`, `DownloadPage.svelte`), plus the
-  browser Desktop API adapter (`lib/desktop.ts`), versioned browser storage and migrations
-  (`lib/storage.ts`), release helpers (`lib/releases.ts`), OS detection (`lib/system.ts`) and page
-  content (`content/install.ts`, `content/changelog.ts`; `generated/releases.json` is refreshed at
-  build time). `vite.web.config.ts` builds `dist-web/` with the configured base path and emits a
-  page file for every route; `vite.pdfjs.ts` is the pdf.js asset plugin shared by both builds.
+  shell) and its pages (`pages/HomePage.svelte`, `HelpPage.svelte`, `DownloadPage.svelte`,
+  `DocsPage.svelte` with content in `docs/`), plus the browser Desktop API adapter
+  (`lib/desktop.ts`), versioned browser storage and migrations (`lib/storage.ts`), release helpers
+  (`lib/releases.ts`), OS detection (`lib/system.ts`), docs routes (`lib/docs-routes.ts`) and page
+  content (`content/install.ts`, `content/changelog.ts`, `content/docs.ts`;
+  `generated/releases.json` is refreshed at build time). `vite.web.config.ts` builds `dist-web/`
+  with the configured base path and emits a page file for every route; `vite.pdfjs.ts` is the pdf.js
+  asset plugin shared by both builds.
 - `scripts/fetch-web-releases.mjs` — turns public GitHub Releases into `web/generated/releases.json`
   for `/download` and the changelog; `scripts/nightly-plan.mjs` decides nightly publication and its
   dated version; `scripts/release-assets.mjs` copies versioned installers to stable download aliases.
@@ -199,8 +201,8 @@ Read `README.md` before changing code.
   listed, Windows/macOS/Linux tabs with content on each sync page), inline parsing, platform
   detection and search ranking including text inside tabs and code blocks. `uiScale.test.ts`
   covers interface-size levels, snapping, stepping and shortcut detection. `webSite.test.ts` covers
-  browser storage migrations and settings envelopes, help topic routes and release asset lookup and
-  dated labels.
+  browser storage migrations and settings envelopes, website route resolution, help and docs routes,
+  release asset lookup and dated labels.
   `settingsSearch.test.ts` covers the Settings tabs, anchors and fuzzy search across titles,
   descriptions and keywords. `layers.test.ts`
   covers stacking edit layers, undo and redo, conflicts and their resolution, and reading version

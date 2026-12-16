@@ -19,6 +19,7 @@
   const links = [
     { href: '/', label: 'Home', match: (value: string) => value === '/' },
     { href: '/viewer', label: 'Viewer', match: (value: string) => value.startsWith('/viewer') },
+    { href: '/docs', label: 'Docs', match: (value: string) => value.startsWith('/docs') },
     { href: '/help', label: 'Help', match: (value: string) => value.startsWith('/help') },
     {
       href: '/download',
@@ -80,6 +81,7 @@
       <p class="footer-disclaimer">{DISCLAIMER}</p>
       <p class="footer-links">
         <a href={siteUrl('/viewer')}>Viewer</a>
+        <a href={siteUrl('/docs')}>Docs</a>
         <a href={siteUrl('/help/start/overview')}>Help</a>
         <a href={siteUrl('/download')}>Download</a>
         <a
@@ -269,11 +271,13 @@
       width: 100%;
       margin-left: 0;
       justify-content: flex-start;
+      gap: 0;
       overflow-x: auto;
       flex-wrap: nowrap;
     }
 
     .nav-link {
+      padding: 0.4rem 0.55rem;
       white-space: nowrap;
     }
 

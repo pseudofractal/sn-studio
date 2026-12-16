@@ -15,6 +15,8 @@ import packageJson from '../package.json';
 import { formatNightlyVersion, planNightly } from '../scripts/nightly-plan.mjs';
 import { parseCommits, toRelease } from '../scripts/fetch-web-releases.mjs';
 import { HELP_ROUTE_FOLDERS } from '../web/lib/help-routes';
+import { DOCS_PATHS, DOCS_ROUTE_FOLDERS } from '../web/lib/docs-routes';
+import { DOCS_PAGES } from '../web/content/docs';
 import { isInternalWebsitePath, resolveWebsiteRoute, websitePath } from '../web/lib/routes';
 
 const recent = {
@@ -120,6 +122,25 @@ describe('website client routes', () => {
       path: '/download/changelog',
       tab: 'changelog',
     });
+    expect(resolveWebsiteRoute('/sn-studio/docs', '/sn-studio/').route).toEqual({
+      page: 'docs',
+      path: '/docs',
+      doc: 'overview',
+    });
+    expect(resolveWebsiteRoute('/sn-studio/docs/how-it-works', '/sn-studio/').route).toEqual({
+      page: 'docs',
+      path: '/docs/how-it-works',
+      doc: 'how-it-works',
+    });
+    expect(resolveWebsiteRoute('/sn-studio/docs/note-format', '/sn-studio/').route).toEqual({
+      page: 'docs',
+      path: '/docs/note-format',
+      doc: 'note-format',
+    });
+    expect(resolveWebsiteRoute('/docs/unknown').route).toEqual({
+      page: 'not-found',
+      path: '/docs/unknown',
+    });
     expect(resolveWebsiteRoute('/help/sync/sync-setup', '/sn-studio/').route).toMatchObject({
       page: 'help',
       group: 'sync',
@@ -129,6 +150,15 @@ describe('website client routes', () => {
       page: 'not-found',
       path: '/missing',
     });
+  });
+
+  it('keeps docs metadata paths aligned with emitted route folders', () => {
+    expect(DOCS_PAGES.map((page) => page.path)).toEqual(Object.values(DOCS_PATHS));
+    expect([...DOCS_ROUTE_FOLDERS].sort()).toEqual(
+      Object.values(DOCS_PATHS)
+        .map((path) => path.replace(/^\/+/, ''))
+        .sort(),
+    );
   });
 
   it('redirects abbreviated or misplaced help paths to their canonical topic', () => {

@@ -1,12 +1,14 @@
 import { helpGroups, helpTopics } from '../../src/lib/help/content';
 import { helpPath } from '../../src/lib/help/routes';
 import type { HelpGroupId, HelpTopicId } from '../../src/lib/help/types';
+import { DOCS_PATHS, type DocsPageId } from './docs-routes';
 
 /** A resolved website route; `path` is always canonical (the path shown in the address bar). */
 export type SiteRoute =
   | { page: 'home'; path: string }
   | { page: 'viewer'; path: string }
   | { page: 'help'; path: string; group: HelpGroupId; topic: HelpTopicId }
+  | { page: 'docs'; path: string; doc: DocsPageId }
   | { page: 'download'; path: string; tab: 'download' | 'changelog' }
   | { page: 'not-found'; path: string };
 
@@ -47,6 +49,13 @@ export function resolveWebsiteRoute(pathname: string, base = '/'): RouteResoluti
   }
   if (path === '/download/changelog') {
     return { route: { page: 'download', path, tab: 'changelog' } };
+  }
+  if (path === '/docs') return { route: { page: 'docs', path, doc: 'overview' } };
+  if (path === '/docs/how-it-works') {
+    return { route: { page: 'docs', path: DOCS_PATHS['how-it-works'], doc: 'how-it-works' } };
+  }
+  if (path === '/docs/note-format') {
+    return { route: { page: 'docs', path: DOCS_PATHS['note-format'], doc: 'note-format' } };
   }
   if (path === '/help') {
     const route = topicRoute('overview');

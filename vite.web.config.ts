@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
+import { DOCS_ROUTE_FOLDERS } from './web/lib/docs-routes.ts';
 import { HELP_ROUTE_FOLDERS } from './web/lib/help-routes.ts';
 import { pdfjsAssets } from './vite.pdfjs.ts';
 
@@ -30,6 +31,7 @@ function webRoutePages(): Plugin {
         'download/changelog',
         'help',
         ...HELP_ROUTE_FOLDERS.map((route) => `help/${route}`),
+        ...DOCS_ROUTE_FOLDERS,
       ];
       const files = [
         resolve(outDir, '404.html'),
