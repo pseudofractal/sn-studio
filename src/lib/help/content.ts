@@ -4,7 +4,7 @@
  * it; when a control or a label changes, update the page that names it.
  *
  * Markup inside text: [[Ctrl+G]] is shown as a keycap, `code` as inline code, **bold** as a
- * control name. Topics are grouped in `topics/`; platform instructions use `tabs` blocks so
+ * control name and [text](https://…) as an external link. Topics are grouped in `topics/`; platform instructions use `tabs` blocks so
  * Windows, macOS and Linux each get their own steps.
  */
 import type { HelpGroup, HelpTopic } from './types';

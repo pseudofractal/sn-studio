@@ -77,7 +77,28 @@ describe('help content', () => {
       const opens = text.match(/\[\[/g)?.length ?? 0;
       const closes = text.match(/\]\]/g)?.length ?? 0;
       expect(closes, text).toBe(opens);
+      for (const token of parseInline(text)) {
+        if (token.kind === 'link') expect(token.url, text).toMatch(/^https:\/\//);
+      }
     }
+  });
+
+  it('links the install tabs to the pages where things are downloaded', () => {
+    const setup = helpTopics.find((topic) => topic.id === 'sync-setup')!;
+    const tabs = blocksOf(setup.blocks).find(
+      (block): block is Extract<HelpBlock, { kind: 'tabs' }> => block.kind === 'tabs',
+    )!;
+    const urlsIn = (platform: HelpTab['platform']) => {
+      const tab = tabs.tabs.find((candidate) => candidate.platform === platform)!;
+      return collectStrings(tab.blocks)
+        .flatMap(parseInline)
+        .flatMap((token) => (token.kind === 'link' ? [token.url] : []));
+    };
+    expect(urlsIn('windows')).toContain('https://www.google.com/drive/download/');
+    expect(urlsIn('macos')).toContain('https://www.google.com/drive/download/');
+    expect(urlsIn('linux')).toContain('https://rclone.org/downloads/');
+    expect(urlsIn('linux')).toContain('https://www.insynchq.com/downloads');
+    expect(urlsIn('linux')).toContain('https://console.cloud.google.com/auth/clients');
   });
 });
 
@@ -113,6 +134,17 @@ describe('inline markup', () => {
     expect(parseInline('Plain text, [not a key], [[unclosed')).toEqual([
       { kind: 'text', text: 'Plain text, [not a key], [[unclosed' },
     ]);
+  });
+
+  it('parses external links and leaves their addresses out of search text', () => {
+    expect(parseInline('Open [Google Drive](https://example.com/drive) now.')).toEqual([
+      { kind: 'text', text: 'Open ' },
+      { kind: 'link', text: 'Google Drive', url: 'https://example.com/drive' },
+      { kind: 'text', text: ' now.' },
+    ]);
+    expect(inlineText('Open [Google Drive](https://example.com/drive) now.')).toBe(
+      'Open Google Drive now.',
+    );
   });
 
   it('strips markup for search text', () => {

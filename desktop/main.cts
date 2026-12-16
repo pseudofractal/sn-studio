@@ -637,6 +637,16 @@ function flushBeforeClose(window: BrowserWindow): void {
   });
 }
 
+/** Whether `url` is an http or https page that belongs in the system's browser. */
+function isWebUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1400,
@@ -655,7 +665,10 @@ function createWindow(): BrowserWindow {
     },
   });
   window.once('ready-to-show', () => window.show());
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (isWebUrl(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   const pageOrigin = DEV_ORIGIN ?? APP_ORIGIN;
   window.webContents.on('will-navigate', (event, url) => {
     if (new URL(url).origin !== pageOrigin) event.preventDefault();

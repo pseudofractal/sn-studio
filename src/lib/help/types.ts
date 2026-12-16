@@ -2,7 +2,7 @@
  * The shape of the built-in help: topics grouped in the Help dialog, made of simple blocks that
  * the dialog renders as headings, paragraphs, lists, shortcut tables, callouts, code, tabbed
  * platform instructions and small illustrations. Text may use inline markup: [[Ctrl+G]] for a
- * key, `code` for a path or name and **bold** for a control.
+ * key, [text](https://…) for an external link, `code` for a path or name and **bold** for a control.
  */
 
 export type HelpTopicId =

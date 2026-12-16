@@ -4,6 +4,20 @@
  */
 import type { HelpTopic } from '../types';
 
+/** Pages named in the sync help; downloads match the interactive setup guide's links. */
+const DRIVE_DOWNLOAD = 'https://www.google.com/drive/download/';
+const DRIVE_HELP = 'https://support.google.com/drive/answer/10838124';
+const DRIVE_MAC_HELP = 'https://support.google.com/drive/answer/12178485';
+const DRIVE_OFFLINE = 'https://support.google.com/drive/answer/2375012';
+const DRIVE_STREAM_MIRROR = 'https://support.google.com/drive/answer/13401938';
+const GOOGLE_CLOUD_DRIVE_API = 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
+const GOOGLE_CLOUD_AUTH = 'https://console.cloud.google.com/auth/overview';
+const GOOGLE_CLOUD_CLIENTS = 'https://console.cloud.google.com/auth/clients';
+const RCLONE_CLIENT_ID = 'https://rclone.org/drive/#making-your-own-client-id';
+const RCLONE_DOWNLOAD = 'https://rclone.org/downloads/';
+const RCLONE_INSTALL = 'https://rclone.org/install/';
+const INSYNC_DOWNLOAD = 'https://www.insynchq.com/downloads';
+
 export const syncTopics: readonly HelpTopic[] = [
   {
     id: 'sync',
@@ -115,7 +129,7 @@ export const syncTopics: readonly HelpTopic[] = [
             blocks: [
               {
                 kind: 'p',
-                text: 'On Windows, Google Drive for desktop keeps the StarNote folder up to date. It starts with Windows and shows an icon in the taskbar’s notification area. While it runs, changes it downloads reach SN Studio as soon as the files arrive. There is no sync ring. **Set up Google Drive sync** has the Windows steps.',
+                text: `On Windows, [Google Drive for desktop](${DRIVE_DOWNLOAD}) keeps the StarNote folder up to date. It starts with Windows and shows an icon in the taskbar’s notification area. While it runs, changes it downloads reach SN Studio as soon as the files arrive. There is no sync ring. **Set up Google Drive sync** has the Windows steps.`,
               },
               {
                 kind: 'p',
@@ -129,7 +143,7 @@ export const syncTopics: readonly HelpTopic[] = [
             blocks: [
               {
                 kind: 'p',
-                text: 'On macOS, Google Drive for desktop works the same way: it runs from the menu bar and keeps the StarNote folder current. There is no sync ring. Changes arrive as Drive updates the folder. **Set up Google Drive sync** has the macOS steps.',
+                text: `On macOS, [Google Drive for desktop](${DRIVE_DOWNLOAD}) works the same way: it runs from the menu bar and keeps the StarNote folder current. There is no sync ring. Changes arrive as Drive updates the folder. **Set up Google Drive sync** has the macOS steps.`,
               },
               {
                 kind: 'p',
@@ -143,7 +157,7 @@ export const syncTopics: readonly HelpTopic[] = [
             blocks: [
               {
                 kind: 'p',
-                text: 'Google makes no Drive for desktop for Linux. The Linux guide sets up a read-only remote called `starnote` in rclone, copies `starnote:StarNote` to `~/StarNote`, and adds a systemd user timer that repeats the copy about every two minutes (or a cron line where systemd does not run). Insync (paid) also syncs Google Drive if you point SN Studio at its StarNote folder.',
+                text: `Google makes no Drive for desktop for Linux. The Linux guide sets up a read-only remote called \`starnote\` in [rclone](${RCLONE_DOWNLOAD}), copies \`starnote:StarNote\` to \`~/StarNote\`, and adds a systemd user timer that repeats the copy about every two minutes (or a cron line where systemd does not run). [Insync](${INSYNC_DOWNLOAD}) (paid) also syncs Google Drive if you point SN Studio at its StarNote folder.`,
               },
               {
                 kind: 'p',
@@ -224,7 +238,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 items: [
                   {
                     title: 'Download the installer',
-                    text: 'Download Google Drive for desktop from Google’s Drive download page and run `GoogleDriveSetup.exe`.',
+                    text: `[Download Google Drive for desktop](${DRIVE_DOWNLOAD}) and run \`GoogleDriveSetup.exe\`.`,
                   },
                   {
                     title: 'Sign in',
@@ -234,7 +248,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'Drive for desktop starts with Windows and shows its icon in the notification area of the taskbar. If you do not see it, open Google Drive from the Start menu.',
+                text: `Drive for desktop starts with Windows and shows its icon in the notification area of the taskbar. If you do not see it, open Google Drive from the Start menu. Google’s guide: [Use Google Drive for desktop](${DRIVE_HELP}).`,
               },
               { kind: 'heading', text: '2. Keep the StarNote folder on this PC' },
               {
@@ -264,7 +278,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'Instead of one folder, Drive can mirror all of My Drive: open Drive for desktop’s settings, **Preferences**, then **Mirror files**. That keeps a full copy of everything in My Drive, not only StarNote, and uses disk space to match.',
+                text: `Instead of one folder, Drive can mirror all of My Drive: open Drive for desktop’s settings, **Preferences**, then **Mirror files**. That keeps a full copy of everything in My Drive, not only StarNote, and uses disk space to match. Google’s guides: [Use files offline](${DRIVE_OFFLINE}), [Stream and mirror files](${DRIVE_STREAM_MIRROR}).`,
               },
               { kind: 'heading', text: '3. Choose the folder in SN Studio' },
               {
@@ -298,7 +312,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 items: [
                   {
                     title: 'Open the installer',
-                    text: 'Download Google Drive for desktop from Google’s Drive download page and open `GoogleDrive.dmg`.',
+                    text: `[Download Google Drive for desktop](${DRIVE_DOWNLOAD}) and open \`GoogleDrive.dmg\`.`,
                   },
                   {
                     title: 'Run the package',
@@ -313,6 +327,10 @@ export const syncTopics: readonly HelpTopic[] = [
                     text: 'In Finder, click **Google Drive** under **Locations** in the sidebar, then click **Enable** at the top right if Finder shows it. Without this, macOS does not show your Drive files.',
                   },
                 ],
+              },
+              {
+                kind: 'p',
+                text: `Google’s guide: [Use Drive for desktop on macOS](${DRIVE_MAC_HELP}).`,
               },
               { kind: 'heading', text: '2. Keep the StarNote folder on this Mac' },
               {
@@ -338,7 +356,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'Instead of one folder, Drive can mirror all of My Drive: open Drive for desktop’s settings, **Preferences**, then **Mirror files**. That keeps a full copy of everything in My Drive and uses disk space to match.',
+                text: `Instead of one folder, Drive can mirror all of My Drive: open Drive for desktop’s settings, **Preferences**, then **Mirror files**. That keeps a full copy of everything in My Drive and uses disk space to match. Google’s guides: [Use files offline](${DRIVE_OFFLINE}), [Stream and mirror files](${DRIVE_STREAM_MIRROR}).`,
               },
               { kind: 'heading', text: '3. Choose the folder in SN Studio' },
               {
@@ -368,7 +386,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'Google makes no Drive for desktop for Linux. The guide sets up rclone, a free command-line tool, to keep a read-only copy of StarNote in `~/StarNote` and refresh it about every two minutes. The interactive guide detects your distribution, shows the commands for it, and can add the timer for you. If you prefer a windowed app, Insync (paid) syncs Google Drive too. Choose its StarNote folder at the end instead.',
+                text: `Google makes no Drive for desktop for Linux. The guide sets up rclone, a free command-line tool, to keep a read-only copy of StarNote in \`~/StarNote\` and refresh it about every two minutes. The interactive guide detects your distribution, shows the commands for it, and can add the timer for you. If you prefer a windowed app, [Insync](${INSYNC_DOWNLOAD}) (paid) syncs Google Drive too. Choose its StarNote folder at the end instead.`,
               },
               { kind: 'heading', text: '1. Make your own Google sign-in for rclone' },
               {
@@ -380,11 +398,11 @@ export const syncTopics: readonly HelpTopic[] = [
                 items: [
                   {
                     title: 'Enable the Google Drive API',
-                    text: 'Open the **Google Drive API** page in Google Cloud. Create a project when asked (any name, for example “SN Studio sync”), then click **Enable**.',
+                    text: `Open the [Google Drive API](${GOOGLE_CLOUD_DRIVE_API}) page in Google Cloud. Create a project when asked (any name, for example “SN Studio sync”), then click **Enable**.`,
                   },
                   {
                     title: 'Set up Google Auth Platform',
-                    text: 'Open **Google Auth Platform** and click **Get started**. Enter an app name and your email, choose **External** as the audience, then finish.',
+                    text: `Open [Google Auth Platform](${GOOGLE_CLOUD_AUTH}) and click **Get started**. Enter an app name and your email, choose **External** as the audience, then finish.`,
                   },
                   {
                     title: 'Add the read-only scope',
@@ -396,18 +414,18 @@ export const syncTopics: readonly HelpTopic[] = [
                   },
                   {
                     title: 'Create a desktop client',
-                    text: 'Open **Clients**, click **Create client**, choose **Desktop app**, then **Create**. Keep the **Client ID** and **Client secret** open for the next step.',
+                    text: `Open [Clients](${GOOGLE_CLOUD_CLIENTS}), click **Create client**, choose **Desktop app**, then **Create**. Keep the **Client ID** and **Client secret** open for the next step.`,
                   },
                 ],
               },
               {
                 kind: 'p',
-                text: 'Google does not review an app only you use, so signing in later shows “Google hasn’t verified this app”. That is expected for your own client: click **Advanced**, then **Go to** your app.',
+                text: `Google does not review an app only you use, so signing in later shows “Google hasn’t verified this app”. That is expected for your own client: click **Advanced**, then **Go to** your app. rclone’s own guide has more detail: [Making your own client ID](${RCLONE_CLIENT_ID}).`,
               },
               { kind: 'heading', text: '2. Install rclone' },
               {
                 kind: 'p',
-                text: 'Install rclone with your distribution’s package manager, or add the Nix module from the setup guide, which installs rclone and the copy timer together. Package manager commands:',
+                text: `Install rclone with your distribution’s package manager, or [download rclone](${RCLONE_DOWNLOAD}) for Linux, macOS or Windows. [rclone’s install guide](${RCLONE_INSTALL}) covers install scripts and other systems. The Nix module from the setup guide installs rclone and the copy timer together. Package manager commands:`,
               },
               {
                 kind: 'code',
