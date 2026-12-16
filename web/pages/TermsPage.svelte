@@ -106,9 +106,9 @@
         <h2 id="sn-studio-heading">What SN Studio is</h2>
         <p>
           SN Studio is an independent, open-source project under the MIT License. It is not made,
-          sponsored, endorsed by or affiliated with BOOX, Onyx International or StarNote. It
-          includes none of StarNote's app, software, logos or other StarNote content, and it is not
-          a modified or repackaged copy of StarNote.
+          sponsored, endorsed by or affiliated with BOOX, Onyx International or StarNote. It is not
+          an official StarNote product and does not include or install the StarNote app or use
+          StarNote's logos.
         </p>
         <p>
           SN Studio reads <code>.note</code> files and local copies of a StarNote sync folder that you

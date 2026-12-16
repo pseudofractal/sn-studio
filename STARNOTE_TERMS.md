@@ -43,9 +43,8 @@ version in its app page.
 ## What SN Studio is
 
 SN Studio is an independent, open-source project under the MIT License. It is not made, sponsored,
-endorsed by or affiliated with BOOX, Onyx International or StarNote. It includes none of StarNote's
-app, software, logos or other StarNote content, and it is not a modified or repackaged copy of
-StarNote.
+endorsed by or affiliated with BOOX, Onyx International or StarNote. It is not an official StarNote
+product and does not include or install the StarNote app or use StarNote's logos.
 
 SN Studio reads `.note` files and local copies of a StarNote sync folder that you already have, either
 in your browser or on your computer. It does not connect to StarNote's servers, require a StarNote

@@ -73,7 +73,7 @@ export const careTopics: readonly HelpTopic[] = [
           },
           {
             term: "StarNote's terms",
-            text: "StarNote is a separate app made by BOOX and governed by its own [User Service Agreement](https://starnote.ai/webview?type=service). The agreement restricts reverse engineering, copying and redistribution of StarNote's service and content, and commercial use without written permission. SN Studio is an independent project that works on your own `.note` files and includes no StarNote app code or content. StarNote's [Privacy Policy](https://starnote.ai/webview?type=privacy) applies to StarNote itself. Read StarNote's terms before using SN Studio with StarNote files.",
+            text: "StarNote is a separate app made by BOOX and governed by its own [User Service Agreement](https://starnote.ai/webview?type=service). The agreement restricts reverse engineering, copying and redistribution of StarNote's service and content, and commercial use without written permission. SN Studio is an independent project for your own `.note` files and is not an official StarNote product. It does not include the StarNote app or logo. StarNote's [Privacy Policy](https://starnote.ai/webview?type=privacy) applies to StarNote itself. Read StarNote's terms before using SN Studio with StarNote files.",
           },
           {
             term: 'Browser viewer storage',

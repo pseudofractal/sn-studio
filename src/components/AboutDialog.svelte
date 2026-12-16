@@ -42,7 +42,7 @@
       StarNote is made by BOOX and governed by its own
       <a href="https://starnote.ai/webview?type=service" target="_blank" rel="noopener noreferrer"
         >User Service Agreement</a
-      >. SN Studio is an independent project and includes none of StarNote's app or content.
+      >. SN Studio is an independent project and does not include the StarNote app or logo.
     </p>
     <section class="grid gap-x-8 gap-y-5 sm:grid-cols-2" aria-label="What it does">
       {#each abilityGroups as group (group.title)}

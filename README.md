@@ -409,11 +409,11 @@ works from StarNote's service, copying or republishing its app, logos and other 
 redistributing the service, and commercial use without prior written permission.
 
 SN Studio is an independent, open-source project under the MIT License. It is not made, sponsored,
-endorsed by or affiliated with BOOX or the makers of StarNote, includes no StarNote app code or
-content, and is not a modified or repackaged copy of StarNote. It works on `.note` files and local
-copies of a StarNote sync folder that you already have, and does not connect to StarNote's servers.
-Using StarNote remains subject to StarNote's own agreement. Review it before using SN Studio with
-StarNote files. [STARNOTE_TERMS.md](STARNOTE_TERMS.md) and the website's `/terms` page give a
+endorsed by or affiliated with BOOX or the makers of StarNote. It is not an official StarNote product
+and does not include or install the StarNote app or use StarNote's logos. It works on `.note` files
+and local copies of a StarNote sync folder that you already have, and does not connect to StarNote's
+servers. Using StarNote remains subject to StarNote's own agreement. Review it before using SN Studio
+with StarNote files. [STARNOTE_TERMS.md](STARNOTE_TERMS.md) and the website's `/terms` page give a
 plain-language summary, not legal advice.
 
 ## Credits and licence
