@@ -50,7 +50,7 @@
         src={appScreenshot}
         width="2400"
         height="1500"
-        alt="The SN Studio desktop app with a dotted notebook page open, page thumbnails on the left and the Colours panel on the right."
+        alt="The SN Studio desktop app showing handwritten Galaxies and Cosmology notes on spiral galaxies, with a rotation curve, a coordinate diagram, page thumbnails and the Colours panel."
         fetchpriority="high"
         decoding="async"
       />
