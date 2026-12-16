@@ -96,16 +96,18 @@
     </a>
   {/if}
   <div class="tabs-row" role="tablist" aria-label="Open notebooks">
-    <button
-      class={['notebook-tab home-tab', isHomeActive && 'is-active']}
-      role="tab"
-      aria-selected={isHomeActive}
-      aria-label="Home"
-      title="Home (Alt+Home)"
-      onclick={() => studio.showHome()}
-    >
-      <Logo theme={appearance.theme} class="h-7 w-7" />
-    </button>
+    {#if !IS_WEB}
+      <button
+        class={['notebook-tab home-tab', isHomeActive && 'is-active']}
+        role="tab"
+        aria-selected={isHomeActive}
+        aria-label="Home"
+        title="Home (Alt+Home)"
+        onclick={() => studio.showHome()}
+      >
+        <Logo theme={appearance.theme} class="h-7 w-7" />
+      </button>
+    {/if}
     {#each studio.notes as open (open.key)}
       {@const isActive = !isHomeActive && studio.activeNoteKey === open.key}
       {@const state = tabState(open)}
