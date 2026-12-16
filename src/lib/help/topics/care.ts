@@ -69,7 +69,7 @@ export const careTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Diagnostic log and reports (desktop app)',
-            text: 'SN Studio keeps `logs/sn-studio.log` in its user data folder, rotating at 1 MB with three backups. It records startup, errors, warnings and crash details. On a crash, or from **About > Report a problem…**, you can choose **Report on GitHub…**: SN Studio saves `report.txt` in `Downloads/SN Studio reports`, shows the folder and opens a new GitHub issue page in your browser with the report and recent log prefilled. A GitHub account is needed to submit it, and issues are public. The **Anonymize log** checkbox is on by default and hides the home folder, user name, computer name and open notebook name where matched; untick it for the raw log. Nothing is sent automatically. **Save report** just saves the folder.',
+            text: 'SN Studio keeps `logs/sn-studio.log` in its user data folder, rotating at 1 MB with three backups. It records startup, errors, warnings and crash details. On a crash, from **About > Report a problem…**, in the right-click menu, or on an error message, you can choose **Report on GitHub…**: SN Studio saves `report.txt` in `Downloads/SN Studio reports`, shows the folder and opens a new GitHub issue page in your browser with the report and recent log prefilled. A GitHub account is needed to submit it, and issues are public. The **Anonymize log** checkbox is on by default and hides the home folder, user name, computer name, open notebook name, email addresses, links, tokens and UUID-style IDs where matched. Untick it to keep the raw log. Nothing is sent automatically. **Save report** just saves the folder.',
           },
           {
             term: 'Browser viewer storage',
@@ -134,7 +134,7 @@ export const careTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Sending a diagnostic report (desktop app)',
-        text: 'If SN Studio crashes, or you want to report a problem, open **About > Report a problem…**. The app saves `report.txt` with the diagnostic log, opens the report folder and opens a new GitHub issue page in your browser. The **Anonymize log** option is on by default and hides the home folder, user name, computer name and open notebook name where matched. A GitHub account is needed to submit the issue, and issues are public. Nothing is sent until you submit it.',
+        text: 'If SN Studio crashes, or you want to report a problem, open **About > Report a problem…**, right-click the window and choose **Report a problem…**, or use **Report a problem** on an error message. The app saves `report.txt` with the diagnostic log, opens the report folder and opens a new GitHub issue page in your browser. The **Anonymize log** option is on by default and hides the home folder, user name, computer name, open notebook name, email addresses, links, tokens and UUID-style IDs where matched. A GitHub account is needed to submit the issue, and issues are public. Nothing is sent until you submit it.',
       },
       {
         kind: 'callout',

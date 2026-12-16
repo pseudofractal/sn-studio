@@ -232,10 +232,11 @@ Drive with its read-only sign-in. The app does not read rclone's config. The des
   opened here on the start page** in Settings forgets the shelf.
 - **Your edits** in the save folder (see above).
 - **A diagnostic log and reports** in the user data folder's `logs/` folder (keeping the last 1 MB
-  and three backups). Crash dialogs and **About > Report a problem…** can save `report.txt` in
-  `Downloads/SN Studio reports` and open a prefilled new GitHub issue in your browser. The
-  **Anonymize log** checkbox is on by default (it hides the home folder, user name, computer name
-  and open notebook name); issues are public and need a GitHub account. Nothing is sent
+  and three backups). Crash dialogs, **About > Report a problem…**, error messages and the
+  right-click menu can save `report.txt` in `Downloads/SN Studio reports` and open a prefilled new
+  GitHub issue in your browser. The **Anonymize log** checkbox is on by default and hides the home
+  folder, user name, computer name, open notebook name, email addresses, links, tokens and
+  UUID-style IDs where matched. Issues are public and need a GitHub account. Nothing is sent
   automatically.
 
 The website and browser viewer keep data in the browser, never on a server. Recent notebook

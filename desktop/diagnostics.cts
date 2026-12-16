@@ -41,7 +41,7 @@ const MAX_LOG_IN_REPORT_BYTES = 512 * 1024;
 const MAX_DIALOG_DETAIL_CHARS = 600;
 const LOG_LEVELS: readonly DiagnosticLogLevel[] = ['info', 'warn', 'error'];
 const NOTE_FILE = /\.note$/i;
-const ANONYMIZE_LABEL = 'Anonymize log (hide home folder, user and PC name)';
+const ANONYMIZE_LABEL = 'Anonymize log (hide personal details)';
 
 let logFile: string | null = null;
 let activeNotebookPath: string | null = null;

@@ -149,6 +149,28 @@ describe('anonymising reports', () => {
     expect(out).toContain('D:\\Users\\<user>\\x');
   });
 
+  it('hides email addresses, links, tokens and UUID-style IDs', () => {
+    const input = [
+      'Contact alice@example.com or visit https://example.com/path?token=secret123.',
+      'See (https://alice:secret@example.com/file?access_token=abc123).',
+      'Authorization: Bearer abcdef1234567890',
+      'api_key=supersecret123 and ya29.a0AfH6SMB_example-secret',
+      '{"refresh_token":"1//0gSecretToken","client_secret":"shh"}',
+      'Notebook 12345678-1234-4123-8123-123456789abc closed.',
+    ].join('\n');
+    const out = crashReport.anonymizeText(input, context);
+    expect(out).not.toMatch(
+      /alice|example\.com|secret123|abcdef1234567890|supersecret|ya29|1\/\/0g|12345678-1234/,
+    );
+    expect(out).toContain('Contact <email> or visit <url>.');
+    expect(out).toContain('See (<url>).');
+    expect(out).toContain('Authorization: Bearer <token>');
+    expect(out).toContain('api_key=<redacted> and <token>');
+    expect(out).toContain('"refresh_token":"<redacted>"');
+    expect(out).toContain('"client_secret":"<redacted>"');
+    expect(out).toContain('Notebook <uuid> closed.');
+  });
+
   it('leaves ordinary prose and app names alone', () => {
     const input = 'StarNote notebook could not open. Press Ctrl+G in SN Studio.';
     expect(crashReport.anonymizeText(input, context)).toBe(input);

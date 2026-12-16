@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
   import {
+    Bug,
     CircleQuestionMark,
     Download,
     FileUp,
@@ -292,6 +293,15 @@
         shortcut: '?',
         action: () => openHelp(),
       },
+      ...(IS_WEB
+        ? []
+        : [
+            {
+              label: 'Report a problem…',
+              icon: Bug,
+              action: () => void desktop().reportProblem(),
+            },
+          ]),
       {
         label: `Switch to the ${themeName} theme`,
         icon: appearance.theme === 'mocha' ? Sun : Moon,

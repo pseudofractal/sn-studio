@@ -59,10 +59,19 @@ function replaceLiteral(text: string, needle: string, replacement: string): stri
   return needle ? text.split(needle).join(replacement) : text;
 }
 
+function redactUrl(match: string): string {
+  const trailing = match.match(/[.,;:!?)\]]+$/)?.[0] ?? '';
+  return `<url>${trailing}`;
+}
+
+function redactJsonSecret(_match: string, key: string): string {
+  return `"${key}":"<redacted>"`;
+}
+
 /**
  * Best-effort anonymisation for a public issue: hides the open notebook's name and path, the
- * home folder, common POSIX/Windows home folders, the user name and the computer name. Plain
- * English prose and app names are left alone.
+ * home folder, common POSIX/Windows home folders, URLs, email addresses, tokens and UUID-style
+ * IDs, the user name and the computer name. Plain English prose and app names are left alone.
  */
 export function anonymizeText(text: string, context: AnonymizeContext): string {
   let out = text;
@@ -92,6 +101,22 @@ export function anonymizeText(text: string, context: AnonymizeContext): string {
     /\b([A-Za-z]):\\Users\\([^\\\s'":]+)/g,
     (_match, drive: string) => `${drive}:\\Users\\<user>`,
   );
+  out = out.replace(/\b(?:https?|ftp|file):\/\/[^\s<>"']+/gi, redactUrl);
+  out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<email>');
+  out = out.replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 <token>');
+  out = out.replace(/\b(Basic)\s+[A-Za-z0-9+/=]{8,}/gi, '$1 <token>');
+  out = out.replace(
+    /"(access_token|refresh_token|id_token|client_secret|api[_-]?key|token|secret|password|passwd)"\s*:\s*"[^"]*"/gi,
+    redactJsonSecret,
+  );
+  out = out.replace(
+    /\b(access_token|refresh_token|id_token|client_secret|api[_-]?key|token|secret|password|passwd)=([^\s&"'<>]+)/gi,
+    '$1=<redacted>',
+  );
+  out = out.replace(/\bya29\.[A-Za-z0-9._-]+/g, '<token>');
+  out = out.replace(/\bAIza[0-9A-Za-z_-]{30,}/g, '<token>');
+  out = out.replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, '<token>');
+  out = out.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<uuid>');
   const username = context.username?.trim();
   if (username && username.length >= 3) {
     const pattern = new RegExp(`(?<![\\w.-])${escapeRegExp(username)}(?![\\w.-])`, 'gi');
@@ -157,7 +182,7 @@ export function buildReportText(details: ReportDetails): string {
   if (details.stack) lines.push('Stack:', cleanText(details.stack, MAX_STACK_CHARS));
   lines.push(`Active notebook: ${details.activeNotePath ?? '(none)'}`);
   lines.push(
-    `Log anonymised: ${details.anonymised ? 'yes (home folder, user and PC name hidden where matched)' : 'no'}`,
+    `Log anonymised: ${details.anonymised ? 'yes (home folder, user, PC name, emails, links, tokens and notebook IDs hidden where matched)' : 'no'}`,
   );
   lines.push('--- Log ---', details.log.trim() || '(no log lines)', '--- End of log ---', '');
   return lines.join('\n');
