@@ -2,7 +2,7 @@
 
 SN Studio is an unofficial, open-source desktop app and website for StarNote notebooks. This policy
 covers the desktop app, the website and browser viewer, and the Google sign-in client that the Linux
-sync guide sets up for rclone. Last updated 16 December 2026.
+sync guide sets up for rclone. Last updated 17 December 2026.
 
 ## The desktop app
 
@@ -14,13 +14,14 @@ where each item is stored. Links in the setup guide open in your web browser, no
 The desktop app also keeps a local diagnostic log, `logs/sn-studio.log` (up to 1 MB plus three
 backups), in its user data folder. It records app startup, errors, warnings and crash details, and
 may include file names or paths from error messages. Nothing is sent automatically. When you choose
-**Report on GitHub…** in a crash or **Report a problem** dialog, the app saves `report.txt` in
-`Downloads/SN Studio reports`, opens that folder and opens a new GitHub issue page in your browser
-with the report details and recent log prefilled. A GitHub account is needed to submit an issue,
-and GitHub issues are public. The **Anonymize log** checkbox is on by default and hides the home
-folder, user name, computer name and current notebook file name and path where matched; untick it
-to include the raw log. **Save report** only saves the folder. Delete the log or report folders at
-any time.
+**Report on GitHub…** in a crash, or after opening **Report a problem** from About, an error message
+or the right-click menu, the app saves `report.txt` in `Downloads/SN Studio reports`, opens that
+folder and opens a new GitHub issue page in your browser with the report details and recent log
+prefilled. A GitHub account is needed to submit an issue, and GitHub issues are public. The
+**Anonymize log** checkbox is on by default and hides the home folder, user name, computer name,
+current notebook file name and path, email addresses, links, tokens and UUID-style IDs where
+matched. Untick it to include the raw log. **Save report** only saves the folder. Delete the log or
+report folders at any time.
 
 With the Linux guide's rclone copy, SN Studio starts rclone to bring an open notebook up to date
 when the notebook opens and when you click its sync ring. rclone, not the app, downloads that

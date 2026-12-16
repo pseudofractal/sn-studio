@@ -29,6 +29,7 @@ function webRoutePages(): Plugin {
         'viewer',
         'download',
         'download/changelog',
+        'privacy',
         'help',
         ...HELP_ROUTE_FOLDERS.map((route) => `help/${route}`),
         ...DOCS_ROUTE_FOLDERS,

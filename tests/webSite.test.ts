@@ -112,6 +112,10 @@ describe('website client routes', () => {
       page: 'viewer',
       path: '/viewer',
     });
+    expect(resolveWebsiteRoute('/sn-studio/privacy', '/sn-studio/').route).toEqual({
+      page: 'privacy',
+      path: '/privacy',
+    });
     expect(resolveWebsiteRoute('/sn-studio/download', '/sn-studio/').route).toEqual({
       page: 'download',
       path: '/download',

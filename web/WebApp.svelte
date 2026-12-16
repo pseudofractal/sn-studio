@@ -10,6 +10,7 @@
   import HelpPage from './pages/HelpPage.svelte';
   import DownloadPage from './pages/DownloadPage.svelte';
   import DocsPage from './pages/DocsPage.svelte';
+  import PrivacyPage from './pages/PrivacyPage.svelte';
   import { docsMeta } from './content/docs';
   import type { DocsPageId } from './lib/docs-routes';
   import { isInternalWebsitePath, resolveWebsiteRoute, type SiteRoute } from './lib/routes';
@@ -17,7 +18,7 @@
   type PageKey = SiteRoute['page'];
 
   const BASE = import.meta.env.BASE_URL || '/';
-  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download', '/docs'] as const;
+  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download', '/docs', '/privacy'] as const;
 
   const initialResolution = resolveWebsiteRoute(window.location.pathname, BASE);
   const initialRoute = initialResolution.route;
@@ -47,6 +48,7 @@
     help: initialRoute.page === 'help',
     docs: initialRoute.page === 'docs',
     download: initialRoute.page === 'download',
+    privacy: initialRoute.page === 'privacy',
     'not-found': initialRoute.page === 'not-found',
   });
 
@@ -167,6 +169,8 @@
       title = route.tab === 'changelog' ? 'Changelog | SN Studio' : 'Download | SN Studio';
     } else if (route.page === 'viewer') {
       title = 'Viewer | SN Studio';
+    } else if (route.page === 'privacy') {
+      title = 'Privacy policy | SN Studio';
     } else if (route.page === 'not-found') {
       title = 'Page not found | SN Studio';
     }
@@ -205,6 +209,11 @@
           <DownloadPage tab={downloadTab} />
         </div>
       {/if}
+      {#if visited.privacy}
+        <div class="route-pane" hidden={route.page !== 'privacy'}>
+          <PrivacyPage />
+        </div>
+      {/if}
       {#if visited['not-found']}
         <div class="route-pane" hidden={route.page !== 'not-found'}>
           <div class="not-found site-page">
@@ -216,6 +225,7 @@
             <div class="actions">
               <a class="site-button is-primary" href={siteUrl('/')}>Home</a>
               <a class="site-button" href={siteUrl('/docs')}>Docs</a>
+              <a class="site-button" href={siteUrl('/privacy')}>Privacy</a>
               <a class="site-button" href={siteUrl('/help/start/overview')}>Help</a>
               <a class="site-button" href={siteUrl('/viewer')}>Open the viewer</a>
             </div>

@@ -10,6 +10,7 @@ export type SiteRoute =
   | { page: 'help'; path: string; group: HelpGroupId; topic: HelpTopicId }
   | { page: 'docs'; path: string; doc: DocsPageId }
   | { page: 'download'; path: string; tab: 'download' | 'changelog' }
+  | { page: 'privacy'; path: string }
   | { page: 'not-found'; path: string };
 
 export interface RouteResolution {
@@ -44,6 +45,7 @@ export function resolveWebsiteRoute(pathname: string, base = '/'): RouteResoluti
   const path = websitePath(pathname, base);
   if (path === '/') return { route: { page: 'home', path } };
   if (path === '/viewer') return { route: { page: 'viewer', path } };
+  if (path === '/privacy') return { route: { page: 'privacy', path } };
   if (path === '/download') {
     return { route: { page: 'download', path, tab: 'download' } };
   }
