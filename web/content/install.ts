@@ -58,7 +58,7 @@ export const INSTALL_PLATFORMS: readonly InstallPlatform[] = [
   {
     id: 'linux',
     label: 'Linux',
-    summary: 'AppImage or tarball; includes the menu-entry installer script.',
+    summary: 'AppImage or tarball, with the menu-entry installer script.',
     downloads: [
       { asset: 'linuxAppImage', label: 'Linux AppImage', note: 'Recommended' },
       { asset: 'linuxTar', label: 'Linux .tar.gz', note: 'Includes the menu-entry script' },
@@ -96,7 +96,7 @@ programs.sn-studio = {
       },
       {
         kind: 'p',
-        text: '`sync.enable` installs rclone and adds the systemd user timer from the Linux sync guide (below). The `starnote` rclone remote is still made once by hand, as the guide shows, because rclone rewrites its config whenever the Drive token is refreshed. The NixOS module starts the timer for every user who logs in, so the Home Manager module suits a computer where only some users sync. `overlays.default` adds `pkgs.sn-studio`. Set `NIXOS_OZONE_WL=1` to run it on Wayland.',
+        text: '`sync.enable` installs rclone and adds the systemd user timer from the Linux sync guide. The `starnote` rclone remote is still made once by hand, as the guide shows, because rclone rewrites its config whenever the Drive token is refreshed. The NixOS module starts the timer for every user who logs in, so the Home Manager module suits a computer where only some users sync. `overlays.default` adds `pkgs.sn-studio`. Set `NIXOS_OZONE_WL=1` to run it on Wayland.',
       },
       {
         kind: 'p',

@@ -29,18 +29,18 @@ export const workTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Think of the notebook from StarNote as the original. Every stroke, erase, move, resize, recolour, undo and redo you make here is kept as a separate layer on top of it. The page you see is the original with those layers stacked in order.',
+        text: 'The notebook from StarNote is the original. Every edit you make here is kept as a separate layer on top of it: strokes, erases, moves, resizes, recolours, undos and redos. The page you see is the original with those layers applied in order.',
       },
       {
         kind: 'p',
-        text: 'Because the layers are saved as you go, you can close the window without losing your work. **Save .note copy** is only needed when you want a new `.note` file to open in StarNote.',
+        text: 'The layers are saved as you work, so closing the window does not lose them. Use **Save .note copy** only when you want a new `.note` file to open in StarNote.',
       },
       { kind: 'heading', text: 'The status button' },
       {
         kind: 'figure',
         figure: 'status-spot',
         caption:
-          'The status button opens one place for sync state, whether edits are being kept, and conflicts, with links into Help. It also has Save .note copy, Show folder and Bring back erased when they apply.',
+          'The status button shows sync state, whether edits are being kept, and conflicts in one place, with links into Help. It also offers Save .note copy, Show folder and Bring back erased when they apply.',
       },
       { kind: 'heading', text: 'Kept as you make them' },
       {
@@ -49,18 +49,18 @@ export const workTopics: readonly HelpTopic[] = [
       },
       {
         kind: 'p',
-        text: 'The save folder is set in **Settings**. By default it is `StarNote/SN Studio` in your StarNote folder, or `Documents/SN Studio` before a sync folder is chosen. On Windows and macOS Drive for desktop uploads that default folder to your Google Drive; on Linux `rclone copy` only downloads, so it stays on this computer. To keep edits on this computer only everywhere, choose a save folder outside StarNote in **Settings**.',
+        text: 'The save folder is set in **Settings**. By default it is `StarNote/SN Studio` in your StarNote folder, or `Documents/SN Studio` before a sync folder is chosen. On Windows and macOS, Drive for desktop uploads that default folder to your Google Drive. On Linux, `rclone copy` only downloads, so the folder stays on this computer. To keep edits on this computer only everywhere, choose a save folder outside StarNote in **Settings**.',
       },
       {
         kind: 'p',
-        text: 'To take your edits into StarNote, save a `.note` copy and open or import it there. Keep your original export as a backup: the saved file keeps the notebook’s ID, so StarNote may treat it as the same notebook. Importing an edited file back into StarNote has not been tested against every version.',
+        text: 'To take your edits into StarNote, save a `.note` copy and open or import it there. Keep your original export as a backup. The saved file keeps the notebook’s ID, so StarNote may treat it as the same notebook. Importing an edited file back into StarNote has not been tested against every version.',
       },
       { kind: 'heading', text: 'The Edits panel' },
       {
         kind: 'figure',
         figure: 'edits-panel',
         caption:
-          'The Edits panel: entries are grouped under day headings, with badges for conflicts, undone and discarded edits. Pick an entry to outline it on the page; open its chevron for details.',
+          'The Edits panel. Entries are grouped under day headings, with badges for conflicts, undone and discarded edits. Pick an entry to outline it on the page, or open its chevron for details.',
       },
       {
         kind: 'p',
@@ -96,7 +96,7 @@ export const workTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'View settings are separate from edits',
-        text: 'Colours, hidden items, replacement templates, width scale and cropping are view settings kept with your settings, not layers in the Edits history. They apply to exports and printing, and some of them cannot be written into `.note` copies; see **Colours and themes** and **Export formats**.',
+        text: 'Colours, hidden items, replacement templates, width scale and cropping are view settings kept with your settings, not layers in the Edits history. They apply to exports and printing. Some of them cannot be written into `.note` copies. See **Colours and themes** and **Export formats**.',
       },
       {
         kind: 'callout',
@@ -137,27 +137,27 @@ export const workTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'A conflict happens when StarNote changes or deletes something you edited here, after your edit was made. SN Studio never guesses which version you want: it shows StarNote’s version on the page and waits for you to choose.',
+        text: 'A conflict happens when StarNote changes or deletes something you edited here after your edit. SN Studio does not choose for you. It shows StarNote’s version on the page and waits for you to choose.',
       },
       {
         kind: 'figure',
         figure: 'conflict',
         caption:
-          'On the page, your version is outlined in dashed red and StarNote’s in green. The entry’s dropdown compares them in the same colours: − for yours, + for StarNote’s.',
+          'On the page, your version is outlined in dashed red and StarNote’s in green. The entry’s dropdown compares them in the same colours: − for yours and + for StarNote’s.',
       },
       { kind: 'heading', text: 'Where conflicts appear' },
       {
         kind: 'list',
         items: [
           'The status button in the toolbar shows a count beside the notebook’s sync state when conflicts exist, and a **Show conflicts** button that opens the Edits panel.',
-          '**Studio > Edits** shows a banner at the top offering **Show conflicts**. Conflict entries get a **Conflict** badge. Use the status filter to see only conflicts, undone or discarded edits.',
-          'Click a conflict entry to scroll to it on the page. Your version appears as a dashed red box labelled **Yours**; StarNote’s version is a green box labelled **StarNote**. The outlines clear when you leave the Edits panel or close it.',
+          '**Studio > Edits** shows a banner at the top offering **Show conflicts**. Conflict entries get a **Conflict** badge. Use the status filter to see only conflicts, undone edits or discarded edits.',
+          'Click a conflict entry to scroll to it on the page. Your version appears as a dashed red box labelled **Yours**. StarNote’s version is a green box labelled **StarNote**. The outlines clear when you leave the Edits panel or close it.',
         ],
       },
       { kind: 'heading', text: 'Reading the diff' },
       {
         kind: 'p',
-        text: 'Open the conflict’s chevron in the Edits panel. Lines marked **−** in red are your version; lines marked **+** in green are StarNote’s. Each changed line shows both versions, such as colour, position, size, or the time each version was changed. The buttons under the diff settle the conflict.',
+        text: 'Open the conflict’s chevron in the Edits panel. Lines marked **−** in red are your version. Lines marked **+** in green are StarNote’s. Each changed line shows both versions, such as colour, position, size, or the time each version was changed. The buttons under the diff settle the conflict.',
       },
       { kind: 'heading', text: 'Your choices' },
       {
@@ -165,7 +165,7 @@ export const workTopics: readonly HelpTopic[] = [
         items: [
           {
             term: 'Move again, Recolour again or Erase again',
-            text: 'Keep your edit and apply it to StarNote’s new version. **Move again** puts a moved or resized object where you had it; **Recolour again** uses your colour; **Erase again** removes the object from the new version. The entry becomes shown again. These buttons appear when StarNote changed an object you edited.',
+            text: 'Keep your edit and apply it to StarNote’s new version. **Move again** puts a moved or resized object where you had it. **Recolour again** uses your colour. **Erase again** removes the object from the new version. The entry is shown again. These buttons appear when StarNote changed an object you edited.',
           },
           {
             term: 'Keep StarNote version',
@@ -173,7 +173,7 @@ export const workTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Dismiss or Discard stroke',
-            text: 'Shown when StarNote deleted the object you edited, or when a stroke you drew lands on a page StarNote deleted. There is nothing left in StarNote to apply the edit to, so the edit is dropped and the entry is marked **Discarded**.',
+            text: 'Shown when StarNote deleted the object you edited, or when a stroke you drew lands on a page StarNote deleted. Nothing is left in StarNote to apply the edit to, so the edit is dropped and the entry is marked **Discarded**.',
           },
         ],
       },
@@ -186,7 +186,7 @@ export const workTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Taking your edit into StarNote',
-        text: 'After settling conflicts, use **Export > Save .note copy** to write a copy StarNote can import. Keep your original backup; see **Export and print recipes**.',
+        text: 'After settling conflicts, use **Export > Save .note copy** to write a copy StarNote can import. Keep your original backup. See **Export and print recipes**.',
       },
       {
         kind: 'callout',

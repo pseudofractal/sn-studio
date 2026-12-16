@@ -33,7 +33,7 @@
     </div>
     <div class="hero-aside">
       <p class="lead">
-        Read, recolour, print and export StarNote <code>.note</code> files — in your browser or on your
+        Read, recolour, print and export StarNote <code>.note</code> files in your browser or on your
         desktop.
       </p>
       <div class="hero-actions">
@@ -80,7 +80,7 @@
     <div>
       <h2 id="desktop-heading">Write, edit and sync on the desktop.</h2>
       <p>
-        Available for Windows, macOS and Linux. Everything runs on your device; no accounts, no
+        Available for Windows, macOS and Linux. Everything runs on your device. No accounts, no
         analytics.
       </p>
     </div>

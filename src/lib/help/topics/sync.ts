@@ -55,7 +55,7 @@ export const syncTopics: readonly HelpTopic[] = [
           },
           {
             title: 'SN Studio reads the new files',
-            text: 'The folder watcher notices the changed files. An open notebook updates within a moment; other notebooks pick up the new version when you open them. Your edits are reapplied on top, and any clashes with StarNote become conflicts.',
+            text: 'The folder watcher notices the changed files. An open notebook updates within a moment. Other notebooks pick up the new version when you open them. Your edits are reapplied on top, and any clashes with StarNote become conflicts.',
           },
         ],
       },
@@ -69,7 +69,7 @@ export const syncTopics: readonly HelpTopic[] = [
         items: [
           {
             term: 'StarNote folder',
-            text: 'A notebook read from the followed StarNote sync folder. Its tab has a small dot for its state; a local `.note` file opened from this computer has a hollow dot instead. On Linux, a synced notebook can be checked against Drive when you open it; elsewhere the status button simply says **StarNote folder** because the sync tool does the checking.',
+            text: 'A notebook read from the followed StarNote sync folder. Its tab has a small dot for its state. A local `.note` file opened from this computer has a hollow dot instead. On Linux, a synced notebook can be checked against Drive when you open it. Elsewhere the status button says **StarNote folder** because the sync tool does the checking.',
           },
           {
             term: 'Synced and Up to date',
@@ -77,7 +77,7 @@ export const syncTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Checking and Copying',
-            text: 'A blue turning arc means rclone is comparing files with Drive. Once it finds new files, the blue arc fills as they copy: **Copying** shows the percentage. A copy usually takes a few seconds; a large notebook or a slow connection takes longer.',
+            text: 'A blue turning arc means rclone is comparing files with Drive. Once it finds new files, the blue arc fills as they copy: **Copying** shows the percentage. A copy usually takes a few seconds. A large notebook or a slow connection takes longer.',
           },
           {
             term: 'Sync failed',
@@ -88,7 +88,7 @@ export const syncTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'The sync ring (Linux only)' },
       {
         kind: 'p',
-        text: 'On Linux with the setup guide’s rclone copy in `~/StarNote`, a ring sits beside the status button in the reading toolbar. It appears only when SN Studio runs on Linux outside a Flatpak sandbox, finds rclone, and follows `~/StarNote`. On Windows, macOS, with another sync folder or in Flatpak, there is no ring; the status button and tab dot still show what SN Studio knows.',
+        text: 'On Linux with the setup guide’s rclone copy in `~/StarNote`, a ring sits beside the status button in the reading toolbar. It appears only when SN Studio runs on Linux outside a Flatpak sandbox, finds rclone, and follows `~/StarNote`. On Windows, macOS, with another sync folder or in Flatpak, there is no ring. The status button and tab dot still show what SN Studio knows.',
       },
       {
         kind: 'figure',
@@ -115,7 +115,7 @@ export const syncTopics: readonly HelpTopic[] = [
             blocks: [
               {
                 kind: 'p',
-                text: 'On Windows, Google Drive for desktop keeps the StarNote folder up to date. It starts with Windows and shows an icon in the taskbar’s notification area. While it runs, changes it downloads reach SN Studio as soon as the files arrive. There is no sync ring; **Set up Google Drive sync** has the Windows steps.',
+                text: 'On Windows, Google Drive for desktop keeps the StarNote folder up to date. It starts with Windows and shows an icon in the taskbar’s notification area. While it runs, changes it downloads reach SN Studio as soon as the files arrive. There is no sync ring. **Set up Google Drive sync** has the Windows steps.',
               },
               {
                 kind: 'p',
@@ -129,7 +129,7 @@ export const syncTopics: readonly HelpTopic[] = [
             blocks: [
               {
                 kind: 'p',
-                text: 'On macOS, Google Drive for desktop works the same way: it runs from the menu bar and keeps the StarNote folder current. There is no sync ring; changes arrive as Drive updates the folder. **Set up Google Drive sync** has the macOS steps.',
+                text: 'On macOS, Google Drive for desktop works the same way: it runs from the menu bar and keeps the StarNote folder current. There is no sync ring. Changes arrive as Drive updates the folder. **Set up Google Drive sync** has the macOS steps.',
               },
               {
                 kind: 'p',
@@ -147,7 +147,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'The sync ring appears for the guide’s `~/StarNote` copy outside Flatpak. `rclone copy` only downloads, so `StarNote/SN Studio` stays on this computer and is not uploaded. A Flatpak build cannot see rclone or add the timer; run the commands in a terminal and give the sandbox access to `~/StarNote`, as the setup guide shows.',
+                text: 'The sync ring appears for the guide’s `~/StarNote` copy outside Flatpak. `rclone copy` only downloads, so `StarNote/SN Studio` stays on this computer and is not uploaded. A Flatpak build cannot see rclone or add the timer. Run the commands in a terminal and give the sandbox access to `~/StarNote`, as the setup guide shows.',
               },
             ],
           },
@@ -156,7 +156,7 @@ export const syncTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'Library folders and titles' },
       {
         kind: 'p',
-        text: 'The sync folder stores no notebook titles. SN Studio takes a title from the notebook’s newest manual backup in your StarNote folder, else from the name of its PDF, else a short ID. On the start page, **Browse folders** groups synced notebooks by the StarNote library folder recorded in their newest backup; it reads those records once when you open it, so a backup made later shows on the next launch.',
+        text: 'The sync folder stores no notebook titles. SN Studio takes a title from the notebook’s newest manual backup in your StarNote folder, else from the name of its PDF, else a short ID. On the start page, **Browse folders** groups synced notebooks by the StarNote library folder recorded in their newest backup. It reads those records once when you open it, so a backup made later shows on the next launch.',
       },
       {
         kind: 'callout',
@@ -277,7 +277,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 items: [
                   'Notebooks update in SN Studio as soon as Drive for desktop downloads StarNote’s changes.',
                   'Edits are kept in `StarNote\\SN Studio` by default, and Drive for desktop uploads that folder to Google Drive beside StarNote’s files. To keep edits only on this PC, choose a save folder outside StarNote in **Settings**.',
-                  'SN Studio only reads StarNote’s files. There is no sync ring on Windows; open the status button to see where a notebook came from.',
+                  'SN Studio only reads StarNote’s files. There is no sync ring on Windows. Open the status button to see where a notebook came from.',
                 ],
               },
             ],
@@ -343,7 +343,7 @@ export const syncTopics: readonly HelpTopic[] = [
               { kind: 'heading', text: '3. Choose the folder in SN Studio' },
               {
                 kind: 'p',
-                text: 'In the setup guide’s last step, click **Find StarNote**, or choose the folder in **Settings**. On macOS 12.1 and later, Drive for desktop keeps My Drive under `~/Library/CloudStorage/GoogleDrive-<account>/My Drive/StarNote`; older builds use `~/Google Drive/My Drive/StarNote`.',
+                text: 'In the setup guide’s last step, click **Find StarNote**, or choose the folder in **Settings**. On macOS 12.1 and later, Drive for desktop keeps My Drive under `~/Library/CloudStorage/GoogleDrive-<account>/My Drive/StarNote`. Older builds use `~/Google Drive/My Drive/StarNote`.',
               },
               { kind: 'heading', text: 'Once it is set up' },
               {
@@ -351,7 +351,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 items: [
                   'Notebooks update in SN Studio as soon as Drive for desktop downloads StarNote’s changes.',
                   'Edits are kept in `StarNote/SN Studio` by default, and Drive for desktop uploads that folder to Google Drive beside StarNote’s files. To keep edits only on this Mac, choose a save folder outside StarNote in **Settings**.',
-                  'SN Studio only reads StarNote’s files. There is no sync ring on macOS; open the status button to see where a notebook came from.',
+                  'SN Studio only reads StarNote’s files. There is no sync ring on macOS. Open the status button to see where a notebook came from.',
                 ],
               },
             ],
@@ -364,16 +364,16 @@ export const syncTopics: readonly HelpTopic[] = [
                 kind: 'figure',
                 figure: 'linux-rclone',
                 caption:
-                  'On Linux, rclone copy downloads new files into ~/StarNote every two minutes; click a notebook’s sync ring to copy that notebook now.',
+                  'On Linux, rclone copy downloads new files into ~/StarNote every two minutes. Click a notebook’s sync ring to copy that notebook now.',
               },
               {
                 kind: 'p',
-                text: 'Google makes no Drive for desktop for Linux. The guide sets up rclone, a free command-line tool, to keep a read-only copy of StarNote in `~/StarNote` and refresh it about every two minutes. The interactive guide detects your distribution, shows the commands for it, and can add the timer for you. If you prefer a windowed app, Insync (paid) syncs Google Drive too; choose its StarNote folder at the end instead.',
+                text: 'Google makes no Drive for desktop for Linux. The guide sets up rclone, a free command-line tool, to keep a read-only copy of StarNote in `~/StarNote` and refresh it about every two minutes. The interactive guide detects your distribution, shows the commands for it, and can add the timer for you. If you prefer a windowed app, Insync (paid) syncs Google Drive too. Choose its StarNote folder at the end instead.',
               },
               { kind: 'heading', text: '1. Make your own Google sign-in for rclone' },
               {
                 kind: 'p',
-                text: 'rclone needs a sign-in client of your own from Google Cloud. It costs nothing and takes about ten minutes, once. Use any Google account; the one StarNote syncs to is simplest. The interactive guide has links to each Google Cloud page.',
+                text: 'rclone needs a sign-in client of your own from Google Cloud. It costs nothing and takes about ten minutes, once. Use any Google account. The one StarNote syncs to is simplest. The interactive guide has links to each Google Cloud page.',
               },
               {
                 kind: 'steps',
@@ -448,7 +448,7 @@ export const syncTopics: readonly HelpTopic[] = [
                   },
                   {
                     title: 'Check the folder',
-                    text: 'The remote is called `starnote`, apart from any remote you already have, and can only read. Run `rclone lsd starnote:StarNote` to list its folders; `sync` should be among them.',
+                    text: 'The remote is called `starnote`, apart from any remote you already have, and can only read. Run `rclone lsd starnote:StarNote` to list its folders. `sync` should be among them.',
                   },
                 ],
               },
@@ -475,7 +475,7 @@ export const syncTopics: readonly HelpTopic[] = [
               { kind: 'heading', text: '5. Keep the copy up to date every 2 minutes' },
               {
                 kind: 'p',
-                text: 'A systemd user timer runs the copy while you are logged in. In the setup guide, press **Add the timer** to write its two files to `~/.config/systemd/user/`; it never replaces files of the same name. Then turn it on:',
+                text: 'A systemd user timer runs the copy while you are logged in. In the setup guide, press **Add the timer** to write its two files to `~/.config/systemd/user/`. It never replaces files of the same name. Then turn it on:',
               },
               {
                 kind: 'code',
@@ -508,7 +508,7 @@ export const syncTopics: readonly HelpTopic[] = [
               },
               {
                 kind: 'p',
-                text: 'On NixOS or Home Manager, the module from the setup guide installs rclone and adds the timer itself; apply the module instead of running the commands above.',
+                text: 'On NixOS or Home Manager, the module from the setup guide installs rclone and adds the timer itself. Apply the module instead of running the commands above.',
               },
               { kind: 'heading', text: '6. Choose the folder in SN Studio' },
               {
@@ -538,7 +538,7 @@ export const syncTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'Which tab should I use?',
-        text: 'Choose the computer you run SN Studio on. The tabs on this page are static help; the interactive setup guide opens on this computer’s tab automatically and checks what is installed.',
+        text: 'Choose the computer you run SN Studio on. The tabs on this page are static help. The interactive setup guide opens on this computer’s tab automatically and checks what is installed.',
       },
     ],
     related: ['sync', 'sync-troubleshooting', 'files'],
@@ -593,7 +593,7 @@ export const syncTopics: readonly HelpTopic[] = [
           },
           {
             term: 'A notebook title is a short ID',
-            text: 'The sync folder stores no titles. SN Studio takes the title from a manual backup in your StarNote folder, else the PDF name, else a short ID. Save a manual backup in StarNote with a clear name to give the notebook a title; it appears on the next launch.',
+            text: 'The sync folder stores no titles. SN Studio takes the title from a manual backup in your StarNote folder, else the PDF name, else a short ID. Save a manual backup in StarNote with a clear name to give the notebook a title. It appears on the next launch.',
           },
           {
             term: 'A recent local file says Moved or deleted',
@@ -601,11 +601,11 @@ export const syncTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Edits clash or look different after syncing',
-            text: 'When StarNote changes a notebook after you edited it, SN Studio applies your edits on top of the new version. If StarNote changed or deleted the same thing, the edit becomes a conflict or is dropped when StarNote made the same change. Open **Studio > Edits** and see **Resolving conflicts**; your history keeps every edit, including conflicts and discarded ones.',
+            text: 'When StarNote changes a notebook after you edited it, SN Studio applies your edits on top of the new version. If StarNote changed or deleted the same thing, the edit becomes a conflict or is dropped when StarNote made the same change. Open **Studio > Edits** and see **Resolving conflicts**. Your history keeps every edit, including conflicts and discarded ones.',
           },
           {
             term: 'SN Studio cannot find the StarNote folder',
-            text: 'In **Settings**, choose the StarNote sync folder (the StarNote folder holding `sync/`, or any folder above `sync/v1/<account>/document`). In the setup guide, click **Find StarNote** to search likely places. On Windows and macOS the folder has to be available offline first; on Linux run the first `rclone copy` before searching.',
+            text: 'In **Settings**, choose the StarNote sync folder (the StarNote folder holding `sync/`, or any folder above `sync/v1/<account>/document`). In the setup guide, click **Find StarNote** to search likely places. On Windows and macOS the folder has to be available offline first. On Linux, run the first `rclone copy` before searching.',
           },
         ],
       },
@@ -648,7 +648,7 @@ export const syncTopics: readonly HelpTopic[] = [
                   '**Is Drive running?** Look for the Google Drive icon in the menu bar. If Drive is not running, open it from Applications and sign in.',
                   '**Is it enabled in Finder?** In Finder, click **Google Drive** under **Locations** and click **Enable** if Finder shows it. macOS does not show Drive files in Finder until it is enabled.',
                   '**Is StarNote available offline?** Open **My Drive**, Control-click **StarNote**, and make sure **Offline access > Available offline** is ticked.',
-                  '**Did the folder move?** On macOS 12.1 and later, Drive keeps My Drive under `~/Library/CloudStorage/GoogleDrive-<account>/My Drive/StarNote`; older builds use `~/Google Drive/My Drive/StarNote`. If you changed accounts or reinstalled Drive, choose the new folder in the setup guide or **Settings**.',
+                  '**Did the folder move?** On macOS 12.1 and later, Drive keeps My Drive under `~/Library/CloudStorage/GoogleDrive-<account>/My Drive/StarNote`. Older builds use `~/Google Drive/My Drive/StarNote`. If you changed accounts or reinstalled Drive, choose the new folder in the setup guide or **Settings**.',
                   '**Where are edits going?** Drive for desktop uploads the default save folder `StarNote/SN Studio` to Google Drive. To keep edits on this Mac only, choose a save folder outside StarNote in **Settings**.',
                 ],
               },
@@ -668,8 +668,8 @@ export const syncTopics: readonly HelpTopic[] = [
                   '**The ring never appears:** it needs Linux outside a Flatpak sandbox, rclone found on this computer, and the guide’s copy in `~/StarNote` followed. Another sync folder or Insync still updates the folder but has no ring. In Flatpak, run the commands in a terminal and grant access with `flatpak override --user --filesystem=~/StarNote <app id>`.',
                   '**The remote is missing or sign-in expired:** if the status says the `starnote` remote is missing, repeat the Google Cloud and `rclone config create` steps in **Set up Google Drive sync**. If the sign-in expired, run `rclone config reconnect starnote:`. Publish your Google Cloud app under **Audience** so you do not have to sign in every week.',
                   '**The copy timer is not running:** check `systemctl --user list-timers sn-studio-starnote-copy.timer` and `journalctl --user -u sn-studio-starnote-copy.service -n 20`. Add the timer from the setup guide, then run `systemctl --user daemon-reload` and `systemctl --user enable --now sn-studio-starnote-copy.timer`. Without systemd, use the cron line `*/2 * * * * rclone copy starnote:StarNote ~/StarNote --fast-list`.',
-                  '**Files are not updating after a manual copy:** check that the copy goes to `~/StarNote` and ends with `--fast-list`. Run `rclone lsd starnote:StarNote` to confirm the remote sees the folder; if it fails, the sign-in or remote is the problem.',
-                  '**Edits in `~/StarNote/SN Studio` disappeared:** do not use `rclone sync` from Drive; it deletes files that are not on Drive. Use `rclone copy` as the guide sets it up, or choose a save folder outside `~/StarNote` in **Settings**.',
+                  '**Files are not updating after a manual copy:** check that the copy goes to `~/StarNote` and ends with `--fast-list`. Run `rclone lsd starnote:StarNote` to confirm the remote sees the folder. If it fails, the sign-in or remote is the problem.',
+                  '**Edits in `~/StarNote/SN Studio` disappeared:** do not use `rclone sync` from Drive. It deletes files that are not on Drive. Use `rclone copy` as the guide sets it up, or choose a save folder outside `~/StarNote` in **Settings**.',
                   '**Sync failed while offline:** reconnect to the internet and click the ring again. The last successful sync time stays in the tooltip.',
                 ],
               },

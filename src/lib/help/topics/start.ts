@@ -10,25 +10,31 @@ export const startTopics: readonly HelpTopic[] = [
     group: 'start',
     icon: 'help',
     title: 'SN Studio help',
-    summary: 'Short guides to reading, writing and keeping your notebooks in SN Studio.',
+    summary: 'How to use SN Studio to read, write and keep your StarNote notebooks.',
     keywords: ['help', 'docs', 'guide', 'manual', 'start', 'introduction', 'overview'],
     blocks: [
       {
         kind: 'p',
-        text: 'Everything here is built into the app, so it works without a connection. Open Help at any time with [[?]] or [[Ctrl+/]], or from the question mark button at the top right. Pick a card below, choose a topic on the left, or search for a word such as sync, conflict or print.',
+        text: 'Help is built into the desktop app, so it works offline. Open it with [[?]] or [[Ctrl+/]], or click the question mark button at the top right. Pick a card below, choose a topic on the left, or search for a word such as sync, conflict or print.',
       },
       { kind: 'cards' },
       {
         kind: 'callout',
         tone: 'note',
+        title: 'In the browser viewer',
+        text: 'The browser viewer can open, read, recolour, print and export StarNote notebooks. Writing, edits, conflicts, `.note` saving, folder export and StarNote sync need the desktop app. Pages in Help that describe them are marked **Desktop app**.',
+      },
+      {
+        kind: 'callout',
+        tone: 'note',
         title: 'Working with StarNote sync?',
-        text: 'Start with **Sync and StarNote** for how notebooks get to this computer and what the status button means. **Set up Google Drive sync** has separate Windows, macOS and Linux tabs with every step, and **Sync troubleshooting** covers what to check when changes stop arriving.',
+        text: 'Start with **Sync and StarNote** to see how notebooks reach this computer and what the status button means. **Set up Google Drive sync** has Windows, macOS and Linux steps. **Sync troubleshooting** lists checks for when changes stop arriving.',
       },
       {
         kind: 'callout',
         tone: 'tip',
         title: 'Looking for a setting or a folder?',
-        text: '**Settings** at the top right has tabs for Appearance, Reading, Folders, Sync, Writing, Start page and Panels, plus a fuzzy search over them all. It holds the folders SN Studio reads and writes, the app theme, interface size, reading layout, sync behaviour, writing with a finger, and recent notebooks. **About** lists what the app can do and links each group to its help page.',
+        text: 'Open **Settings** from the gear at the top right. In the desktop app it has tabs for Appearance, Reading, Folders, Sync, Writing, Start page and Panels. In the browser viewer it has Appearance, Reading, Start page and Panels. The search box above the tabs finds settings by name, description or keyword. **About** lists what the app can do and links to these help pages.',
       },
     ],
     related: ['shortcuts', 'start-page', 'sync'],
@@ -44,7 +50,7 @@ export const startTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'Shortcuts work while a notebook is on screen. Keys in text fields keep typing as usual; shortcuts with Ctrl (Cmd on macOS) still work there.',
+        text: 'Shortcuts work while a notebook is on screen. Text fields take typed keys as usual. Shortcuts that use Ctrl (Cmd on macOS) still work while a field has focus.',
       },
       {
         kind: 'shortcuts',
@@ -88,7 +94,7 @@ export const startTopics: readonly HelpTopic[] = [
             ],
           },
           {
-            title: 'Writing and editing',
+            title: 'Writing and editing (desktop app)',
             shortcuts: [
               { keys: ['V'], label: 'Hand: scroll and turn pages' },
               { keys: ['P'], label: 'Pen: write' },
@@ -125,7 +131,7 @@ export const startTopics: readonly HelpTopic[] = [
             shortcuts: [
               { keys: ['Ctrl', 'E'], label: 'Export PDF or images' },
               { keys: ['Ctrl', 'P'], label: 'Print' },
-              { keys: ['Ctrl', 'S'], label: 'Save a .note copy' },
+              { keys: ['Ctrl', 'S'], label: 'Save a .note copy (desktop app)' },
             ],
           },
           {
@@ -141,7 +147,7 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'tip',
         title: 'On macOS',
-        text: 'Use [[Cmd]] wherever this page says [[Ctrl]]. For example [[Cmd+G]] opens the page field and [[Cmd+Tab]] switches notebooks.',
+        text: 'Use [[Cmd]] wherever this page says [[Ctrl]]. For example, [[Cmd+G]] opens the page field, [[Cmd+Tab]] switches notebooks, and [[Cmd+Shift+=]] makes the interface larger.',
       },
       {
         kind: 'p',
@@ -151,13 +157,7 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Page zoom or interface size?',
-        text: '[[Ctrl+=]], [[Ctrl+-]] and [[Ctrl+0]] zoom the **pages** in the open notebook. [[Ctrl+Shift+=]], [[Ctrl+Shift+-]] and [[Ctrl+Shift+0]] change the size of the **interface** itself: text, buttons, panels and dialogs everywhere, from 80% to 200%. The same −, reset and + buttons sit beside the theme button in the tab strip and under **Settings > Appearance**. Interface size works even while a dialog is open.',
-      },
-      {
-        kind: 'callout',
-        tone: 'tip',
-        title: 'On macOS with interface size',
-        text: 'Use [[Cmd+Shift+=]], [[Cmd+Shift+-]] and [[Cmd+Shift+0]]. Page zoom stays on [[Cmd+=]], [[Cmd+-]] and [[Cmd+0]].',
+        text: '[[Ctrl+=]], [[Ctrl+-]] and [[Ctrl+0]] zoom the **pages** in the open notebook. [[Ctrl+Shift+=]], [[Ctrl+Shift+-]] and [[Ctrl+Shift+0]] change the size of the **interface**: text, buttons, panels and dialogs everywhere, from 80% to 200%. The same **− 100% +** control sits beside the theme button and under **Settings > Appearance**. Interface size also changes while a dialog is open.',
       },
     ],
     related: ['around', 'reading', 'writing'],
@@ -188,63 +188,69 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'figure',
         figure: 'start-page',
         caption:
-          'The start page: Continue reopens the last notebook at the page you left it on; Also recent and StarNote sit beside it; the bottom deck holds local files and the open box.',
+          'The start page. Continue reopens the last notebook at the page you left it on. Also recent and StarNote sit beside it. The bottom deck holds local files and the open box.',
       },
       { kind: 'heading', text: 'The start page' },
+      {
+        kind: 'callout',
+        tone: 'note',
+        title: 'In the browser viewer',
+        text: 'The start page lists **Recent notebooks** instead of the StarNote shelf and local files. Right-click a recent notebook to **Forget** it, or choose **Forget all** to clear the list. **Settings > Start page** can stop keeping the list and shows how much browser storage the viewer uses.',
+      },
       {
         kind: 'definitions',
         items: [
           {
             term: 'Continue',
-            text: 'The notebook you opened last appears as a large picture of the page you left it on, with the page number and how long ago you opened it. **Continue**, or clicking the card, reopens it on that page. Right-click the card to **Open** or **Forget** it.',
+            text: 'The notebook you opened last appears as a large picture of the page you left it on, with the page number and when you opened it. Click the card or **Continue** to reopen it on that page. Right-click the card to **Open** or **Forget** it.',
           },
           {
             term: 'Also recent',
-            text: 'Other notebooks you have opened, up to two rows. A small dot shows whether each came from the StarNote folder or is a local `.note` file. If a local file has moved or been deleted, its card says so and cannot be opened until you find the file again.',
+            text: 'Other notebooks you have opened, in up to two rows. A dot shows whether each came from the StarNote folder or is a local `.note` file. If a local file moved or was deleted, its card says so and cannot open until you find the file again.',
           },
           {
             term: 'StarNote',
-            text: 'Notebooks from the followed StarNote sync folder, newest change first, up to two rows. Type part of a title in **Find**; Enter opens the best match and Escape clears the search. **Browse folders** opens the same notebooks grouped by their StarNote library folder, read from their newest backup, with its own search and groups for **Not in a folder** and **No backup yet**.',
+            text: 'Notebooks from the StarNote sync folder, newest change first, in up to two rows. Type part of a title in **Find**. Press Enter to open the best match or Escape to clear the search. **Browse folders** groups the same notebooks by their StarNote library folder, using their newest backup. It has its own search and groups for **Not in a folder** and **No backup yet**.',
           },
           {
             term: 'On this computer and the open box',
-            text: 'The bottom deck shows local `.note` files you have opened. The dashed open box opens another: click it, press [[Ctrl+O]], or drop a `.note` file anywhere on the window. A few `.note` files dropped together open as tabs.',
+            text: 'The bottom deck lists local `.note` files you have opened. The dashed open box opens another file. Click it, press [[Ctrl+O]], or drop a `.note` file anywhere on the window. You can drop several `.note` files at once to open them as tabs.',
           },
           {
             term: 'When sync is not set up',
-            text: 'The StarNote shelf shows **Set up sync** instead of notebooks. It opens the setup guide, which detects this computer and walks through Google Drive. **Set up Google Drive sync** in Help has the same steps for Windows, macOS and Linux.',
+            text: 'The StarNote shelf shows **Set up sync** instead of notebooks. Click it to open the setup guide, which detects this computer and walks through Google Drive. **Set up Google Drive sync** in Help has the same steps for Windows, macOS and Linux.',
           },
         ],
       },
       { kind: 'heading', text: 'Tabs across the top' },
       {
         kind: 'p',
-        text: 'Each open notebook gets a tab across the top, with a small dot showing its state. The star at the left end is Home; notebooks stay open behind it, and the tabs come back when you leave the start page.',
+        text: 'Each open notebook has a tab across the top, with a small dot showing its state. Notebooks stay open while the start page shows and return when you leave it.',
       },
       {
         kind: 'list',
         items: [
-          '**Switching:** click a tab, press [[Ctrl+Tab]] or [[Ctrl+Shift+Tab]], or use [[Ctrl+Page Down]] and [[Ctrl+Page Up]]. Each notebook keeps its own page and its own undo history.',
-          '**Closing:** click the cross on a tab, press [[Ctrl+W]], or middle-click the tab. Right-click a tab for **Close** and **Close other notebooks**. Closing a notebook shows the next one; closing the last one returns to the start page.',
-          '**Opening another:** open a `.note` file with [[Ctrl+O]], the open box on the start page, or by dropping it on the window. The **+** beside the tabs and the star at the left both go back to the start page.',
-          '**Home:** click the star tab, press [[Alt+Home]], or close every notebook.',
+          '**Switching:** click a tab, press [[Ctrl+Tab]] or [[Ctrl+Shift+Tab]], or use [[Ctrl+Page Down]] and [[Ctrl+Page Up]]. Each notebook keeps its own page and undo history.',
+          '**Closing:** click the cross on a tab, press [[Ctrl+W]], or middle-click the tab. Right-click a tab for **Close** and **Close other notebooks**. Closing a notebook shows the next one. Closing the last one returns to the start page.',
+          '**Opening another:** open a `.note` file with [[Ctrl+O]], the open box on the start page, or by dropping it on the window.',
+          '**Home:** click **+** beside the tabs, press [[Alt+Home]], or close every notebook. In the desktop app, you can also click the star tab at the left.',
         ],
       },
       {
         kind: 'p',
-        text: 'The tab dot tells you what SN Studio knows about the notebook: green for synced with Google Drive, blue and pulsing while syncing, amber when edits conflict with StarNote, red when a sync check failed, a plain dot for a notebook from the StarNote folder before its first check, and a hollow dot for a local `.note` file.',
+        text: 'The tab dot shows what SN Studio knows about a notebook: green for synced with Google Drive, blue and pulsing while syncing, amber when edits conflict with StarNote, red when a sync check failed, a plain dot for a notebook from the StarNote folder before its first check, and a hollow dot for a local `.note` file.',
       },
       {
         kind: 'callout',
         tone: 'note',
         title: 'The top-right buttons',
-        text: 'From left to right after the tabs: **Export notebooks as PDFs** (the folder button), **Help** (the question mark), **About** (info), **Settings**, and the light/dark theme button.',
+        text: 'From left to right after the tabs: **Export notebooks as PDFs** (the folder button, desktop app only), **Help** (the question mark), **About** (info), **Settings**, the **− 100% +** interface size control, and the light/dark theme button.',
       },
       {
         kind: 'callout',
         tone: 'tip',
         title: 'Keeping the recent list private',
-        text: '**Settings > Start page** can stop listing notebooks on the start page, and **Forget all** clears the list and its cover pictures. See Privacy and files for what else SN Studio stores.',
+        text: '**Settings > Start page** can stop listing notebooks on the start page, and **Forget all** clears the list and its cover pictures. In the browser viewer, right-click a notebook to **Forget** it and check how much browser storage the viewer uses. See Privacy and files for what else SN Studio stores.',
       },
     ],
     related: ['around', 'sync', 'files'],
@@ -274,19 +280,19 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'figure',
         figure: 'toolbar',
         caption:
-          'The reading toolbar: the side bar and page field on the left, reading options and zoom beside them; search, sync status, Studio and Export on the right.',
+          'The reading toolbar. The side bar, page field, zoom and reading options sit on the left. Search, Studio and Export sit on the right. In the desktop app, a sync and edits status button sits beside Studio.',
       },
       { kind: 'heading', text: 'Tabs and the side bar' },
       {
         kind: 'p',
-        text: 'Every open notebook has a tab across the top; the star at the left goes back to the start page and keeps the notebooks open. The side bar sits beside the pages, with three views picked by the icons at its top. Show or hide it with the button at the left of the toolbar or [[Ctrl+B]].',
+        text: 'Every open notebook has a tab across the top. The **+** beside the tabs opens the start page and keeps notebooks open. In the desktop app, the star tab at the left does the same. The side bar sits beside the pages and has three views, picked by the icons at its top. Show or hide it with the button at the left of the toolbar or [[Ctrl+B]].',
       },
       {
         kind: 'definitions',
         items: [
           {
             term: 'Pages',
-            text: 'Thumbnails of every page. Click one to show it. Ctrl+click or Shift+click picks several; drag a thumbnail to reorder; right-click for Show, Move, Include in or Leave out of exports, Export, Print, Copy as image, Replay page and Delete. [[Delete]] or [[Backspace]] deletes the picked pages. Deleting here only leaves pages out of the view, page exports and printing; the notebook keeps them, and **Bring back** restores them. The two buttons beside the Pages heading switch between one large column and two columns; the choice is remembered for next time.',
+            text: 'Thumbnails of every page. Click one to show it. Ctrl+click or Shift+click picks several pages. In the desktop app, drag a thumbnail to reorder pages, press [[Delete]] or [[Backspace]] to delete the picked pages, and right-click for **Show page**, **Move**, **Include in or Leave out of exports**, **Export**, **Print**, **Copy as image**, **Replay page** and **Delete**. In the browser viewer, the right-click menu has **Show page**, **Copy as image**, **Replay page**, **Include in or Leave out of exports**, **Export** and **Print**. Deleting a page only leaves it out of the view, page exports and printing. The notebook keeps it, and **Bring back** restores it. The two buttons beside the Pages heading switch between one large column and two columns. SN Studio remembers the choice.',
           },
           {
             term: 'Contents',
@@ -294,14 +300,14 @@ export const startTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Search',
-            text: 'Finds words in PDF text and typed text boxes. Switch **PDF text** and **Typed text** on or off under the box. Each result shows its page, the text around the match and where it came from; click a result to go there, or press Enter to jump to the next page with a match. [[Ctrl+F]] opens this view with the cursor in the box. [[Esc]] clears the words first, then returns the keys to the page. Handwriting has no text, so it is not searched.',
+            text: 'Finds words in PDF text and typed text boxes. Switch **PDF text** and **Typed text** on or off under the box. Each result shows its page, the surrounding text and where the match came from. Click a result to go there, or press Enter to jump to the next page with a match. [[Ctrl+F]] opens this view with the cursor in the box. [[Esc]] clears the words first, then returns the keys to the page. Handwriting has no text, so search does not find it.',
           },
         ],
       },
       { kind: 'heading', text: 'The page field' },
       {
         kind: 'p',
-        text: 'The page field in the toolbar shows where you are, such as `14 / 235`. Click it or press [[Ctrl+G]] and type: a number and Enter jumps to that page; words show matching **Contents** headings with their page numbers, plus an option to search the whole notebook for those words. Use the arrow keys to choose a suggestion and Enter to go there. The field reads the PDF contents the first time you use it, so a long PDF may take a moment to offer headings.',
+        text: 'The page field in the toolbar shows your place, such as `14 / 235`. Click it or press [[Ctrl+G]] and type a number, then press Enter to jump to that page. Type words to see matching **Contents** headings and their page numbers, plus an option to search the whole notebook for those words. Use the arrow keys to choose a suggestion and Enter to go there. The field reads the PDF contents the first time you use it, so a long PDF may take a moment to offer headings.',
       },
       {
         kind: 'figure',
@@ -312,7 +318,7 @@ export const startTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'The position bar' },
       {
         kind: 'p',
-        text: 'The slim bar at the right edge shows where you are in the whole notebook. Short ticks mark contents headings, dots mark pages with search hits, and the brighter thumb shows the part on screen. Click or drag along it to move; hover to see the page number and the heading it falls under. When the bar has focus, the arrow keys step by a page and Page Up or Page Down move five pages.',
+        text: 'The slim bar at the right edge shows where you are in the whole notebook. Short ticks mark contents headings, dots mark pages with search hits, and the brighter thumb shows the part on screen. Click or drag along it to move. Hover to see the page number and the heading it falls under. When the bar has focus, the arrow keys step by one page and Page Up or Page Down move five pages.',
       },
       {
         kind: 'figure',
@@ -353,44 +359,44 @@ export const startTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'These options change how the notebook looks on screen. None of them changes the notebook, its exports or printing. Most live in the book menu in the toolbar, between the zoom buttons and search.',
+        text: 'These options change how the notebook looks on screen. None of them changes the notebook, its exports or printing. Most live in the **Reading options** menu in the toolbar, between the zoom buttons and search.',
       },
       {
         kind: 'figure',
         figure: 'reading-options',
         caption:
-          'Two pages side by side look like an open book, with pairs of pages meeting at the fold. Dark pages invert the page for night reading; full screen clears everything else away.',
+          'Two pages side by side look like an open book, with pairs of pages meeting at the fold. Dark pages invert the page for night reading. Full screen hides the toolbar and panels.',
       },
       {
         kind: 'definitions',
         items: [
           {
             term: 'Zoom in and out',
-            text: 'The **−** and **+** buttons in the toolbar zoom out and in, or press [[Ctrl+-]] and [[Ctrl+=]]. Click the percentage between them to return to printed size (100%), or press [[Ctrl+0]].',
+            text: 'The **−** and **+** buttons in the toolbar zoom out and in. You can also press [[Ctrl+-]] and [[Ctrl+=]]. Click the percentage between them to return to printed size (100%), or press [[Ctrl+0]].',
           },
           {
             term: 'Fit width and Fit page',
-            text: '**Fit width** ([[W]]) widens the page to fill the view; **Fit page** ([[Shift+W]]) fits a whole page in view. If a page was fitted to the width, it stays fitted when the side bar or the Studio panels open or close.',
+            text: '**Fit width** ([[W]]) widens the page to fill the view. **Fit page** ([[Shift+W]]) fits a whole page in view. A page fitted to the width stays fitted when the side bar or Studio panels open or close.',
           },
           {
             term: 'Two pages side by side',
-            text: '**Book menu > Two pages side by side** ([[T]]) shows pages in pairs like an open book, with the fold between them; a last odd page stands on the left. It turns on continuous scrolling. Choosing one page at a time turns two pages off again.',
+            text: '**Reading options > Two pages side by side** ([[T]]) shows pages in pairs like an open book, with the fold between them. A last odd page stands on the left. This turns on continuous scrolling. Choosing one page at a time turns two pages off again.',
           },
           {
             term: 'Scroll through pages',
-            text: '**Book menu > Scroll through pages** stacks the notebook in one scrolling column when on. Turn it off to show one page at a time; Page Up and Page Down or the arrow keys then turn pages. Turning scrolling off also leaves two-page view.',
+            text: '**Reading options > Scroll through pages** stacks the notebook in one scrolling column when on. Turn it off to show one page at a time. Page Up, Page Down and the arrow keys then turn pages. Turning scrolling off also leaves two-page view.',
           },
           {
             term: 'Dark pages',
-            text: '**Book menu > Dark pages** ([[D]]) inverts page colours for reading at night. It affects the screen only: exports and prints use the colours you chose in Studio and in the Export or Print panel.',
+            text: '**Reading options > Dark pages** ([[D]]) inverts page colours for reading at night. It affects the screen only. Exports and prints use the colours you chose in Studio and in the Export or Print panel.',
           },
           {
             term: 'Full screen',
-            text: '**Book menu > Full screen** ([[F]]) hides the tab strip, toolbar and side bars so only the pages, position bar and pen button remain. Press [[F]] or [[Esc]] to leave full screen. Opening Help with [[Ctrl+/]] still works.',
+            text: '**Reading options > Full screen** ([[F]]) hides the tab strip, toolbar and side bars, leaving the pages and position bar visible. Press [[F]] or [[Esc]] to leave full screen. Opening Help with [[Ctrl+/]] still works.',
           },
           {
-            term: 'The pen button',
-            text: 'The round button at the bottom of the page opens the pen bar (or press [[P]]). [[Esc]] puts the pens away and returns to the Hand ([[V]]), so you never write on a page by accident. See Writing and editing for all the tools.',
+            term: 'The pen button (desktop app)',
+            text: 'The round button at the bottom of the page opens the pen bar (or press [[P]]). [[Esc]] puts the pens away and returns to the Hand ([[V]]), so you do not write on a page by accident. See Writing and editing for all the tools.',
           },
         ],
       },
@@ -404,13 +410,13 @@ export const startTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Zoom the pages, or the whole interface?',
-        text: 'The zoom buttons here change the reading size of the pages. To make the buttons, panels, text and dialogs themselves larger or smaller, use the **− 100% +** control beside the theme button (or **Settings > Appearance**), or press [[Ctrl+Shift+=]] and [[Ctrl+Shift+-]]; [[Ctrl+Shift+0]] resets it to 100%.',
+        text: 'The zoom buttons here change the reading size of the pages. To make the buttons, panels, text and dialogs larger or smaller, use the **− 100% +** control beside the theme button or **Settings > Appearance**. You can also press [[Ctrl+Shift+=]] and [[Ctrl+Shift+-]], or [[Ctrl+Shift+0]] to reset it to 100%.',
       },
       {
         kind: 'callout',
         tone: 'tip',
         title: 'Make reading choices in Settings',
-        text: 'The side bar and the page layout choices (scrolling, two pages and dark pages) are also in **Settings > Reading**, and are remembered for next time. Settings has a fuzzy search at the top of its left column: type a few letters of a setting such as “dark”, “folder” or “finger” and pick a result to open its tab and scroll to it.',
+        text: 'The side bar and page layout choices (scrolling, two pages and dark pages) are also in **Settings > Reading**. SN Studio remembers them for next time. The Settings search box finds settings by name, description or keyword. Type a few letters such as “dark” or “finger” and pick a result to open its tab and scroll to it.',
       },
     ],
     related: ['around', 'shortcuts', 'writing'],

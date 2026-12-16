@@ -336,8 +336,8 @@
     <article class="help-article">
       {#if isDesktopOnly}
         <aside class="desktop-note" role="note">
-          This page describes the desktop app. The web viewer does not sync or edit notebooks.
-          <a href={siteUrl('/download')}>Download the desktop app</a> for these features.
+          This page describes features in the desktop app. The browser viewer cannot sync or edit
+          notebooks. <a href={siteUrl('/download')}>Download the desktop app</a> to use these features.
         </aside>
       {/if}
 

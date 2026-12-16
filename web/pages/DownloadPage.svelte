@@ -122,7 +122,7 @@
 
   {#if tab === 'download'}
     <p class="viewer-line">
-      No install needed — <a href={siteUrl('/viewer')}>open the web viewer</a>.
+      No install needed. <a href={siteUrl('/viewer')}>Open the web viewer</a>.
     </p>
 
     {#if system?.isOther}
@@ -164,7 +164,7 @@
                     {#if recommendedAsset}<span class="tag">Recommended</span>{/if}
                   </span>
                   <span class="download-file">
-                    {asset?.name ?? `${download.label} — available on GitHub Releases`}
+                    {asset?.name ?? 'Available on GitHub Releases'}
                   </span>
                   {#if download.note && download.note !== 'Recommended'}
                     <span class="download-note">{download.note}</span>
@@ -238,7 +238,7 @@
                     {#each section.items as item (item.text)}
                       <li>
                         <strong>{item.text}</strong>
-                        {#if item.detail}<span class="muted"> — {item.detail}</span>{/if}
+                        {#if item.detail}. <span class="muted">{item.detail}</span>{/if}
                       </li>
                     {/each}
                   </ul>

@@ -36,7 +36,7 @@ export const moreTopics: readonly HelpTopic[] = [
         kind: 'figure',
         figure: 'pen-bar',
         caption:
-          'The pen bar: tools, ink swatches, line widths, undo and redo. Click an ink or width to use it; double-click or right-click it to change it; + adds another, up to ten of each.',
+          'The pen bar: tools, ink swatches, line widths, undo and redo. Click an ink or width to use it. Double-click or right-click it to change it. **+** adds another, up to ten of each.',
       },
       { kind: 'heading', text: 'Open the pen bar' },
       {
@@ -52,30 +52,30 @@ export const moreTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Pen ([[P]]) and Highlighter ([[6]])',
-            text: 'Number keys [[1]]–[[6]] pick Ballpoint, Fountain, Pencil, Calligraphy, Soft paint and Highlighter. A stylus writes with pressure. A finger moves the page instead of writing unless **Write with fingers too** is switched on in **Studio > Write** or **Settings**.',
+            text: 'Number keys [[1]] to [[6]] pick Ballpoint, Fountain, Pencil, Calligraphy, Soft paint and Highlighter. A stylus writes with pressure. A finger moves the page instead of writing unless **Write with fingers too** is switched on in **Studio > Write** or **Settings > Writing**.',
           },
           {
             term: 'Eraser ([[E]])',
-            text: 'Erase a stroke by touching it. Erasing is kept as an edit layer; it does not change StarNote’s file. The `[` and `]` keys shrink and thicken the pen, and a mouse or trackpad can write with the pen too.',
+            text: 'Erase a stroke by touching it. Erasing is kept as an edit layer and does not change StarNote’s file. The `[` and `]` keys shrink and thicken the pen. A mouse or trackpad can write with the pen too.',
           },
           {
             term: 'Select ([[L]])',
-            text: 'Pick objects with a click, or click the Select button again to cycle through **Click to select**, **Freeform lasso** and **Rectangle select**. Drag the frame to move the selection; drag a corner handle to resize it. Recolour swatches change strokes, shapes and tape. Pen strokes, shapes, tape, pictures and stickers can be moved; text boxes, tables, tags and excerpts cannot.',
+            text: 'Pick objects with a click, or click the Select button again to cycle through **Click to select**, **Freeform lasso** and **Rectangle select**. Drag the frame to move the selection. Drag a corner handle to resize it. Recolour swatches change strokes, shapes and tape. Pen strokes, shapes, tape, pictures and stickers can be moved. Text boxes, tables, tags and excerpts cannot.',
           },
         ],
       },
       {
         kind: 'p',
-        text: 'The badge on a Select button shows which selection mode is in hand. While dragging a selection, the frame moves first and the ink follows when you release. **Remove** in the floating selection bar erases the selected objects; it is kept in the Edits history.',
+        text: 'The badge on the Select button shows the active selection mode. While you drag a selection, the frame moves first and the ink follows when you release. **Remove** in the floating selection bar erases the selected objects and keeps the change in the Edits history.',
       },
       { kind: 'heading', text: 'Inks and widths' },
       {
         kind: 'p',
-        text: 'The pen bar holds up to ten inks and ten line widths. Click an ink or a width dot to use it. Double-click a slot, or right-click it, to change it: an ink opens a colour wheel with a brightness slider, a hex field and quick picks from this notebook’s inks; a width opens a slider, a millimetre field and a sample line. **+** adds a slot, and **Remove** takes one away while at least one remains. [[Esc]] closes the panel but leaves the pens open.',
+        text: 'The pen bar holds up to ten inks and ten line widths. Click an ink or a width dot to use it. Double-click a slot, or right-click it, to change it. An ink colour opens a colour wheel with a brightness slider, a hex field and quick picks from this notebook’s inks. A width opens a slider, a millimetre field and a sample line. **+** adds a slot, and **Remove** takes one away while at least one remains. [[Esc]] closes the panel but leaves the pens open.',
       },
       {
         kind: 'p',
-        text: 'The palette button fills the inks from **Your colours**, **This notebook’s inks**, any colour theme, or an imported palette file; **Start over** resets the bar. Ink pens and the highlighter keep separate inks, and each pen keeps its own widths. Your choices are remembered between sessions.',
+        text: 'The palette button fills the inks from **Your colours**, **This notebook’s inks**, any colour theme, or an imported palette file. **Start over** resets the bar. Ink pens and the highlighter keep separate inks, and each pen keeps its own widths. SN Studio remembers your choices between sessions.',
       },
       {
         kind: 'p',
@@ -131,13 +131,13 @@ export const moreTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The **Export** button in the toolbar opens the menu. **Export PDF or images** ([[Ctrl+E]]) and **Save .note copy** ([[Ctrl+S]]) open the Export panel; **Print** ([[Ctrl+P]]) opens the print preview. Every export and print takes **With my edits** by default; switch **Notebook** to **StarNote copy** to leave your edits out.',
+        text: 'The **Export** button in the toolbar opens the menu. **Export PDF or images** ([[Ctrl+E]]) and **Save .note copy** ([[Ctrl+S]]) open the Export panel. **Print** ([[Ctrl+P]]) opens the print preview. In the desktop app, every export and print takes **With my edits** by default. Switch **Notebook** to **StarNote copy** to leave your edits out. The browser viewer exports the notebook as you see it and does not offer **Save .note copy**.',
       },
       {
         kind: 'figure',
         figure: 'export-menu',
         caption:
-          'The Export menu in the reading toolbar. Export PDF or images and Save .note copy open the Export panel; Print opens the print preview; Replay as video makes a video of one page.',
+          'The Export menu in the reading toolbar. Export PDF or images opens the Export panel, Print opens the print preview, and Replay as video makes a video of one page. Save .note copy is in the desktop app.',
       },
       { kind: 'heading', text: 'Recipes' },
       {
@@ -149,14 +149,14 @@ export const moreTopics: readonly HelpTopic[] = [
           },
           {
             title: 'Send a PDF whose text can still be searched',
-            text: 'Choose **Export**, then **Export PDF or images** ([[Ctrl+E]]). Pick **PDF**, keep **With my edits** and **Colour**, choose the pages, then **Save pages…**. Text written in text boxes is real text, and imported PDF pages stay vectors, so they can still be selected and searched. Scanned PDFs and encrypted PDFs fall back to images.',
+            text: 'Choose **Export**, then **Export PDF or images** ([[Ctrl+E]]). Pick **PDF**, keep **With my edits** and **Colour**, choose the pages, then **Save pages…**. Text written in text boxes is real text whenever the PDF can supply the font. Imported PDF pages stay vectors, so they can still be selected and searched. Scanned PDFs and encrypted PDFs fall back to images.',
           },
           {
-            title: 'Save a copy StarNote can open',
+            title: 'Save a copy StarNote can open (desktop app)',
             text: 'Choose **Export**, then **Save .note copy** ([[Ctrl+S]]). The Export panel opens on **.note**. Choose **With my edits** or **StarNote copy**, check the preview of what will be written, then press **Save notebooks…** and pick where to save. The panel warns about anything a `.note` file cannot hold, such as hidden layers, cropping or page order.',
           },
           {
-            title: 'Write a dated .note copy straight to your save folder',
+            title: 'Write a dated .note copy to your save folder (desktop app)',
             text: 'Open the status button in the toolbar and find **Edits**. **Save .note copy** there writes a dated copy named like StarNote’s backups directly into your save folder, without opening the Export panel.',
           },
           {
@@ -165,10 +165,10 @@ export const moreTopics: readonly HelpTopic[] = [
           },
           {
             title: 'Export or print only a few pages',
-            text: 'Use **All**, **None**, **This page**, the page buttons or the page range field in the Export panel, or right-click pages in the Pages side bar and choose **Export these pages…** or **Print these pages…**. Pages left out with **Leave out of exports** in that menu are skipped by whole-notebook exports and printing.',
+            text: 'Use **All**, **None**, **This page**, the page buttons or the page range field in the Export panel. Or right-click pages in the Pages side bar and choose **Export these pages…** or **Print these pages…**. Pages left out with **Leave out of exports** in that menu are skipped by whole-notebook exports and printing.',
           },
           {
-            title: 'Export a whole StarNote folder as PDFs',
+            title: 'Export a whole StarNote folder as PDFs (desktop app)',
             text: 'Click the folder button at the top right of the window (next to **+**, before Help, About and Settings). Choose your StarNote folder and an empty folder to write to. Every notebook in its backups becomes a PDF in a subfolder named after its library folder in StarNote.',
           },
         ],
@@ -223,7 +223,7 @@ export const moreTopics: readonly HelpTopic[] = [
     blocks: [
       {
         kind: 'p',
-        text: 'The **Export** panel opens from **Export > Export PDF or images** ([[Ctrl+E]]) or **Export > Save .note copy** ([[Ctrl+S]]). Choose a format at the top, then **With my edits** or **StarNote copy**, then the pages and colours that apply.',
+        text: 'The **Export** panel opens from **Export > Export PDF or images** ([[Ctrl+E]]). In the desktop app, **Export > Save .note copy** ([[Ctrl+S]]) opens it too. Choose a format at the top, then the pages and colours that apply. In the desktop app, choose **With my edits** or **StarNote copy** beside the format.',
       },
       { kind: 'heading', text: 'The formats' },
       {
@@ -231,15 +231,15 @@ export const moreTopics: readonly HelpTopic[] = [
         items: [
           {
             term: 'PDF',
-            text: 'Vector pages, one file per export, good for sharing and paper. Text in text boxes is real text whenever the PDF can supply the font; imported PDF pages are embedded as vectors, so they stay selectable and their text stays searchable. A text run in a custom font PDF cannot supply is rasterised, and scanned or encrypted PDF pages are embedded as images. For sheets with paper sizes and margins, use **Print** and its **Save PDF**.',
+            text: 'Vector pages, one file per export, good for sharing and paper. Text in text boxes is real text whenever the PDF can supply the font. Imported PDF pages are embedded as vectors, so they stay selectable and their text stays searchable. A text run in a custom font that PDF cannot supply is rasterised. Scanned or encrypted PDF pages are embedded as images. For sheets with paper sizes and margins, use **Print** and its **Save PDF**.',
           },
           {
             term: 'PNG',
-            text: 'Images of the chosen pages at a chosen resolution (150, 300, 600 dpi, or a custom value from 36 to 1200). One page saves a single PNG; several pages save a ZIP of PNGs.',
+            text: 'Images of the chosen pages at a chosen resolution (150, 300 or 600 dpi, or a custom value from 36 to 1200). One page saves a single PNG. Several pages save a ZIP of PNGs.',
           },
           {
             term: 'SVG',
-            text: 'Editable vector drawings of the chosen pages. **One layer per pen** groups strokes by pen, so different pens no longer interleave in writing order; turn it off to keep paint order. Imported PDF pages are placed as PNG images, and SVG stickers are rasterised.',
+            text: 'Editable vector drawings of the chosen pages. **One layer per pen** groups strokes by pen, so different pens no longer interleave in writing order. Turn it off to keep paint order. Imported PDF pages are placed as PNG images, and SVG stickers are rasterised.',
           },
           {
             term: 'JSON',
@@ -247,7 +247,7 @@ export const moreTopics: readonly HelpTopic[] = [
           },
           {
             term: '.note',
-            text: 'A whole notebook per file, with its edits, to open or import in StarNote again. It is not a page export: the Pages and Colours controls do not apply, and the panel previews exactly what will be written.',
+            text: '**Desktop app only.** A whole notebook per file, with its edits, to open or import in StarNote again. It is not a page export. The Pages and Colours controls do not apply, and the panel previews exactly what will be written.',
           },
         ],
       },
@@ -258,9 +258,9 @@ export const moreTopics: readonly HelpTopic[] = [
       },
       {
         kind: 'p',
-        text: '**Colours** applies to PDF, PNG and SVG: **Colour** shows pages as in the editor, **Grey** keeps the same lightness in grey, **Print** puts greys on white so light ink on dark pages prints dark, and **Black** puts black ink on white with highlighters in light grey. Resolution applies to PNG; **One layer per pen** applies to SVG.',
+        text: '**Colours** applies to PDF, PNG and SVG. **Colour** shows pages as in the editor. **Grey** keeps the same lightness in grey. **Print** puts greys on white so light ink on dark pages prints dark. **Black** puts black ink on white with highlighters in light grey. Resolution applies to PNG, and **One layer per pen** applies to SVG.',
       },
-      { kind: 'heading', text: 'Saving .note copies' },
+      { kind: 'heading', text: 'Saving .note copies (desktop app)' },
       {
         kind: 'p',
         text: 'The Export panel previews what will be written: new strokes added, objects removed, objects moved or resized, objects in new colours, and pages with new page or dot colours. An option also removes objects hidden by filters. If nothing has changed, the panel says so.',
@@ -279,7 +279,7 @@ export const moreTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Keep a backup',
-        text: 'A saved `.note` keeps the notebook’s ID, so StarNote may treat it as the same notebook when you import it. Keep your original export as a backup; importing edited files back into StarNote has not been tested against every version.',
+        text: 'A saved `.note` keeps the notebook’s ID, so StarNote may treat it as the same notebook when you import it. Keep your original export as a backup. Importing edited files back into StarNote has not been tested against every version.',
       },
     ],
     related: ['export', 'edits', 'writing'],
@@ -319,7 +319,7 @@ export const moreTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'Themes' },
       {
         kind: 'p',
-        text: 'Pick one of 30 built-in themes or one of your own. **Auto**, **Swap** and **Keep** set how a light colour is matched to a dark one when the page changes between light and dark (for example, white paper to black). Press **Apply** to recolour the notebook with the chosen theme; selecting a theme alone does not change anything yet.',
+        text: 'Pick one of 30 built-in themes or one of your own. **Auto**, **Swap** and **Keep** set how a light colour is matched to a dark one when the page changes between light and dark (for example, white paper to black). Press **Apply** to recolour the notebook with the chosen theme. Selecting a theme alone does not change anything yet.',
       },
       {
         kind: 'p',
@@ -328,7 +328,7 @@ export const moreTopics: readonly HelpTopic[] = [
       { kind: 'heading', text: 'Colours one by one' },
       {
         kind: 'p',
-        text: 'Below the theme are the **Page**, **Template**, **Ink** and **Fills** colours found in the open notebook. Click a colour to choose a replacement. Right-click it for more: restore its original colour, swap its light and dark, copy its hex code, or for ink, write with that colour or add it to your pen colours. Each change shows on the page as you make it.',
+        text: 'Below the theme are the **Page**, **Template**, **Ink** and **Fills** colours found in the open notebook. Click a colour to choose a replacement. Right-click a colour for more options: restore its original colour, swap its light and dark, or copy its hex code. For ink colours, the menu also offers to write with that colour or add it to your pen colours. Each change shows on the page as you make it.',
       },
       {
         kind: 'p',
@@ -338,7 +338,7 @@ export const moreTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Pictures and stickers keep their colours',
-        text: 'Images are never recoloured. Everything else goes through the colour settings, and colour changes are written into `.note` copies when you save one.',
+        text: 'Images are never recoloured. Everything else goes through the colour settings. In the desktop app, colour changes are written into `.note` copies when you save one.',
       },
       { kind: 'heading', text: 'Show and hide' },
       {
@@ -347,7 +347,7 @@ export const moreTopics: readonly HelpTopic[] = [
       },
       {
         kind: 'p',
-        text: '**Template** in Show and hide controls the dots, ruled lines or grid behind the page. **Cover pictures** controls full-page cover art separately, so you can hide the dotted background and keep the cover, or hide the cover on its own. **Page** in Studio can replace the background with blank, dots, ruled lines or a grid of boxes. Choose **Spacing** to set the gaps down to 0.1 mm, or **Number** to fit a chosen number of lines or boxes from edge to edge. A grid has separate vertical and horizontal spacing, or separate vertical and horizontal box counts. Empty edge margins only appear when a spacing does not divide the page evenly. These view changes are not written into `.note` copies; the Export panel lists them as not saved.',
+        text: '**Template** in Show and hide controls the dots, ruled lines or grid behind the page. **Cover pictures** controls full-page cover art separately, so you can hide the dotted background and keep the cover, or hide the cover on its own. **Page** in Studio can replace the background with blank, dots, ruled lines or a grid of boxes. Choose **Spacing** to set the gaps down to 0.1 mm, or **Number** to fit a chosen number of lines or boxes from edge to edge. A grid has separate vertical and horizontal spacing, or separate vertical and horizontal box counts. Empty edge margins only appear when a spacing does not divide the page evenly. In the desktop app, these view changes are not written into `.note` copies and the Export panel lists them as not saved.',
       },
     ],
     related: ['writing', 'export', 'around'],
