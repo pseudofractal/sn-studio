@@ -69,7 +69,7 @@ export const careTopics: readonly HelpTopic[] = [
           },
           {
             term: 'Diagnostic log and reports (desktop app)',
-            text: 'SN Studio keeps `logs/sn-studio.log` in its user data folder, rotating at 1 MB with three backups. It records startup, errors, warnings and crash details. On a crash, or from **About > Report a problem…**, you can choose **Email report**: SN Studio saves `report.txt` and, only if you tick the box (off by default), a copy of the current local `.note` file in `Downloads/SN Studio reports`, then opens your mail app with a draft to `kshitishkumarratha@gmail.com`. Nothing is sent automatically. **Save report** just saves the folder.',
+            text: 'SN Studio keeps `logs/sn-studio.log` in its user data folder, rotating at 1 MB with three backups. It records startup, errors, warnings and crash details. On a crash, or from **About > Report a problem…**, you can choose **Report on GitHub…**: SN Studio saves `report.txt` in `Downloads/SN Studio reports`, shows the folder and opens a new GitHub issue page in your browser with the report and recent log prefilled. A GitHub account is needed to submit it, and issues are public. The **Anonymize log** checkbox is on by default and hides the home folder, user name, computer name and open notebook name where matched; untick it for the raw log. Nothing is sent automatically. **Save report** just saves the folder.',
           },
           {
             term: 'Browser viewer storage',
@@ -77,7 +77,7 @@ export const careTopics: readonly HelpTopic[] = [
           },
           {
             term: 'What leaves your computer (desktop app)',
-            text: 'Nothing, unless you choose **Email report** (which opens a draft in your own mail app and waits for you to send it), set up the Linux guide’s rclone copy, or Drive for desktop copies your save folder as described above. rclone downloads from your Google Drive into `~/StarNote` with a read-only sign-in. Links in the setup guide open in your web browser, not inside SN Studio. The app has no uploads, analytics, accounts or remote fonts.',
+            text: 'Nothing, unless you choose **Report on GitHub…** (which opens a prefilled new issue page in your browser for you to submit), set up the Linux guide’s rclone copy, or Drive for desktop copies your save folder as described above. rclone downloads from your Google Drive into `~/StarNote` with a read-only sign-in. Links in the setup guide open in your web browser, not inside SN Studio. The app has no uploads, analytics, accounts or remote fonts.',
           },
           {
             term: 'The website and browser viewer',
@@ -134,7 +134,7 @@ export const careTopics: readonly HelpTopic[] = [
         kind: 'callout',
         tone: 'note',
         title: 'Sending a diagnostic report (desktop app)',
-        text: 'If SN Studio crashes, or you want to report a problem, open **About > Report a problem…**. The app saves a report with the diagnostic log and opens your mail app with a draft to kshitishkumarratha@gmail.com. You can tick one box to include a copy of the current local `.note` file; it is off by default. Nothing is sent until you send the email.',
+        text: 'If SN Studio crashes, or you want to report a problem, open **About > Report a problem…**. The app saves `report.txt` with the diagnostic log, opens the report folder and opens a new GitHub issue page in your browser. The **Anonymize log** option is on by default and hides the home folder, user name, computer name and open notebook name where matched. A GitHub account is needed to submit the issue, and issues are public. Nothing is sent until you submit it.',
       },
       {
         kind: 'callout',

@@ -1,6 +1,7 @@
 /**
- * Crash and problem report text, log lines and mailto drafts. Nothing here sends anything; these
- * checks cover what the desktop app puts in report.txt and the email draft.
+ * Crash and problem report text, anonymisation, log lines and GitHub issue links. Nothing here
+ * sends anything; these checks cover what the desktop app puts in report.txt and the prefilled
+ * issue draft.
  */
 import { describe, expect, it } from 'vitest';
 import { brand, crashReport } from './desktopModules';
@@ -19,8 +20,7 @@ const details = (overrides: Partial<Parameters<typeof crashReport.buildReportTex
   detail: 'The window process ended (crashed, exit code 139).',
   stack: 'Error: boom\n    at handler (app.js:1:1)',
   activeNotePath: '/home/me/Field notes.note',
-  attachedNoteName: null,
-  noteProblem: null,
+  anonymised: false,
   log: '[2026-12-16T15:29:59.000Z] [error] [main] Renderer process gone: crashed\n',
   ...overrides,
 });
@@ -48,7 +48,7 @@ describe('diagnostic reports', () => {
   });
 
   it('writes device, crash and log details into report.txt', () => {
-    const text = crashReport.buildReportText(details({ attachedNoteName: 'Field notes.note' }));
+    const text = crashReport.buildReportText(details());
     expect(text).toContain('SN Studio diagnostic report');
     expect(text).toContain('Kind: Renderer crash');
     expect(text).toContain('App version: 2026.1216.0');
@@ -57,47 +57,49 @@ describe('diagnostic reports', () => {
     expect(text).toContain('Summary: The window process ended');
     expect(text).toContain('Error: boom');
     expect(text).toContain('Active notebook: /home/me/Field notes.note');
-    expect(text).toContain('Notebook copied into report: Field notes.note');
+    expect(text).toContain('Log anonymised: no');
     expect(text).toContain('Renderer process gone: crashed');
   });
 
-  it('says when no notebook was copied and records a copy problem', () => {
-    const text = crashReport.buildReportText(details({ noteProblem: 'permission denied' }));
-    expect(text).toContain('Notebook copied into report: no');
-    expect(text).toContain('Notebook copy problem: permission denied');
+  it('marks report.txt when the log was anonymised', () => {
+    const text = crashReport.buildReportText(
+      details({ anonymised: true, activeNotePath: '<notebook>.note' }),
+    );
+    expect(text).toContain('Log anonymised: yes');
+    expect(text).toContain('Active notebook: <notebook>.note');
   });
 
-  it('addresses the email draft to the support address with a short log tail', () => {
+  it('prefills a GitHub issue with a short log tail and no local path', () => {
     const longLog = Array.from(
       { length: 100 },
       (_, index) => `line ${index} ${'x'.repeat(40)}`,
     ).join('\n');
-    const url = crashReport.buildMailtoUrl(
-      details({ attachedNoteName: 'Field notes.note', log: longLog }),
-      '/home/me/Downloads/SN Studio reports/SN Studio report 2026-12-16 15-30-00',
-    );
-    expect(url.startsWith(`mailto:${crashReport.SUPPORT_EMAIL}?`)).toBe(true);
+    const url = crashReport.buildIssueUrl(details({ log: longLog }));
+    expect(url.startsWith(`${crashReport.ISSUES_URL}?`)).toBe(true);
     const parsed = new URL(url);
-    const subject = parsed.searchParams.get('subject')!;
+    expect(parsed.origin).toBe('https://github.com');
+    expect(parsed.pathname).toBe('/pseudofractal/sn-studio/issues/new');
+    const title = parsed.searchParams.get('title')!;
     const body = parsed.searchParams.get('body')!;
-    expect(subject).toBe(
-      'SN Studio crash report: The window process ended (crashed, exit code 139).',
-    );
-    expect(body).toContain('Please attach report.txt and Field notes.note from that folder');
-    expect(body).toContain('SN Studio report 2026-12-16 15-30-00');
+    expect(title).toBe('SN Studio crash: The window process ended (crashed, exit code 139).');
+    expect(body).toContain('SN Studio 2026.1216.0 crash report.');
+    expect(body).toContain('System: linux x64, 6.12.0-test');
+    expect(body).toContain('Electron 45.7.0, Chrome 156.0.0.0');
+    expect(body).toContain('Log anonymised: no');
+    expect(body).toContain('report.txt was saved in Downloads/SN Studio reports.');
     expect(body).toContain('Recent log:');
     expect(body).toContain('line 99');
     expect(body).not.toContain('line 1 ');
+    expect(body).not.toContain('/home/me');
   });
 
-  it('uses a plain subject for a manually reported problem', () => {
-    const url = crashReport.buildMailtoUrl(
-      details({ kind: 'manual', summary: 'Reported from the app', attachedNoteName: null }),
-      '/tmp/report',
+  it('uses a plain title for a manually reported problem', () => {
+    const url = crashReport.buildIssueUrl(
+      details({ kind: 'manual', summary: 'Reported from the app' }),
     );
     const parsed = new URL(url);
-    expect(parsed.searchParams.get('subject')).toBe('SN Studio problem report');
-    expect(parsed.searchParams.get('body')).toContain('Please attach report.txt from that folder');
+    expect(parsed.searchParams.get('title')).toBe('SN Studio problem report');
+    expect(parsed.searchParams.get('body')).toContain('problem report.');
   });
 
   it('keeps the last log lines and starts after a newline when trimming', () => {
@@ -105,5 +107,50 @@ describe('diagnostic reports', () => {
     expect(crashReport.logTail(text, 18)).toBe('third\nfourth');
     expect(crashReport.logTail(text, 4)).toBe('urth');
     expect(crashReport.logTail(text, 1000)).toBe(text);
+  });
+});
+
+describe('anonymising reports', () => {
+  const context = {
+    home: '/home/alice',
+    username: 'alice',
+    hostname: 'alice-laptop',
+    activeNotebookPath: '/home/alice/Private/Taxes 2026.note',
+  };
+
+  it('hides the home folder, user, computer and open notebook', () => {
+    const input = [
+      'Active notebook: /home/alice/Private/Taxes 2026.note',
+      'No cover for Taxes 2026.note',
+      'Error at /home/alice/GitHub/sn-studio/src/App.svelte',
+      'Other paths /home/bob/notes and C:\\Users\\Alice\\Documents\\secret.txt',
+      'Host alice-laptop signed in as alice',
+    ].join('\n');
+    const out = crashReport.anonymizeText(input, context);
+    expect(out).not.toMatch(/alice/i);
+    expect(out).not.toContain('Taxes 2026');
+    expect(out).not.toContain('/home/bob');
+    expect(out).not.toContain('bob');
+    expect(out).toContain('Active notebook: <notebook>.note');
+    expect(out).toContain('No cover for <notebook>.note');
+    expect(out).toContain('Error at ~/GitHub/sn-studio/src/App.svelte');
+    expect(out).toContain('Other paths /home/<user>/notes');
+    expect(out).toContain('C:\\Users\\<user>\\Documents\\secret.txt');
+    expect(out).toContain('Host <host> signed in as <user>');
+  });
+
+  it('hides Windows home folders in either slash style', () => {
+    const out = crashReport.anonymizeText(
+      'At C:\\Users\\Alice\\Drive and C:/Users/Alice/Drive, plus D:\\Users\\bob\\x',
+      { home: 'C:\\Users\\Alice', username: 'Alice', hostname: 'PC' },
+    );
+    expect(out).not.toMatch(/alice|bob/i);
+    expect(out).toContain('At ~\\Drive and ~/Drive');
+    expect(out).toContain('D:\\Users\\<user>\\x');
+  });
+
+  it('leaves ordinary prose and app names alone', () => {
+    const input = 'StarNote notebook could not open. Press Ctrl+G in SN Studio.';
+    expect(crashReport.anonymizeText(input, context)).toBe(input);
   });
 });

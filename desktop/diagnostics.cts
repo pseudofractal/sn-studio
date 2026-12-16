@@ -1,12 +1,11 @@
 /**
  * Local diagnostic log and crash reports for the desktop main process. Logs stay in the user data
- * folder. Reports are only written and opened in the user's mail app when they choose to report;
- * nothing is sent automatically and the app makes no network requests.
+ * folder. Reports are only written and a GitHub issue page opened in the user's browser when they
+ * choose to report; nothing is sent automatically and the app makes no network requests.
  */
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import {
   appendFileSync,
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -16,15 +15,17 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, join } from 'node:path';
-import { release } from 'node:os';
+import { homedir, hostname, release, userInfo } from 'node:os';
 import { APP_NAME } from './brand.cjs';
 import {
-  buildMailtoUrl,
+  anonymizeText,
+  buildIssueUrl,
   buildReportText,
   cleanText,
   formatLogEntry,
+  ISSUES_URL,
   reportFolderName,
-  SUPPORT_EMAIL,
+  type AnonymizeContext,
   type ReportDetails,
 } from './crashReport.cjs';
 import type {
@@ -40,6 +41,7 @@ const MAX_LOG_IN_REPORT_BYTES = 512 * 1024;
 const MAX_DIALOG_DETAIL_CHARS = 600;
 const LOG_LEVELS: readonly DiagnosticLogLevel[] = ['info', 'warn', 'error'];
 const NOTE_FILE = /\.note$/i;
+const ANONYMIZE_LABEL = 'Anonymize log (hide home folder, user and PC name)';
 
 let logFile: string | null = null;
 let activeNotebookPath: string | null = null;
@@ -174,7 +176,6 @@ function createReportFolder(): string {
 export interface SavedReport {
   folder: string;
   reportPath: string;
-  attachedNoteName: string | null;
   details: ReportDetails;
 }
 
@@ -183,10 +184,8 @@ function reportDetails(
   summary: string,
   detail: string,
   stack: string | undefined,
-  attachedNoteName: string | null,
-  noteProblem: string | null,
+  anonymised: boolean,
 ): ReportDetails {
-  const active = usableActiveNotebook();
   return {
     appName: APP_NAME,
     appVersion: app.getVersion(),
@@ -200,10 +199,36 @@ function reportDetails(
     summary,
     detail,
     stack,
-    activeNotePath: active,
-    attachedNoteName,
-    noteProblem,
+    activeNotePath: usableActiveNotebook(),
+    anonymised,
     log: readLogForReport(),
+  };
+}
+
+function anonymizeContext(): AnonymizeContext {
+  let username: string | null;
+  try {
+    username = userInfo().username;
+  } catch {
+    username = null;
+  }
+  return {
+    home: homedir(),
+    username,
+    hostname: hostname(),
+    activeNotebookPath: usableActiveNotebook(),
+  };
+}
+
+function anonymizeDetails(details: ReportDetails, context: AnonymizeContext): ReportDetails {
+  return {
+    ...details,
+    summary: anonymizeText(details.summary, context),
+    detail: anonymizeText(details.detail, context),
+    stack: details.stack ? anonymizeText(details.stack, context) : undefined,
+    activeNotePath: details.activeNotePath ? anonymizeText(details.activeNotePath, context) : null,
+    log: anonymizeText(details.log, context),
+    anonymised: true,
   };
 }
 
@@ -212,27 +237,15 @@ function saveReport(
   summary: string,
   detail: string,
   stack: string | undefined,
-  includeNotebook: boolean,
+  anonymise: boolean,
 ): SavedReport {
   const folder = createReportFolder();
-  const active = usableActiveNotebook();
-  let attachedNoteName: string | null = null;
-  let noteProblem: string | null = null;
-  if (includeNotebook && active) {
-    const noteName = basename(active);
-    try {
-      copyFileSync(active, join(folder, noteName));
-      attachedNoteName = noteName;
-    } catch (error) {
-      noteProblem = cleanText((error as Error).message, 500);
-      log('warn', 'report', `Could not copy the notebook into the report: ${noteProblem}`);
-    }
-  }
-  const details = reportDetails(kind, summary, detail, stack, attachedNoteName, noteProblem);
+  let details = reportDetails(kind, summary, detail, stack, anonymise);
+  if (anonymise) details = anonymizeDetails(details, anonymizeContext());
   const reportPath = join(folder, 'report.txt');
   writeFileSync(reportPath, buildReportText(details), 'utf8');
-  log('info', 'report', `Saved diagnostic report in ${folder}`);
-  return { folder, reportPath, attachedNoteName, details };
+  log('info', 'report', `Saved diagnostic report in ${folder}${anonymise ? ' (anonymised)' : ''}`);
+  return { folder, reportPath, details };
 }
 
 function showDialog(window: BrowserWindow | null | undefined, options: Electron.MessageBoxOptions) {
@@ -271,18 +284,18 @@ async function openReportFolder(saved: SavedReport): Promise<void> {
   }
 }
 
-async function emailReport(saved: SavedReport): Promise<void> {
-  const url = buildMailtoUrl(saved.details, saved.folder);
+async function reportOnGitHub(saved: SavedReport): Promise<void> {
+  const url = buildIssueUrl(saved.details);
   void openReportFolder(saved);
   try {
     await shell.openExternal(url);
   } catch (error) {
-    log('warn', 'report', `Could not open the mail app: ${(error as Error).message}`);
+    log('warn', 'report', `Could not open the GitHub issue page: ${(error as Error).message}`);
     await dialog.showMessageBox({
-      type: 'warning',
+      type: 'info',
       title: APP_NAME,
-      message: 'Could not open your mail app.',
-      detail: `The report is saved in:\n${saved.folder}\n\nEmail ${SUPPORT_EMAIL} and attach report.txt${saved.attachedNoteName ? ` and ${saved.attachedNoteName}` : ''}.`,
+      message: 'Could not open your browser.',
+      detail: `The report is saved in:\n${saved.folder}\n\nOpen this page in a browser and drag report.txt into a new issue:\n${ISSUES_URL}`,
       buttons: ['OK'],
     });
   }
@@ -293,40 +306,36 @@ function saveReportWithFeedback(
   summary: string,
   detail: string,
   stack: string | undefined,
-  includeNotebook: boolean,
+  anonymise: boolean,
 ): SavedReport | null {
   try {
-    return saveReport(kind, summary, detail, stack, includeNotebook);
+    return saveReport(kind, summary, detail, stack, anonymise);
   } catch (error) {
     showReportError(error);
     return null;
   }
 }
 
-function attachLabel(): string | undefined {
-  const active = usableActiveNotebook();
-  return active ? `Also include ${basename(active)} in the report folder` : undefined;
-}
-
 async function presentManualReport(window?: BrowserWindow | null): Promise<void> {
   if (isHandlingCrash) return;
   let response: number;
-  let checkboxChecked: boolean;
+  let anonymise: boolean;
   try {
     const result = await showDialog(window, {
       type: 'info',
       title: APP_NAME,
       message: 'Report a problem',
-      detail: `A diagnostic report includes the app log, app version and system details. Email report opens a draft to ${SUPPORT_EMAIL} in your mail app and shows the report folder to attach report.txt from. Nothing is sent automatically.`,
-      buttons: ['Email report…', 'Save report', 'Cancel'],
+      detail:
+        'A diagnostic report includes the app log, app version and system details. Report on GitHub… saves report.txt in Downloads/SN Studio reports, shows the folder and opens a new GitHub issue page. A GitHub account is needed to submit an issue. Nothing is sent automatically.',
+      buttons: ['Report on GitHub…', 'Save report', 'Cancel'],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
-      checkboxLabel: attachLabel(),
-      checkboxChecked: false,
+      checkboxLabel: ANONYMIZE_LABEL,
+      checkboxChecked: true,
     });
     response = result.response;
-    checkboxChecked = result.checkboxChecked;
+    anonymise = result.checkboxChecked;
   } catch (error) {
     log('error', 'report', `Could not show the report dialog: ${(error as Error).message}`);
     return;
@@ -337,39 +346,39 @@ async function presentManualReport(window?: BrowserWindow | null): Promise<void>
     'Reported from the app',
     'Requested from the Report a problem button.',
     undefined,
-    checkboxChecked,
+    anonymise,
   );
   if (!saved) return;
-  if (response === 0) await emailReport(saved);
+  if (response === 0) await reportOnGitHub(saved);
   else await openReportFolder(saved);
 }
 
 async function presentMainCrash(summary: string, stack?: string): Promise<void> {
   let response: number;
-  let checkboxChecked: boolean;
+  let anonymise: boolean;
   try {
     const result = await showDialog(null, {
       type: 'error',
       title: `${APP_NAME} stopped`,
       message: `${APP_NAME} ran into a problem.`,
-      detail: `${cleanText(summary, MAX_DIALOG_DETAIL_CHARS)}\n\nYour notebook files are not changed. You can send a report with the diagnostic log before the app closes.`,
-      buttons: ['Email report…', 'Save report', 'Quit'],
+      detail: `${cleanText(summary, MAX_DIALOG_DETAIL_CHARS)}\n\nYour notebook files are not changed. Report on GitHub… saves report.txt and opens a new issue page; a GitHub account is needed to submit it. Nothing is sent automatically.`,
+      buttons: ['Report on GitHub…', 'Save report', 'Quit'],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
-      checkboxLabel: attachLabel(),
-      checkboxChecked: false,
+      checkboxLabel: ANONYMIZE_LABEL,
+      checkboxChecked: true,
     });
     response = result.response;
-    checkboxChecked = result.checkboxChecked;
+    anonymise = result.checkboxChecked;
   } catch (error) {
     log('error', 'crash', `Could not show the crash dialog: ${(error as Error).message}`);
     return;
   }
   if (response > 1) return;
-  const saved = saveReportWithFeedback('main', summary, summary, stack, checkboxChecked);
+  const saved = saveReportWithFeedback('main', summary, summary, stack, anonymise);
   if (!saved) return;
-  if (response === 0) await emailReport(saved);
+  if (response === 0) await reportOnGitHub(saved);
   else await openReportFolder(saved);
 }
 
@@ -379,30 +388,30 @@ async function presentRendererCrash(
 ): Promise<void> {
   const summary = `The window process ended (${details.reason}, exit code ${details.exitCode}).`;
   let response: number;
-  let checkboxChecked: boolean;
+  let anonymise: boolean;
   try {
     const result = await showDialog(window, {
       type: 'error',
       title: `${APP_NAME} stopped`,
       message: `${APP_NAME}’s window stopped unexpectedly.`,
-      detail: `${summary}\n\nYour notebook files are not changed. Reload the window to continue.`,
-      buttons: ['Email report…', 'Save report', 'Reload window', 'Quit'],
+      detail: `${summary}\n\nYour notebook files are not changed. Report on GitHub… saves report.txt and opens a new issue page; a GitHub account is needed to submit it. Nothing is sent automatically. Reload the window to continue.`,
+      buttons: ['Report on GitHub…', 'Save report', 'Reload window', 'Quit'],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
-      checkboxLabel: attachLabel(),
-      checkboxChecked: false,
+      checkboxLabel: ANONYMIZE_LABEL,
+      checkboxChecked: true,
     });
     response = result.response;
-    checkboxChecked = result.checkboxChecked;
+    anonymise = result.checkboxChecked;
   } catch (error) {
     log('error', 'crash', `Could not show the crash dialog: ${(error as Error).message}`);
     return;
   }
   if (response <= 1) {
-    const saved = saveReportWithFeedback('renderer', summary, summary, undefined, checkboxChecked);
+    const saved = saveReportWithFeedback('renderer', summary, summary, undefined, anonymise);
     if (saved) {
-      if (response === 0) await emailReport(saved);
+      if (response === 0) await reportOnGitHub(saved);
       else await openReportFolder(saved);
     }
   }

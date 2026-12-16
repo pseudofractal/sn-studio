@@ -1,13 +1,13 @@
 /**
- * Text of crash and problem reports, kept independent of Electron so the formatting and mailto
- * link can be tested directly. Nothing here sends anything: the caller opens the user's mail app
- * with a draft and leaves attachments to the user.
+ * Text of crash and problem reports, kept independent of Electron so formatting, anonymisation
+ * and GitHub issue links can be tested directly. Nothing here sends anything: the caller saves the
+ * report and opens a prefilled GitHub issue page in the user's browser.
  */
 import type { DiagnosticLogEntry, DiagnosticReportKind } from '../src/lib/desktop/types';
 
-export const SUPPORT_EMAIL = 'kshitishkumarratha@gmail.com';
-/** Characters of recent log included in the prefilled email body; the full log goes in report.txt. */
-export const MAIL_LOG_TAIL_CHARS = 650;
+export const ISSUES_URL = 'https://github.com/pseudofractal/sn-studio/issues/new';
+/** Characters of recent log included in the prefilled issue body; the full log goes in report.txt. */
+export const ISSUE_LOG_TAIL_CHARS = 650;
 const MAX_SUMMARY_CHARS = 140;
 const MAX_SCOPE_CHARS = 60;
 const MAX_MESSAGE_CHARS = 4_000;
@@ -40,6 +40,71 @@ export function reportFolderName(when = new Date()): string {
   return `SN Studio report ${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())} ${pad(when.getHours())}-${pad(when.getMinutes())}-${pad(when.getSeconds())}`;
 }
 
+export interface AnonymizeContext {
+  /** The user's home folder, POSIX or Windows. */
+  home?: string | null;
+  /** The operating-system user name. */
+  username?: string | null;
+  /** The computer's host name. */
+  hostname?: string | null;
+  /** The local notebook open at the time, whose file name is hidden too. */
+  activeNotebookPath?: string | null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function replaceLiteral(text: string, needle: string, replacement: string): string {
+  return needle ? text.split(needle).join(replacement) : text;
+}
+
+/**
+ * Best-effort anonymisation for a public issue: hides the open notebook's name and path, the
+ * home folder, common POSIX/Windows home folders, the user name and the computer name. Plain
+ * English prose and app names are left alone.
+ */
+export function anonymizeText(text: string, context: AnonymizeContext): string {
+  let out = text;
+  const activePath = context.activeNotebookPath?.trim();
+  if (activePath) {
+    const activeName = activePath.split(/[\\/]/).pop();
+    out = replaceLiteral(out, activePath, '<notebook>.note');
+    if (activeName && activeName !== activePath) {
+      out = out.replace(new RegExp(escapeRegExp(activeName), 'gi'), '<notebook>.note');
+    }
+  }
+  const home = context.home?.trim();
+  if (home) {
+    const trimmed = home.replace(/[\\/]+$/, '');
+    const variants = new Set([
+      home,
+      trimmed,
+      trimmed.replaceAll('\\', '/'),
+      trimmed.replaceAll('/', '\\'),
+    ]);
+    for (const variant of [...variants].filter(Boolean).sort((a, b) => b.length - a.length)) {
+      out = out.replace(new RegExp(escapeRegExp(variant), 'gi'), '~');
+    }
+  }
+  out = out.replace(/\/(home|Users)\/([^/\s\\'":]+)/g, (_match, root: string) => `/${root}/<user>`);
+  out = out.replace(
+    /\b([A-Za-z]):\\Users\\([^\\\s'":]+)/g,
+    (_match, drive: string) => `${drive}:\\Users\\<user>`,
+  );
+  const username = context.username?.trim();
+  if (username && username.length >= 3) {
+    const pattern = new RegExp(`(?<![\\w.-])${escapeRegExp(username)}(?![\\w.-])`, 'gi');
+    out = out.replace(pattern, '<user>');
+  }
+  const hostname = context.hostname?.trim();
+  if (hostname && hostname.length >= 3) {
+    const pattern = new RegExp(`(?<![\\w.-])${escapeRegExp(hostname)}(?![\\w.-])`, 'gi');
+    out = out.replace(pattern, '<host>');
+  }
+  return out;
+}
+
 export interface ReportDetails {
   appName: string;
   appVersion: string;
@@ -54,8 +119,7 @@ export interface ReportDetails {
   detail: string;
   stack?: string;
   activeNotePath: string | null;
-  attachedNoteName: string | null;
-  noteProblem?: string | null;
+  anonymised: boolean;
   log: string;
 }
 
@@ -93,33 +157,29 @@ export function buildReportText(details: ReportDetails): string {
   if (details.stack) lines.push('Stack:', cleanText(details.stack, MAX_STACK_CHARS));
   lines.push(`Active notebook: ${details.activeNotePath ?? '(none)'}`);
   lines.push(
-    details.attachedNoteName
-      ? `Notebook copied into report: ${details.attachedNoteName}`
-      : 'Notebook copied into report: no',
+    `Log anonymised: ${details.anonymised ? 'yes (home folder, user and PC name hidden where matched)' : 'no'}`,
   );
-  if (details.noteProblem) lines.push(`Notebook copy problem: ${details.noteProblem}`);
   lines.push('--- Log ---', details.log.trim() || '(no log lines)', '--- End of log ---', '');
   return lines.join('\n');
 }
 
-export function buildMailtoUrl(details: ReportDetails, reportFolder: string): string {
+export function buildIssueUrl(details: ReportDetails): string {
   const isCrash = details.kind !== 'manual';
-  const subject = isCrash
-    ? `${details.appName} crash report: ${shortSummary(details.summary)}`
+  const title = isCrash
+    ? `${details.appName} crash: ${shortSummary(details.summary)}`
     : `${details.appName} problem report`;
-  const log = logTail(details.log.trim(), MAIL_LOG_TAIL_CHARS);
-  const attachmentList = details.attachedNoteName
-    ? `report.txt and ${details.attachedNoteName}`
-    : 'report.txt';
+  const log = logTail(details.log.trim(), ISSUE_LOG_TAIL_CHARS);
   const lines = [
     `${details.appName} ${details.appVersion} ${isCrash ? 'crash report' : 'problem report'}.`,
     `Time: ${details.generatedAt.toISOString()}`,
+    `System: ${details.platform} ${details.arch}, ${details.osRelease}`,
+    `Electron ${details.electron}, Chrome ${details.chrome}`,
+    `Log anonymised: ${details.anonymised ? 'yes' : 'no'}`,
     '',
-    `The full report is saved in: ${reportFolder}`,
-    `Please attach ${attachmentList} from that folder to this email.`,
+    'report.txt was saved in Downloads/SN Studio reports. Please drag report.txt into this issue.',
     '',
     'Recent log:',
     log || '(no log lines)',
   ];
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
+  return `${ISSUES_URL}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(lines.join('\n'))}`;
 }

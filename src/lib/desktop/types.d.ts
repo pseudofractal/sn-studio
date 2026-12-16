@@ -147,7 +147,7 @@ export interface DiagnosticLogEntry {
   stack?: string;
 }
 
-/** Where a diagnostic report came from; shown in report.txt and the mail subject. */
+/** Where a diagnostic report came from; shown in report.txt and the issue title. */
 export type DiagnosticReportKind = 'manual' | 'main' | 'renderer' | 'child';
 
 /** A folder chosen in the settings; the StarNote folder follows from the sync folder instead. */
