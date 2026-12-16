@@ -12,6 +12,8 @@ const DRIVE_OFFLINE = 'https://support.google.com/drive/answer/2375012';
 const DRIVE_STREAM_MIRROR = 'https://support.google.com/drive/answer/13401938';
 const GOOGLE_CLOUD_DRIVE_API = 'https://console.cloud.google.com/apis/library/drive.googleapis.com';
 const GOOGLE_CLOUD_AUTH = 'https://console.cloud.google.com/auth/overview';
+const GOOGLE_CLOUD_BRANDING = 'https://console.cloud.google.com/auth/branding';
+const GOOGLE_CLOUD_AUDIENCE = 'https://console.cloud.google.com/auth/audience';
 const GOOGLE_CLOUD_CLIENTS = 'https://console.cloud.google.com/auth/clients';
 const RCLONE_CLIENT_ID = 'https://rclone.org/drive/#making-your-own-client-id';
 const RCLONE_DOWNLOAD = 'https://rclone.org/downloads/';
@@ -409,8 +411,12 @@ export const syncTopics: readonly HelpTopic[] = [
                     text: 'Under **Data Access**, click **Add or remove scopes**, tick `…/auth/drive.readonly` (see and download all your Google Drive files), and save. rclone asks only for this read-only access.',
                   },
                   {
+                    title: 'Complete the Branding page',
+                    text: `Open [Branding](${GOOGLE_CLOUD_BRANDING}) and fill in the required fields. Add your app’s home page link and a privacy policy link on the same site, put the site’s domain under **Authorized domains**, and check your developer contact email. Save. Google will not let you publish the app until Branding is complete.`,
+                  },
+                  {
                     title: 'Publish the app',
-                    text: 'Under **Audience**, click **Publish app** and confirm. An app left in testing makes you sign in again every week.',
+                    text: `Open [Audience](${GOOGLE_CLOUD_AUDIENCE}) and click **Publish app**, then confirm. An app left in testing makes you sign in again every week.`,
                   },
                   {
                     title: 'Create a desktop client',
@@ -684,7 +690,7 @@ export const syncTopics: readonly HelpTopic[] = [
                 kind: 'list',
                 items: [
                   '**The ring never appears:** it needs Linux outside a Flatpak sandbox, rclone found on this computer, and the guide’s copy in `~/StarNote` followed. Another sync folder or Insync still updates the folder but has no ring. In Flatpak, run the commands in a terminal and grant access with `flatpak override --user --filesystem=~/StarNote <app id>`.',
-                  '**The remote is missing or sign-in expired:** if the status says the `starnote` remote is missing, repeat the Google Cloud and `rclone config create` steps in **Set up Google Drive sync**. If the sign-in expired, run `rclone config reconnect starnote:`. Publish your Google Cloud app under **Audience** so you do not have to sign in every week.',
+                  '**The remote is missing or sign-in expired:** if the status says the `starnote` remote is missing, repeat the Google Cloud and `rclone config create` steps in **Set up Google Drive sync**. If the sign-in expired, run `rclone config reconnect starnote:`. Complete **Branding** first if **Publish app** is disabled, then publish your Google Cloud app under **Audience** so you do not have to sign in every week.',
                   '**The copy timer is not running:** check `systemctl --user list-timers sn-studio-starnote-copy.timer` and `journalctl --user -u sn-studio-starnote-copy.service -n 20`. Add the timer from the setup guide, then run `systemctl --user daemon-reload` and `systemctl --user enable --now sn-studio-starnote-copy.timer`. Without systemd, use the cron line `*/2 * * * * rclone copy starnote:StarNote ~/StarNote --fast-list`.',
                   '**Files are not updating after a manual copy:** check that the copy goes to `~/StarNote` and ends with `--fast-list`. Run `rclone lsd starnote:StarNote` to confirm the remote sees the folder. If it fails, the sign-in or remote is the problem.',
                   '**Edits in `~/StarNote/SN Studio` disappeared:** do not use `rclone sync` from Drive. It deletes files that are not on Drive. Use `rclone copy` as the guide sets it up, or choose a save folder outside `~/StarNote` in **Settings**.',

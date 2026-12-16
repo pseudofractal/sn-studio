@@ -109,6 +109,8 @@ export const GUIDE_LINKS = {
   myDrive: 'https://drive.google.com/drive/my-drive',
   googleCloudDriveApi: 'https://console.cloud.google.com/apis/library/drive.googleapis.com',
   googleCloudAuth: 'https://console.cloud.google.com/auth/overview',
+  googleCloudBranding: 'https://console.cloud.google.com/auth/branding',
+  googleCloudAudience: 'https://console.cloud.google.com/auth/audience',
   googleCloudClients: 'https://console.cloud.google.com/auth/clients',
   rcloneClientId: 'https://rclone.org/drive/#making-your-own-client-id',
   rcloneInstall: 'https://rclone.org/install/',

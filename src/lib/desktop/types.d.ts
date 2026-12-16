@@ -130,6 +130,8 @@ export type GuideLink =
   | 'myDrive'
   | 'googleCloudDriveApi'
   | 'googleCloudAuth'
+  | 'googleCloudBranding'
+  | 'googleCloudAudience'
   | 'googleCloudClients'
   | 'rcloneClientId'
   | 'rcloneInstall'

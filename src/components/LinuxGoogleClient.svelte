@@ -30,8 +30,15 @@
       asks for this read-only access only.
     </li>
     <li>
-      Under <strong>Audience</strong>, click <strong>Publish app</strong> and confirm. An app left in
-      testing makes you sign in again every week.
+      Open <GuideLink link="googleCloudBranding">Branding</GuideLink> and complete the required fields.
+      Add your app's home page link and a privacy policy link on the same site, put the site's domain
+      under <strong>Authorized domains</strong>, and check that your developer contact email is
+      filled in. Save. Google keeps <strong>Publish app</strong> disabled until Branding is complete.
+    </li>
+    <li>
+      Open <GuideLink link="googleCloudAudience">Audience</GuideLink> and click
+      <strong>Publish app</strong>, then confirm. An app left in testing makes you sign in again
+      every week.
     </li>
     <li>
       Open <GuideLink link="googleCloudClients">Clients</GuideLink>, click
