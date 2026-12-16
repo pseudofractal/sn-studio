@@ -11,6 +11,7 @@
   import DownloadPage from './pages/DownloadPage.svelte';
   import DocsPage from './pages/DocsPage.svelte';
   import PrivacyPage from './pages/PrivacyPage.svelte';
+  import TermsPage from './pages/TermsPage.svelte';
   import { docsMeta } from './content/docs';
   import type { DocsPageId } from './lib/docs-routes';
   import { isInternalWebsitePath, resolveWebsiteRoute, type SiteRoute } from './lib/routes';
@@ -18,7 +19,15 @@
   type PageKey = SiteRoute['page'];
 
   const BASE = import.meta.env.BASE_URL || '/';
-  const PREFETCH_PATHS = ['/', '/viewer', '/help', '/download', '/docs', '/privacy'] as const;
+  const PREFETCH_PATHS = [
+    '/',
+    '/viewer',
+    '/help',
+    '/download',
+    '/docs',
+    '/privacy',
+    '/terms',
+  ] as const;
 
   const initialResolution = resolveWebsiteRoute(window.location.pathname, BASE);
   const initialRoute = initialResolution.route;
@@ -49,6 +58,7 @@
     docs: initialRoute.page === 'docs',
     download: initialRoute.page === 'download',
     privacy: initialRoute.page === 'privacy',
+    terms: initialRoute.page === 'terms',
     'not-found': initialRoute.page === 'not-found',
   });
 
@@ -171,6 +181,8 @@
       title = 'Viewer | SN Studio';
     } else if (route.page === 'privacy') {
       title = 'Privacy policy | SN Studio';
+    } else if (route.page === 'terms') {
+      title = "StarNote's terms | SN Studio";
     } else if (route.page === 'not-found') {
       title = 'Page not found | SN Studio';
     }
@@ -214,6 +226,11 @@
           <PrivacyPage />
         </div>
       {/if}
+      {#if visited.terms}
+        <div class="route-pane" hidden={route.page !== 'terms'}>
+          <TermsPage />
+        </div>
+      {/if}
       {#if visited['not-found']}
         <div class="route-pane" hidden={route.page !== 'not-found'}>
           <div class="not-found site-page">
@@ -226,6 +243,7 @@
               <a class="site-button is-primary" href={siteUrl('/')}>Home</a>
               <a class="site-button" href={siteUrl('/docs')}>Docs</a>
               <a class="site-button" href={siteUrl('/privacy')}>Privacy</a>
+              <a class="site-button" href={siteUrl('/terms')}>StarNote terms</a>
               <a class="site-button" href={siteUrl('/help/start/overview')}>Help</a>
               <a class="site-button" href={siteUrl('/viewer')}>Open the viewer</a>
             </div>

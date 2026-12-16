@@ -67,6 +67,7 @@
     SN Studio is not made by or affiliated with the makers of StarNote. The format description comes
     from examining exports from StarNote 1.5.4.1. Field names are descriptive names used by SN
     Studio, not names published by StarNote. Treat the format description as a guide to what the
-    files contain, not as an official specification.
+    files contain, not as an official specification. StarNote is governed by its own
+    <a href={siteUrl('/terms')}>user agreement</a>, which SN Studio is not part of.
   </p>
 </div>

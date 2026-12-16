@@ -85,6 +85,7 @@
         <a href={siteUrl('/help/start/overview')}>Help</a>
         <a href={siteUrl('/download')}>Download</a>
         <a href={siteUrl('/privacy')}>Privacy</a>
+        <a href={siteUrl('/terms')}>StarNote terms</a>
         <a
           href="https://github.com/pseudofractal/sn-studio/issues"
           target="_blank"

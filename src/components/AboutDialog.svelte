@@ -38,6 +38,12 @@
       folder, or a .note file exported from StarNote. Your notes stay on this computer: the app
       makes no network requests.
     </p>
+    <p class="about-terms muted">
+      StarNote is made by BOOX and governed by its own
+      <a href="https://starnote.ai/webview?type=service" target="_blank" rel="noopener noreferrer"
+        >User Service Agreement</a
+      >. SN Studio is an independent project and includes none of StarNote's app or content.
+    </p>
     <section class="grid gap-x-8 gap-y-5 sm:grid-cols-2" aria-label="What it does">
       {#each abilityGroups as group (group.title)}
         <div>
@@ -76,6 +82,20 @@
 </dialog>
 
 <style>
+  .about-terms {
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .about-terms a {
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  .about-terms a:hover {
+    text-decoration: underline;
+  }
+
   .about-topic {
     display: inline-flex;
     align-items: center;

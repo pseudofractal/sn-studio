@@ -74,6 +74,10 @@
       the browser, or use the desktop app to write, edit, save and sync.
       <a href={siteUrl('/help/start/overview')}>Browse the help</a>.
     </p>
+    <p>
+      StarNote is a separate app with its own user agreement, and SN Studio is not affiliated with
+      or endorsed by its makers. <a href={siteUrl('/terms')}>Read about StarNote's terms</a>.
+    </p>
   </section>
 
   <section class="desktop-band" aria-labelledby="desktop-heading">

@@ -295,6 +295,7 @@
     gap: 0.55rem;
     margin: 0.25rem 0 0;
     padding-left: 1.35rem;
+    list-style: disc;
     line-height: 1.68;
   }
 

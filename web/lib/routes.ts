@@ -11,6 +11,7 @@ export type SiteRoute =
   | { page: 'docs'; path: string; doc: DocsPageId }
   | { page: 'download'; path: string; tab: 'download' | 'changelog' }
   | { page: 'privacy'; path: string }
+  | { page: 'terms'; path: string }
   | { page: 'not-found'; path: string };
 
 export interface RouteResolution {
@@ -46,6 +47,7 @@ export function resolveWebsiteRoute(pathname: string, base = '/'): RouteResoluti
   if (path === '/') return { route: { page: 'home', path } };
   if (path === '/viewer') return { route: { page: 'viewer', path } };
   if (path === '/privacy') return { route: { page: 'privacy', path } };
+  if (path === '/terms') return { route: { page: 'terms', path } };
   if (path === '/download') {
     return { route: { page: 'download', path, tab: 'download' } };
   }

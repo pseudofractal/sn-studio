@@ -399,6 +399,23 @@ in areas the writer modifies, `.note` saving is disabled while other exports sta
   folder. One written without a backup of the notebook gets a minimal library record that StarNote
   may refuse.
 
+## StarNote's terms
+
+StarNote is made by BOOX CO., LIMITED (Onyx International Inc. on the App Store) and has its own
+[User Service Agreement](https://starnote.ai/webview?type=service), last updated 3 April 2026, and
+[Privacy Policy](https://starnote.ai/webview?type=privacy). The agreement grants a limited personal
+licence and restricts copying, modifying, reverse engineering, decompiling or creating derivative
+works from StarNote's service, copying or republishing its app, logos and other content,
+redistributing the service, and commercial use without prior written permission.
+
+SN Studio is an independent, open-source project under the MIT License. It is not made, sponsored,
+endorsed by or affiliated with BOOX or the makers of StarNote, includes no StarNote app code or
+content, and is not a modified or repackaged copy of StarNote. It works on `.note` files and local
+copies of a StarNote sync folder that you already have, and does not connect to StarNote's servers.
+Using StarNote remains subject to StarNote's own agreement. Review it before using SN Studio with
+StarNote files. [STARNOTE_TERMS.md](STARNOTE_TERMS.md) and the website's `/terms` page give a
+plain-language summary, not legal advice.
+
 ## Credits and licence
 
 - Interface font: [Inter](https://rsms.me/inter/) (`@fontsource-variable/inter`, SIL Open Font
@@ -407,4 +424,4 @@ in areas the writer modifies, `.note` saving is disabled while other exports sta
   bundled standard fonts, image decoders and character maps under their own licences.
 - Licence: MIT ([LICENSE](LICENSE)).
 
-SN Studio is an unofficial project and is not affiliated with the makers of StarNote.
+SN Studio is an unofficial project and is not affiliated with or endorsed by BOOX or the makers of StarNote. StarNote's own terms apply to StarNote.
